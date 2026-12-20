@@ -11,7 +11,7 @@ import zipfile
 from io import BytesIO
 from PIL import Image
 
-from solaria import EXT, _autotile, _bloc, _ecrire, _lire
+from solaria import EXT, _autotile, _bloc, _ecrire, _lire, boucher_portes, embrasure
 
 SORRY = ("Sprout Sorry pack.zip", "Sprout Sorry pack/Early Access/")
 HAS_CREATURES = "HAS Creature Pack (v.1.4).zip"
@@ -63,7 +63,8 @@ def composer_toundra(packs, sortie):
     planche.paste(_recolorer(case(1, 3), "#c3e9f5", 0.7), (48, 0))  # 3 roche givrée (cristaux récoltés)
     _ecrire(sortie, "toundra/roches.png", planche)
     # Maison d'hiver de Solaria (toits enneigés) pour l'habitant de la Toundra.
-    _ecrire(sortie, "solaria/maisons2_w.png", _lire(packs, EXT, "Exteriors/Ext_House_02_W.png"))
+    porte = embrasure(_lire(packs, EXT, "Exteriors/Ext_House_01.png"))
+    _ecrire(sortie, "solaria/maisons2_w.png", boucher_portes(_lire(packs, EXT, "Exteriors/Ext_House_02_W.png"), "maisons2_w.png", porte))
     # Élémentaires du HAS Creature Pack : 4 images × 6 lignes de 16 px (repos, marche, attaque, …).
     _ecrire(sortie, "has/elementaire_glace.png", _zip_suffixe(packs, HAS_CREATURES, "ice elemental/sprite_sheet_ice_elemental_0_16x16.png"))
     _ecrire(sortie, "has/elementaire_eau.png", _zip_suffixe(packs, HAS_CREATURES, "water elemental/sprite_sheet_water_elemental_0_16x16.png"))

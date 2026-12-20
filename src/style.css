@@ -1042,3 +1042,18 @@ body.tactile #hud-peche .jauge-peche { top: 46%; }
   #finale dd { font-size: 17px; }
   #menu-contextuel button { padding: 8px 10px; }
 }
+
+/* v1.4.1 : accéléré des Songes (×1, ×2, ×5), un petit bouton accroché à l'horloge. */
+.songe-temps { position: relative; }
+#songe-ui .songe-temps .vitesse {
+  pointer-events: auto; position: absolute; left: calc(100% + 6px); top: 0; font-size: 13px; font-weight: 700; padding: 3px 8px;
+  background: rgba(27, 22, 48, 0.85); color: #d9ccff; border: 2px solid #6f58b8; border-radius: 8px; white-space: nowrap; cursor: pointer;
+}
+#songe-ui .songe-temps .vitesse kbd { font-family: inherit; font-size: 10px; opacity: 0.7; }
+#songe-ui .songe-temps .vitesse.rapide { color: #2b2346; background: #ffe08a; border-color: #ffe08a; box-shadow: 0 0 8px rgba(255, 224, 138, 0.6); }
+#songe-ui .songe-temps .vitesse:hover { border-color: #ffe08a; }
+body.tactile #songe-ui .songe-temps .vitesse { font-size: 15px; padding: 6px 12px; }
+@media (max-height: 560px), (max-width: 760px) {
+  #songe-ui .songe-temps .vitesse { font-size: 12px; padding: 2px 6px; left: calc(100% + 4px); }
+  body.tactile #songe-ui .songe-temps .vitesse { font-size: 13px; padding: 4px 8px; }
+}

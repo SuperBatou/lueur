@@ -2,13 +2,13 @@
 import { entrees, type Physique } from '../entrees.ts';
 
 /** Les gestes qu'on nomme dans les textes d'aide. */
-export type Geste = 'agir' | 'saut' | 'retour' | 'ranger' | 'elan' | 'atelier' | 'pause' | 'droit' | 'menu' | 'foyer';
+export type Geste = 'agir' | 'saut' | 'retour' | 'ranger' | 'elan' | 'atelier' | 'pause' | 'droit' | 'menu' | 'foyer' | 'vitesse';
 
 const CLAVIER: Record<Geste, string> = {
-  agir: 'E', saut: 'Espace', retour: 'Échap', ranger: 'R', elan: 'Maj', atelier: 'Tab', pause: 'Échap', droit: 'Clic droit', menu: 'Échap', foyer: 'H',
+  agir: 'E', saut: 'Espace', retour: 'Échap', ranger: 'R', elan: 'Maj', atelier: 'Tab', pause: 'Échap', droit: 'Clic droit', menu: 'Échap', foyer: 'H', vitesse: 'V',
 };
 const MANETTE: Record<Geste, Physique> = {
-  agir: 'A', saut: 'A', retour: 'B', ranger: 'Y', elan: 'RB', atelier: 'Y', pause: 'START', droit: 'X', menu: 'START', foyer: 'SELECT',
+  agir: 'A', saut: 'A', retour: 'B', ranger: 'Y', elan: 'RB', atelier: 'Y', pause: 'START', droit: 'X', menu: 'START', foyer: 'SELECT', vitesse: 'X',
 };
 
 /** Le nom affiché d'un bouton, selon la famille de la manette (Xbox, PlayStation, Nintendo). */

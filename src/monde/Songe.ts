@@ -11,6 +11,7 @@ import {
   type MotifBoss, type Ombre, type PassifId, type Songe as DefSonge, type SongeId,
 } from '../data/songes.ts';
 import type { ProfilSonge, ResultatSonge } from '../jeu/jeu.ts';
+import { VITESSES_SONGE, type VitesseSonge } from '../jeu/etat.ts';
 import { jouerMusique, suivreZoom, textureHalo } from './commun.ts';
 import type { ChoixSonge } from '../ui/songe-ui.ts';
 import { Baguette, type CoupRune } from './baguette.ts';
@@ -136,6 +137,8 @@ export class Songe extends Phaser.Scene {
   private bonusAb = { degats: 1, pv: 1, mana: 1, delai: 1, echos: 1, butin: 1, niveauDepart: 0 };
   private breche: { x: number; y: number; objets: Phaser.GameObjects.GameObject[] } | null = null;
   private descendu = false;
+  /** Accéléré (×1, ×2, ×5) : la simulation fait plusieurs pas par image ; horloge, tweens et animations suivent. */
+  private accelere: VitesseSonge = 1;
 
   constructor() {
     super('Songe');
@@ -232,25 +235,34 @@ export class Songe extends Phaser.Scene {
     this.touches = k.addKeys('Z,Q,S,D,W,A,UP,DOWN,LEFT,RIGHT,SHIFT', false) as Record<string, Phaser.Input.Keyboard.Key>;
     const surEchap = () => { void this.mettreEnPause(); };
     const surAtelier = () => { void this.ouvrirAtelier(); };
+    const surVitesse = () => this.changerVitesse();
     k.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'ESC', surEchap);
     k.addCapture('TAB');
     k.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'TAB', surAtelier);
     k.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'B', surAtelier);
+    k.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'V', surVitesse);
     ctx.songeUi.surAtelier = surAtelier;
+    ctx.songeUi.surVitesse = surVitesse;
+    this.accelere = ctx.jeu.etat.options.vitesseSonge;
+    this.appliquerVitesse();
     // Manette et tactile (v1.4) : le bâton vise tout seul, il reste l'élan, l'atelier et la pause.
     const retirer = [
       entrees.definir([
         { action: 'elan', manette: ['A', 'RB', 'RT'], tactile: { libelle: 'Élan', principal: true, visible: () => this.profil.course >= NIVEAU_ELAN } },
         { action: 'atelier', manette: ['Y', 'SELECT'] },
         { action: 'pause', manette: ['START'], tactile: { libelle: 'Pause', icone: '❚❚', haut: true } },
+        { action: 'vitesse', manette: ['X'] },
       ]),
-      entrees.sur('atelier', surAtelier), entrees.sur('pause', surEchap),
+      entrees.sur('atelier', surAtelier), entrees.sur('pause', surEchap), entrees.sur('vitesse', surVitesse),
     ];
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       retirer.forEach((f) => f());
       k.off(Phaser.Input.Keyboard.Events.KEY_DOWN + 'ESC', surEchap);
       k.off(Phaser.Input.Keyboard.Events.KEY_DOWN + 'TAB', surAtelier);
       k.off(Phaser.Input.Keyboard.Events.KEY_DOWN + 'B', surAtelier);
+      k.off(Phaser.Input.Keyboard.Events.KEY_DOWN + 'V', surVitesse);
+      ctx.songeUi.surVitesse = null;
+      this.anims.globalTimeScale = 1; // l'accéléré ne déborde pas sur le Bourg
       k.removeCapture('TAB');
       ctx.songeUi.surAtelier = null;
       document.body.classList.remove('en-songe');
@@ -314,9 +326,9 @@ export class Songe extends Phaser.Scene {
       this.tweens.add({ targets: e, alpha: 0.9, duration: alea.between(900, 2400), yoyo: true, repeat: -1, delay: alea.between(0, 2000), ease: 'Sine.easeInOut' });
     }
 
-    // Le sol, d'un seul tenant.
-    const sol = this.add.renderTexture(0, 0, W * T, H * T).setOrigin(0).setDepth(-200);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) sol.stamp('donjon', choisir(SOLS, POIDS_SOLS), x * T, y * T, { originX: 0, originY: 0 });
+    // Le sol, d'un seul tenant. Il passe aussi sous les murs de côté : leur tuile n'a qu'un liseré, le reste était vide.
+    const sol = this.add.renderTexture(-T, 0, (W + 2) * T, H * T).setOrigin(0).setDepth(-200);
+    for (let y = 0; y < H; y++) for (let x = -1; x <= W; x++) sol.stamp('donjon', choisir(SOLS, POIDS_SOLS), (x + 1) * T, y * T, { originX: 0, originY: 0 });
 
     // Les murs : le fond et les côtés sous les personnages, le mur du bas devant eux.
     const fond = this.add.renderTexture(-T, -2 * T, (W + 2) * T, (H + 1) * T).setOrigin(0).setDepth(-180);
@@ -324,6 +336,7 @@ export class Songe extends Phaser.Scene {
     const auFond = (cadre: string, tx: number, ty: number) => fond.stamp('donjon', cadre, (tx + 1) * T, (ty + 2) * T, { originX: 0, originY: 0 });
     const enAvant = (cadre: string, tx: number, ty: number) => devant.stamp('donjon', cadre, (tx + 1) * T, (ty - H + 1) * T, { originX: 0, originY: 0 });
     for (let x = 0; x < W; x++) { auFond('wall_top_mid', x, -2); auFond('wall_mid', x, -1); enAvant('wall_top_mid', x, H - 1); enAvant('wall_mid', x, H); }
+    auFond('wall_mid', -1, -1); auFond('wall_mid', W, -1); // les briques vont jusqu'aux coins
     for (let y = -1; y < H - 1; y++) { auFond('wall_edge_mid_left', -1, y); auFond('wall_edge_mid_right', W, y); }
     auFond('wall_edge_top_left', -1, -2); auFond('wall_edge_top_right', W, -2);
     enAvant('wall_edge_bottom_left', -1, H - 1); enAvant('wall_edge_bottom_right', W, H - 1);
@@ -343,7 +356,7 @@ export class Songe extends Phaser.Scene {
       else if (alea.frac() < 0.08) {
         const c = alea.pick(['wall_hole_1', 'wall_hole_2', 'wall_goo']);
         auFond(c, x, -1);
-        if (c === 'wall_goo') sol.stamp('donjon', 'wall_goo_base', x * T, 0, { originX: 0, originY: 0 });
+        if (c === 'wall_goo') sol.stamp('donjon', 'wall_goo_base', (x + 1) * T, 0, { originX: 0, originY: 0 });
       }
     }
     sol.render().setTint(th.sol);
@@ -431,6 +444,32 @@ export class Songe extends Phaser.Scene {
     if (this.enPause || this.fini) { this.joueur.anims.pause(); return; }
     this.joueur.anims.resume();
     const dt = Math.min(delta, 50);
+    // En accéléré, on rejoue le même pas plusieurs fois : les collisions restent justes (pas de grand saut de temps).
+    for (let i = 0; i < this.accelere && !this.enPause && !this.fini && !this.descendu; i++) this.pas(dt);
+    const maintenant = performance.now();
+    if (maintenant >= this.prochainHud) { this.prochainHud = maintenant + 120; this.majHud(); }
+  }
+
+  /** ×1 → ×2 → ×5 → ×1. Le choix reste pour les nuits suivantes. */
+  private changerVitesse() {
+    if (this.fini) return;
+    const i = VITESSES_SONGE.indexOf(this.accelere);
+    this.accelere = VITESSES_SONGE[(i + 1) % VITESSES_SONGE.length];
+    ctx.jeu.etat.options.vitesseSonge = this.accelere;
+    ctx.jeu.sauvegarder();
+    this.appliquerVitesse();
+    ctx.son('bip_1', 0.3);
+    ctx.songeUi.annonce(this.accelere === 1 ? 'Vitesse normale' : `Nuit en accéléré : ×${this.accelere}`);
+    this.majHud(true);
+  }
+
+  private appliquerVitesse() {
+    this.time.timeScale = this.accelere;
+    this.tweens.timeScale = this.accelere;
+    this.anims.globalTimeScale = this.accelere;
+  }
+
+  private pas(dt: number) {
     this.tms += dt;
     const sec = this.tms / 1000;
 
@@ -451,7 +490,6 @@ export class Songe extends Phaser.Scene {
 
     // Après la victoire, plus de choix de lumière : le songe se rallume tout de suite.
     if (this.niveauxEnAttente > 0 && !this.enPause && !this.victoire) void this.choisirNiveau();
-    if (this.tms >= this.prochainHud) { this.prochainHud = this.tms + 120; this.majHud(); }
   }
 
   private deplacerJoueur(dt: number) {
@@ -1153,7 +1191,7 @@ export class Songe extends Phaser.Scene {
       nomBoss: this.prof ? (this.prof.gardien ? OMBRE[this.prof.gardien].nom : 'La brèche') : OMBRE[this.songe.boss].nom, tempsBoss: this.songe.tempsBoss,
       profondeur: this.prof?.p, alterations: this.prof?.alterations.map((id) => ALTERATION[id].nom), breche: !!this.breche,
       baton: { suite: this.baguette.suite, index: this.baguette.index, mana: this.baguette.mana, manaMax: this.baguette.manaMax(), alerte: this.baguette.alerte, sang: !!this.baguette.stats.sang },
-      veille: this.veille,
+      veille: this.veille, vitesse: this.accelere,
     }, force);
   }
 }

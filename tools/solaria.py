@@ -163,10 +163,41 @@ def _bloc(planche, col, lig):
     return planche.crop((col * 32, lig * 48, col * 32 + 32, lig * 48 + 48))
 
 
+# Portes : dans certaines maisons de Solaria, la porte est une planche animée à part, que le jeu n'utilise pas.
+# Il reste un trou de 16 × 16 dans le mur, où l'on voyait l'herbe. On y peint l'embrasure sombre du Foyer.
+TROUS_DE_PORTE = {
+    "maisons1.png": [(176, 96), (176, 224)],
+    "maisons2.png": [(48, 96), (176, 96), (48, 224), (176, 224)],
+    "maisons5.png": [(176, 96), (176, 224)],
+    "maisons2_w.png": [(48, 96), (176, 96), (48, 224), (176, 224)],
+}
+
+
+def embrasure(maisons1):
+    """Embrasure de 16 × 16 : l'entrée du Foyer (Ext_House_01, en haut à gauche) et deux rangs de seuil."""
+    e = Image.new("RGBA", (16, 16))
+    e.paste(maisons1.crop((48, 96, 64, 110)), (0, 0))
+    seuil = maisons1.getpixel((52, 109))
+    for y in range(14, 16):
+        for x in range(16):
+            e.putpixel((x, y), seuil)
+    return e
+
+
+def boucher_portes(im, nom, modele):
+    """Remplit les trous de porte de la planche `nom` (les montants de la maison restent par-dessus)."""
+    for x, y in TROUS_DE_PORTE.get(nom, []):
+        case = modele.copy()
+        case.alpha_composite(im.crop((x, y, x + 16, y + 16)))
+        im.paste(case, (x, y))
+    return im
+
+
 def composer_solaria(packs, sortie):
     dest = lambda n: f"solaria/{n}"
+    porte = embrasure(_lire(packs, *COPIES["maisons1.png"]))
     for nom, (pack, chemin) in COPIES.items():
-        _ecrire(sortie, dest(nom), _lire(packs, pack, chemin))
+        _ecrire(sortie, dest(nom), boucher_portes(_lire(packs, pack, chemin), nom, porte))
     # Bibliothèque : on efface les lettres anglaises du panneau (la planche reste celle de Solaria).
     lib = _lire(packs, EXT, "Library/Lib_Building_01.png")
     px = lib.load()
@@ -175,11 +206,11 @@ def composer_solaria(packs, sortie):
             if px[x, y][:3] == (0x3E, 0x35, 0x46):
                 px[x, y] = (0xC7, 0xDC, 0xD0, 255)
     _ecrire(sortie, dest("bibliotheque.png"), lib)
-    # Forge : on retire la marche de pierre isolée sous l'appentis (elle flotterait devant la porte).
+    # Forge : on retire les deux blocs de pierre isolés sous l'appentis (ils flotteraient devant la porte).
     forge = _lire(packs, EXT, "Blacksmith/BSmith_House_01.png")
     px = forge.load()
     for y in range(110, 128):
-        for x in range(78, 100):
+        for x in range(78, 112):
             px[x, y] = (0, 0, 0, 0)
     _ecrire(sortie, dest("forge.png"), forge)
     # Intérieur de la maison : bordure de plafond (autotile du premier mur de Int_A4).

@@ -76,6 +76,10 @@ export interface EtatAbysse {
   meilleures: DescenteAbysse[];
 }
 
+/** Accéléré des Songes : ×1, ×2 ou ×5 (pour les débuts de nuit trop faciles). */
+export type VitesseSonge = 1 | 2 | 5;
+export const VITESSES_SONGE: VitesseSonge[] = [1, 2, 5];
+
 export interface Etat {
   version: number;
   graine: number;
@@ -141,7 +145,7 @@ export interface Etat {
   deplaces: Record<string, { tx: number; ty: number }>;
   /** « Bien reposé » (lit de la maison, confort 45) : une fois par jour. */
   repose: { jour: string; fin: number };
-  options: { musique: number; sons: number; zoom: number; heros: HerosId }; // zoom : multiplicateur de la vue du jeu (0,5 à 1,5)
+  options: { musique: number; sons: number; zoom: number; heros: HerosId; vitesseSonge: VitesseSonge }; // zoom : multiplicateur de la vue du jeu (0,5 à 1,5) ; vitesseSonge : accéléré des Songes
 }
 
 export function etatInitial(): Etat {
@@ -208,7 +212,7 @@ export function etatInitial(): Etat {
     fete: '',
     deplaces: {},
     repose: { jour: '', fin: 0 },
-    options: { musique: 0.4, sons: 0.7, zoom: 1, heros: 'lapin' },
+    options: { musique: 0.4, sons: 0.7, zoom: 1, heros: 'lapin', vitesseSonge: 1 },
   };
 }
 
@@ -266,6 +270,7 @@ export function chargerEtat(): Etat | null {
     // Les champs ajoutés plus tard reprennent leur valeur par défaut.
     const etat = { ...etatInitial(), ...lu, version: VERSION_SAUVEGARDE } as Etat;
     etat.options = { ...etatInitial().options, ...etat.options };
+    if (!VITESSES_SONGE.includes(etat.options.vitesseSonge)) etat.options.vitesseSonge = 1;
     etat.songes = { ...etatInitial().songes, ...etat.songes };
     etat.maison = { ...etatInitial().maison, ...etat.maison };
     etat.peche = { ...etatInitial().peche, ...etat.peche };

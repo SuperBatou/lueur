@@ -386,7 +386,7 @@ export class Galeries extends Phaser.Scene {
       const cle = `${this.royaume}:p${this.palier}:${o.index}`;
       const bx = o.tx * TUILE + 8, by = (o.ty + 1) * TUILE;
       const epuise = jeu.estEpuise(cle);
-      const sprite = this.add.image(bx, by, g.sprite.cle, nomCadre(epuise && g.epuise ? g.epuise : g.sprite)).setOrigin(0.5, 1).setDepth(-1);
+      const sprite = this.add.image(bx, by, (epuise && g.epuise ? g.epuise : g.sprite).cle, nomCadre(epuise && g.epuise ? g.epuise : g.sprite)).setOrigin(0.5, 1).setDepth(-1);
       if (epuise && !g.epuise) sprite.setAlpha(0.25);
       const vivant: ObjetVivant = { sprite, gisement: g, cle, epuise, bx, by };
       // Le Flair du prospecteur (collection complète des Mines) : les filons gorgés de gemmes du jour scintillent.
@@ -428,7 +428,7 @@ export class Galeries extends Phaser.Scene {
         res.butin.forEach((b, n) => envolerIcone(this, b.id, o.bx, o.by - 14, n));
         o.epuise = true;
         o.eclat?.stop();
-        if (g.epuise) o.sprite.setFrame(nomCadre(g.epuise));
+        if (g.epuise) o.sprite.setTexture(g.epuise.cle, nomCadre(g.epuise));
         else this.tweens.add({ targets: o.sprite, alpha: 0.25, duration: 300 });
       }
       this.time.delayedCall(150, () => { this.occupe = false; });
@@ -447,7 +447,7 @@ export class Galeries extends Phaser.Scene {
       if (o.epuise && !ctx.jeu.estEpuise(o.cle)) {
         o.epuise = false;
         o.eclat?.start();
-        o.sprite.setFrame(nomCadre(o.gisement.sprite)).setAlpha(0);
+        o.sprite.setTexture(o.gisement.sprite.cle, nomCadre(o.gisement.sprite)).setAlpha(0);
         this.tweens.add({ targets: o.sprite, alpha: 1, duration: 600 });
       }
     }

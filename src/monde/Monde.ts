@@ -167,7 +167,7 @@ export class Monde extends Phaser.Scene {
     for (const p of this.carte.portails) this.creerPortail(p.vers, p.tx, p.ty);
 
     // Mira, l'esprit du Foyer.
-    if (this.carte.esprit) this.creerEsprit(this.carte.esprit.tx, this.carte.esprit.ty);
+    if (this.carte.esprit) this.creerEsprit(this.carte.esprit.tx, this.carte.esprit.ty, bloquants);
 
     // Bourg : la place, l'étang, ta maison (les animaux viennent après les meubles, pour éviter leurs cases).
     if (this.royaume === 'bourg' && !this.interieur) {
@@ -434,7 +434,7 @@ export class Monde extends Phaser.Scene {
     const cle = `${this.royaume}:${o.index}`;
     const bx = o.tx * TUILE + TUILE / 2, by = (o.ty + 1) * TUILE;
     const epuise = jeu.estEpuise(cle);
-    const sprite = this.add.image(bx, by, g.sprite.cle, nomCadre(epuise && g.epuise ? g.epuise : g.sprite)).setOrigin(0.5, 1).setDepth(by);
+    const sprite = this.add.image(bx, by, (epuise && g.epuise ? g.epuise : g.sprite).cle, nomCadre(epuise && g.epuise ? g.epuise : g.sprite)).setOrigin(0.5, 1).setDepth(by);
     if (epuise && !g.epuise) sprite.setAlpha(0.25);
     const vivant: ObjetVivant = { sprite, gisement: g, cle, epuise, bx, by };
     this.objets.push(vivant);
@@ -513,7 +513,8 @@ export class Monde extends Phaser.Scene {
     const gx = (c.porte.tx + 1) * TUILE, gy = (c.porte.ty + 1) * TUILE;
     let obstacle: Phaser.GameObjects.Image;
     if (p.visuel === 'ronces') {
-      const s: SpriteDef = { cle: 'arbres', frame: -1, largeur: 2, hauteur: 1, px: [160, 31, 26, 17] };
+      // Le grand buisson seul : sans le bout de bûche à sa droite (planche Sprout Lands).
+      const s: SpriteDef = { cle: 'arbres', frame: -1, largeur: 2, hauteur: 1, px: [160, 31, 24, 17] };
       ajouterCadre(this, s);
       obstacle = this.add.image(gx, gy + 1, s.cle, nomCadre(s)).setOrigin(0.5, 1).setDepth(gy).setTint(0x8fa66b).setScale(1.2, 1.1);
     } else if (p.visuel === 'tronc') {
@@ -577,7 +578,7 @@ export class Monde extends Phaser.Scene {
   private epuiser(o: ObjetVivant) {
     o.epuise = true;
     const g = o.gisement;
-    if (g.epuise) o.sprite.setFrame(nomCadre(g.epuise));
+    if (g.epuise) o.sprite.setTexture(g.epuise.cle, nomCadre(g.epuise));
     else this.tweens.add({ targets: o.sprite, alpha: 0.25, duration: 300 });
   }
 
@@ -585,7 +586,7 @@ export class Monde extends Phaser.Scene {
     for (const o of this.objets) {
       if (o.epuise && !ctx.jeu.estEpuise(o.cle)) {
         o.epuise = false;
-        o.sprite.setFrame(nomCadre(o.gisement.sprite));
+        o.sprite.setTexture(o.gisement.sprite.cle, nomCadre(o.gisement.sprite));
         o.sprite.setAlpha(0);
         this.tweens.add({ targets: o.sprite, alpha: 1, duration: 600 });
       }
@@ -923,9 +924,13 @@ export class Monde extends Phaser.Scene {
     });
   }
 
-  private creerEsprit(tx: number, ty: number) {
+  private creerEsprit(tx: number, ty: number, bloquants: Phaser.GameObjects.Zone[]) {
     const x = tx * TUILE + 8, y = ty * TUILE + 8;
     const mira = this.add.sprite(x, y, 'fantome').play('fantome').setDepth(y + 8);
+    // On ne traverse pas Mira : un petit corps à ses pieds, comme pour les habitants.
+    const corps = this.add.zone(x, y + 4, 12, 8);
+    this.physics.add.existing(corps, true);
+    bloquants.push(corps);
     this.tweens.add({ targets: mira, y: y - 3, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.lueurDouce(x, y, 0xcfe8ff);
     this.interactifs.push({
@@ -973,7 +978,9 @@ export class Monde extends Phaser.Scene {
     const x = hx + m.l * TUILE / 2 + 18, y = (m.ty + 1) * TUILE + 4;
     const s = this.add.sprite(x, y, p.visuel.cle, p.visuel.repos[0]).setOrigin(0.5, 1).setScale(k).play(`pnj_${p.id}`).setDepth(y);
     s.anims.setProgress(Math.random());
-    const corps = this.add.zone(x, y - 4, Math.min(24, p.visuel.l * k - 6), 8);
+    // Le corps monte jusqu'au mur de la maisonnette : on ne se glisse plus entre l'habitant et sa maison.
+    const mur = (m.y0 + m.h) * TUILE - 2;
+    const corps = this.add.zone(x, (mur + y) / 2, Math.min(24, p.visuel.l * k - 6), y - mur);
     this.physics.add.existing(corps, true);
     bloquants.push(corps);
     // Arrivé en cours de partie : le collisionneur du joueur est déjà créé, on en ajoute un.

@@ -21,6 +21,8 @@ export interface EtatHudSonge {
   veille: number;
   /** Songe sans fond : profondeur, altérations, brèche ouverte. */
   profondeur?: number; alterations?: string[]; breche?: boolean;
+  /** Accéléré : ×1, ×2 ou ×5. */
+  vitesse: number;
 }
 
 /** La suite du bâton en petites cases : la prochaine rune lue est entourée. */
@@ -41,12 +43,17 @@ const points = (n: number, max: number) => `<span class="pips">${'<i class="on">
 
 export class SongeUI {
   private racine: HTMLElement;
+  /** Le HUD, réécrit à chaque changement ; les annonces vivent à côté, pour que leur animation ne reparte pas à zéro. */
+  private hud: HTMLElement;
+  private annonces: HTMLElement;
   private modale: HTMLElement;
   private dernier = '';
   private resoudre: ((v: number | 'relance') => void) | null = null;
   private clavier: ((e: KeyboardEvent) => void) | null = null;
   /** La scène du songe écoute le bouton « Atelier » du HUD. */
   surAtelier: (() => void) | null = null;
+  /** … et le bouton de vitesse (×1, ×2, ×5). */
+  surVitesse: (() => void) | null = null;
   private modeleAtelier: ModeleAtelier | null = null;
   private uiAtelier: EtatAtelier = etatAtelierNeuf();
   private rendreAtelier: () => void = () => {};
@@ -55,11 +62,19 @@ export class SongeUI {
     this.racine = document.createElement('div');
     this.racine.id = 'songe-ui';
     this.racine.className = 'cache';
+    this.hud = document.createElement('div');
+    this.annonces = document.createElement('div');
+    this.hud.style.display = this.annonces.style.display = 'contents';
+    this.racine.append(this.hud, this.annonces);
     this.modale = document.createElement('div');
     this.modale.id = 'songe-modale';
     this.modale.className = 'cache';
     document.querySelector('#ui')!.append(this.racine, this.modale);
-    this.racine.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-atelier]')) this.surAtelier?.(); });
+    this.racine.addEventListener('click', (e) => {
+      const cible = e.target as HTMLElement;
+      if (cible.closest('[data-atelier]')) this.surAtelier?.();
+      else if (cible.closest('[data-vitesse]')) this.surVitesse?.();
+    });
     new GestesAtelier(this.modale, () => this.modeleAtelier, () => this.uiAtelier, () => { this.son('bip_1', 0.25); this.rendreAtelier(); });
   }
 
@@ -76,8 +91,8 @@ export class SongeUI {
     el.className = 'songe-annonce';
     el.textContent = texte;
     const petit = window.innerHeight < 560;
-    el.style.top = `${(petit ? 96 : 160) + this.racine.querySelectorAll('.songe-annonce:not(.part)').length * (petit ? 40 : 56)}px`;
-    this.racine.append(el);
+    el.style.top = `${(petit ? 96 : 160) + this.annonces.querySelectorAll('.songe-annonce:not(.part)').length * (petit ? 40 : 56)}px`;
+    this.annonces.append(el);
     setTimeout(() => el.classList.add('part'), 3200);
     setTimeout(() => el.remove(), 3900);
   }
@@ -89,7 +104,7 @@ export class SongeUI {
       <div class="songe-haut">
         <div class="songe-pv"><label>${ic('coeur')}<b>${Math.ceil(Math.max(0, e.pv))} / ${Math.round(e.pvMax)}</b>${e.egide === null ? '' : `<em class="${e.egide ? 'pret' : ''}" title="Égide">◈</em>`}</label>
           <div class="barre rouge"><div style="width:${Math.max(0, e.pv / e.pvMax * 100)}%"></div></div></div>
-        <div class="songe-temps"><b>${mmss(e.temps)}</b>${e.profondeur ? `<em class="veille profondeur">Profondeur ${e.profondeur}</em>` : e.veille ? `<em class="veille">Veille ${e.veille}</em>` : ''}<small>${e.breche ? 'La brèche est ouverte !' : restant > 0 ? `${echapper(e.nomBoss)} dans ${mmss(restant)}` : `${echapper(e.nomBoss)} !`}</small>${e.alterations?.length ? `<small class="alterations">${e.alterations.map(echapper).join(' · ')}</small>` : ''}</div>
+        <div class="songe-temps"><button class="vitesse ${e.vitesse > 1 ? 'rapide' : ''}" data-vitesse title="Vitesse de la nuit : ×1, ×2, ×5 (V)">»×${e.vitesse} ${touche('vitesse')}</button><b>${mmss(e.temps)}</b>${e.profondeur ? `<em class="veille profondeur">Profondeur ${e.profondeur}</em>` : e.veille ? `<em class="veille">Veille ${e.veille}</em>` : ''}<small>${e.breche ? 'La brèche est ouverte !' : restant > 0 ? `${echapper(e.nomBoss)} dans ${mmss(restant)}` : `${echapper(e.nomBoss)} !`}</small>${e.alterations?.length ? `<small class="alterations">${e.alterations.map(echapper).join(' · ')}</small>` : ''}</div>
         <div class="songe-compte"><span title="Ombres dissipées">${ic('songes')}<b>${e.ombres}</b></span>
           <span title="Poussière de songe ramassée">${ic('poussiere_songe')}<b>${e.butin.poussiere_songe ?? 0}</b></span>
           ${e.butin.larme_ombre ? `<span title="Larmes d’ombre">${ic('larme_ombre')}<b>${e.butin.larme_ombre}</b></span>` : ''}</div>
@@ -106,9 +121,7 @@ export class SongeUI {
       </div>`;
     if (!force && html === this.dernier) return;
     this.dernier = html;
-    const annonces = [...this.racine.querySelectorAll('.songe-annonce')];
-    this.racine.innerHTML = html;
-    this.racine.append(...annonces);
+    this.hud.innerHTML = html;
   }
 
   private ouvrirModale(html: string) {
