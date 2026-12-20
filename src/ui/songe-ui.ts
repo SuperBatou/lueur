@@ -15,7 +15,7 @@ export interface EtatHudSonge {
   butin: Record<string, number>; sacoche: number; passifs: { id: PassifId; niveau: number }[];
   boss: number | null; egide: boolean | null;
   nomBoss: string; tempsBoss: number;
-  baton: { suite: (string | null)[]; index: number; mana: number; manaMax: number; alerte: string };
+  baton: { suite: (string | null)[]; index: number; mana: number; manaMax: number; alerte: string; sang?: boolean };
   veille: number;
   /** Songe sans fond : profondeur, altérations, brèche ouverte. */
   profondeur?: number; alterations?: string[]; breche?: boolean;
@@ -94,7 +94,8 @@ export class SongeUI {
       ${e.boss !== null ? `<div class="songe-boss"><label>${echapper(e.nomBoss)}</label><div class="barre rouge"><div style="width:${e.boss * 100}%"></div></div></div>` : ''}
       <div class="songe-baton">
         <div class="cases">${casesBaton(e.baton.suite, e.baton.index)}<button class="ouvrir-atelier" data-atelier title="Atelier du bâton (Tab)">Atelier <kbd>Tab</kbd>${e.sacoche ? `<i>${e.sacoche}</i>` : ''}</button></div>
-        <div class="mana"><div class="barre bleu"><div style="width:${Math.max(0, Math.min(100, e.baton.mana / e.baton.manaMax * 100))}%"></div></div><small>${Math.floor(e.baton.mana)} / ${e.baton.manaMax} mana</small></div>
+        ${e.baton.sang ? '<div class="mana sang"><small>Livre de sang : chaque tir coûte des PV</small></div>'
+          : `<div class="mana"><div class="barre bleu"><div style="width:${Math.max(0, Math.min(100, e.baton.mana / Math.max(1, e.baton.manaMax) * 100))}%"></div></div><small>${Math.floor(e.baton.mana)} / ${e.baton.manaMax} mana</small></div>`}
         ${e.baton.alerte ? `<small class="alerte">${echapper(e.baton.alerte)}</small>` : ''}
       </div>
       <div class="songe-sorts">

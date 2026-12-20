@@ -9,7 +9,7 @@ import { CHANTIER, CHANTIERS } from '../data/chantiers.ts';
 import { CREATURES, GISEMENT, GISEMENTS, RELIQUES, ROYAUME, ROYAUMES } from '../data/monde.ts';
 import { CHARME_MAX_EXEMPLAIRES, MEUBLE, MEUBLES, PALIERS_CHARME } from '../data/meubles.ts';
 import { EPINGLES_MAX, PNJ, PNJS, QUETE_SECONDAIRE, QUETES_SECONDAIRES } from '../data/pnj.ts';
-import { EQUIPEMENTS, OMBRE, SAVOIR, SAVOIRS, SONGE, SONGES, type Emplacement, type SongeId } from '../data/songes.ts';
+import { EMPLACEMENTS, EQUIPEMENTS, NOM_EMPLACEMENT, OMBRE, SAVOIR, SAVOIRS, SONGE, SONGES, type SongeId } from '../data/songes.ts';
 import * as ABYSSE from '../data/abysse.ts';
 import { ETOILES } from '../data/constellation.ts';
 import { CielUI } from './ciel-ui.ts';
@@ -60,7 +60,6 @@ const NOM_CATEGORIE: Record<Categorie, string> = {
   composant: 'Composant', tisane: 'Tisane', cle: 'Clé de portail', outil: 'Outil', equipement: 'Équipement', meuble: 'Meuble',
   arcane: 'Équipement des Songes', songe: 'Matière des Songes', relique: 'Relique', collection: 'Collection', monnaie: 'Monnaie', rune: 'Rune du bâton',
 };
-const NOM_EMPLACEMENT: Record<Emplacement, string> = { baton: 'Bâton', tenue: 'Tenue', grimoire: 'Grimoire' };
 
 /** D'où vient chaque objet et à quoi il sert : calculé une fois depuis les données. */
 let index: { sources: Map<string, string[]>; usages: Map<string, string[]>; produits: Map<string, string[]> } | null = null;
@@ -134,6 +133,7 @@ export class UI implements Interface {
   /** Dialogues arrivés pendant qu'un autre était ouvert : ils s'enchaînent. */
   private fileDialogues: [string, string, string | undefined][] = [];
   private rafraichissementPrevu = false;
+  private dernierRendu: Panneau | null = null;
 
   constructor(private jeu: Jeu, private son: (cle: string, v?: number) => void) {
     this.ciel = new CielUI(jeu, son);
@@ -387,7 +387,9 @@ export class UI implements Interface {
     else if (p.startsWith('chantier:')) html = this.panneauChantier(p.slice(9));
     const el = $('#panneau');
     el.classList.toggle('large', p === 'atelier' || p === 'runier');
-    const defil = el.querySelector('.contenu')?.scrollTop ?? 0;
+    // On garde le défilement quand le même panneau se redessine, pas d'un panneau à l'autre.
+    const defil = this.dernierRendu === p ? el.querySelector('.contenu')?.scrollTop ?? 0 : 0;
+    this.dernierRendu = p;
     el.innerHTML = `<button class="fermer" data-action="fermer" title="Fermer (Échap)">×</button>${html}`;
     const contenu = el.querySelector('.contenu');
     if (contenu) contenu.scrollTop = defil;
@@ -1085,14 +1087,22 @@ export class UI implements Interface {
         <small>${echapper(s.accroche)}</small><small>${sansFond ? `Profondeurs sans fin · un gardien toutes les ${ABYSSE.PALIER_GARDIEN} · des Échos à chaque descente` : `Boss : ${echapper(OMBRE[s.boss].nom)} à ${mmss(s.tempsBoss)} · butin ×${s.butin}`}</small>${record}${etat}</button>`;
     }).join('');
     const prof = j.profilSonge();
-    const emplacements = (['baton', 'tenue', 'grimoire'] as Emplacement[]).map((emp) => {
+    const emplacements = EMPLACEMENTS.map((emp) => {
       const porte = j.equipe(emp);
       const possedes = Object.entries(EQUIPEMENTS).filter(([id, x]) => x.emplacement === emp && j.a(id) > 0).map(([id]) => id);
       const choix = possedes.map((id) => `<button class="case ${id === porte ? 'choisie' : ''}" data-action="equiper" data-id="${id}" title="${echapper(`${RESSOURCE[id].nom} — ${RESSOURCE[id].desc}`)}">${ic(id)}</button>`).join('');
       return `<div class="emplacement-songe"><label>${NOM_EMPLACEMENT[emp]}</label><b>${porte ? echapper(RESSOURCE[porte].nom) : '—'}</b>
         <div class="choix">${choix || '<small>Rien à équiper : fabrique-en un dans le Carnet.</small>'}</div></div>`;
     }).join('');
-    const resume = `<div class="stats petites"><div><b>${prof.pv}</b>PV</div><div><b>+${prof.degats} %</b>dégâts</div><div><b>−${prof.recharge} %</b>recharge</div><div><b>${prof.vitesse >= 0 ? '+' : ''}${prof.vitesse} %</b>vitesse</div></div>
+    const signe = (v: number) => (v >= 0 ? `+${v}` : `−${-v}`);
+    const extras = [prof.protection ? `−${prof.protection} % de dégâts reçus` : '', prof.esquive ? `${prof.esquive} % d’esquive` : '', prof.critique ? `${prof.critique} % de coups doubles` : '',
+      prof.epines ? `${prof.epines} dégâts rendus` : '', prof.regen ? `${String(Math.round(prof.regen * 10) / 10).replace('.', ',')} PV/s` : '', prof.mana ? `${signe(prof.mana)} % de mana` : '',
+      prof.zone ? `${signe(prof.zone)} % de zone` : '', prof.xp ? `${signe(prof.xp)} % de lumière` : '', prof.aimant ? `${signe(prof.aimant)} % de ramassage` : '',
+      prof.chance ? `${signe(prof.chance)} % de butin` : '', prof.choix > 3 ? `${prof.choix} choix par niveau` : '', prof.relances ? `${prof.relances} relance${prof.relances > 1 ? 's' : ''}` : '',
+      prof.secondeChance ? 'seconde chance' : '',
+      ...Object.entries(prof.elements).filter(([, v]) => v).map(([el, v]) => `${signe(v!)} % ${NOM_ELEMENT[el as keyof typeof NOM_ELEMENT].toLowerCase()}`)].filter(Boolean);
+    const resume = `<div class="stats petites"><div><b>${prof.pv}</b>PV</div><div><b>${signe(prof.degats)} %</b>dégâts</div><div><b>−${prof.recharge} %</b>recharge</div><div><b>${signe(prof.vitesse)} %</b>vitesse</div></div>
+      ${extras.length ? `<p class="petit">Et aussi : ${extras.map(echapper).join(' · ')}</p>` : ''}
       ${this.resumeBaton(prof.runesDepart)}`;
     const partir = this.presPierre
       ? (ouverts.includes(choisi.id)
@@ -1197,7 +1207,7 @@ export class UI implements Interface {
       return `<span class="at-case mini ${r ? '' : 'vide'}" style="${r ? `--c:${COULEUR_TYPE[r.type]}` : ''}" title="${r ? echapper(r.nom) : 'Case vide'}">${r ? ic(r.id) : ''}</span>`;
     }).join('');
     const offertes = depart.length ? `<p class="petit">Offertes au début de chaque nuit, en plus : ${depart.map((id) => echapper(runeDe(id)?.nom ?? id)).join(', ')}.</p>` : '';
-    return `<div class="resume-baton"><div class="nom"><b>${echapper(st.nom)}</b><small>${st.emplacements} cases · ${st.mana} mana · ${st.regen} mana/s</small></div>
+    return `<div class="resume-baton"><div class="nom"><b>${echapper(st.nom)}</b><small>${st.emplacements} ${st.livre ? 'pages' : 'cases'} · ${st.sang ? 'paie en PV' : `${st.mana} mana · ${st.regen} mana/s`}</small></div>
       <div class="at-suite mini">${cases}</div><button class="grand" data-action="ouvrir-atelier">Atelier du bâton <kbd>B</kbd></button></div>${offertes}`;
   }
 
@@ -1239,10 +1249,12 @@ export class UI implements Interface {
     const porte = j.equipe('baton');
     const batons = [null, ...j.batonsPossedes()].map((id) => {
       const st = id ? BATONS[id] : BATON_DE_BASE;
+      const quoi = st.sang ? 'paie en PV' : `${st.mana} mana, ${st.regen} mana/s`;
       return `<button class="at-choix-baton ${id === porte ? 'actif' : ''}" data-action="choisir-baton" data-id="${id ?? ''}"
-        title="${echapper(`${st.nom} : ${st.emplacements} cases, ${st.mana} mana, ${st.regen} mana/s, tir toutes les ${st.delai} ms, recharge ${st.recharge} ms${st.lancer > 1 ? `, ${st.lancer} sorts par tir` : ''}${st.melange ? ', mélange ses runes' : ''}`)}">
-        ${ic(id ?? 'rune_etincelle')}<span>${echapper(st.nom)}<small>${st.emplacements} cases</small></span></button>`;
+        title="${echapper(`${st.nom} : ${st.emplacements} ${st.livre ? 'pages' : 'cases'}, ${quoi}, tir toutes les ${st.delai} ms, recharge ${st.recharge} ms${st.lancer > 1 && st.lancer < 99 ? `, ${st.lancer} sorts par tir` : ''}${st.melange ? ', mélange ses runes' : ''}${st.regle ? `. ${st.regle}` : ''}`)}">
+        ${ic(id ?? 'rune_etincelle')}</button>`;
     }).join('');
+    const stPorte = j.statsBaton();
     const presets = [0, 1, 2, 3].map((k) => {
       const p = j.etat.songes.presets[k] ?? null;
       const mini = p ? p.suite.filter((id): id is string => !!id).slice(0, 10).map((id) => ic(id)).join('') : '';
@@ -1250,7 +1262,7 @@ export class UI implements Interface {
         <span class="at-preset-boutons">${p ? `<button data-action="charger-suite" data-id="${k}" title="Remet cette suite dans le bâton, avec les runes que tu as encore">Charger</button>` : ''}
         <button data-action="enregistrer-suite" data-id="${k}" title="Garde la suite actuelle du bâton ici">${p ? 'Remplacer' : 'Enregistrer'}</button></span></div>`;
     }).join('');
-    const entete = `<div class="at-entete"><div class="at-batons"><label>Ton bâton <small>(chacun garde sa suite)</small></label><div>${batons}</div></div>
+    const entete = `<div class="at-entete"><div class="at-batons"><label>Bâton ou livre : <b>${echapper(stPorte.nom)}</b> <small>(chacun garde sa suite)</small></label><div>${batons}</div></div>
       <div class="at-presets"><label>Suites enregistrées</label><div>${presets}</div></div></div>`;
     return htmlAtelier(this.modeleBourg(), this.uiAtelier, entete);
   }

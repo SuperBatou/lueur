@@ -84,16 +84,22 @@ export function apercuBaton(stats: StatsBaton, suite: (string | null)[], bonusMa
       if (!l.noeuds.length) break;
       mana += l.mana;
       temps += Math.max(35, (stats.delai + l.delai) * cadence);
-      if (l.mana > manaMax) alertes.push(`Un tir coûte ${l.mana} de mana : le bâton n’en a que ${manaMax}, il sera sauté.`);
+      if (l.mana > manaMax && !stats.sang) alertes.push(`Un tir coûte ${l.mana} de mana : le bâton n’en a que ${manaMax}, il sera sauté.`);
       tirs.push({ noeuds: l.noeuds, mana: l.mana });
       degats += l.noeuds.reduce((t, n) => t + degatsNoeud(n), 0);
       index = l.index;
+      if (stats.melangeTir) break;
       if (l.boucle) { temps += Math.max(0, (stats.recharge + l.recharge) * cadence); break; }
     }
   } else alertes.push('Aucune rune de sort : le bâton ne lancera rien.');
   const cycle = Math.max(0.05, temps / 1000);
-  const manque = mana - regen * cycle;
-  if (manque > 0) {
+  // Règles du bâton qui changent les comptes : branches, écho, tir dans le dos.
+  degats *= (stats.fourche ? stats.fourche * 0.45 : 1) * (1 + (stats.echo ?? 0)) * (stats.dos ? 2 : 1) * (stats.farce ? 1 + 1 / stats.farce : 1);
+  if (stats.melangeTir && tirs.length) alertes.push('Livre des hasards : chaque tir prend un sort au hasard. L’aperçu montre un tir possible.');
+  if (stats.sang) alertes.push(`Livre de sang : un tour coûte environ ${Math.max(1, Math.round(mana * stats.sang))} PV.`);
+  const manque = stats.sang ? 0 : mana - regen * cycle - (stats.farce ? mana / stats.farce : 0);
+  if (manque > 0 && stats.manaParOmbre) alertes.push(`Sucre d’orge : il faut environ ${Math.ceil(manque / stats.manaParOmbre)} Ombres dissipées par tour pour suivre.`);
+  else if (manque > 0) {
     const tours = Math.floor(manaMax / manque);
     alertes.push(`Le mana ne suit pas : environ ${tours} tour${tours > 1 ? 's' : ''} avant que le bâton ne s’essouffle.`);
   }
@@ -153,8 +159,9 @@ export function htmlAtelier(m: ModeleAtelier, ui: EtatAtelier, entete = '') {
     p.degats ? `+${Math.round(p.degats * 100)} % dégâts` : '', p.pv ? `+${Math.round(p.pv)} PV` : '', p.critique ? `+${Math.round(p.critique)} % coups doubles` : ''].filter(Boolean);
   return `<div class="atelier">
     ${entete}
-    <div class="at-stats"><span><b>${st.nom}</b></span><span><b>${m.suite.length}</b> cases</span><span><b>${a.manaMax}</b> mana</span><span><b>${nombre(a.regen)}</b> mana/s</span>
-      <span>tir toutes les <b>${st.delai}</b> ms</span><span>recharge <b>${st.recharge}</b> ms</span>${st.lancer > 1 ? `<span><b>${st.lancer}</b> sorts par tir</span>` : ''}${st.melange ? '<span><b>mélange</b> ses runes</span>' : ''}</div>
+    <div class="at-stats"><span><b>${st.nom}</b></span><span><b>${m.suite.length}</b> ${st.livre ? 'pages' : 'cases'}</span>${st.sang ? '<span>paie en <b>PV</b></span>' : `<span><b>${a.manaMax}</b> mana</span><span><b>${nombre(a.regen)}</b> mana/s</span>`}
+      <span>tir toutes les <b>${st.delai}</b> ms</span><span>recharge <b>${st.recharge}</b> ms</span>${st.lancer >= 99 ? '<span><b>toute la page</b> par tir</span>' : st.lancer > 1 ? `<span><b>${st.lancer}</b> sorts par tir</span>` : ''}${st.melange ? '<span><b>mélange</b> ses runes</span>' : ''}</div>
+    ${st.regle ? `<p class="at-regle">${st.livre ? 'Livre de sorts' : 'Règle du bâton'} : ${echapper(st.regle)}</p>` : ''}
     <div class="at-corps">
       <div class="at-gauche">
         <div class="at-suite" data-at-zone="suite">${cases}</div>

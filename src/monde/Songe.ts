@@ -804,6 +804,7 @@ export class Songe extends Phaser.Scene {
   private dissiper(e: Ennemi) {
     e.mort = true;
     this.ombresDissipees++;
+    this.baguette.ombreDissipee();
     this.particules.explode(e.def.boss ? 40 : e.def.majeure ? 16 : 6, e.s.x, e.s.y - 6);
     const s = e.s;
     this.tweens.add({ targets: s, alpha: 0, scaleY: 0.2, duration: 220, onComplete: () => s.destroy() });
@@ -1136,7 +1137,7 @@ export class Songe extends Phaser.Scene {
       egide: this.egide > 0 ? this.tms >= this.egide : null,
       nomBoss: this.prof ? (this.prof.gardien ? OMBRE[this.prof.gardien].nom : 'La brèche') : OMBRE[this.songe.boss].nom, tempsBoss: this.songe.tempsBoss,
       profondeur: this.prof?.p, alterations: this.prof?.alterations.map((id) => ALTERATION[id].nom), breche: !!this.breche,
-      baton: { suite: this.baguette.suite, index: this.baguette.index, mana: this.baguette.mana, manaMax: this.baguette.manaMax(), alerte: this.baguette.alerte },
+      baton: { suite: this.baguette.suite, index: this.baguette.index, mana: this.baguette.mana, manaMax: this.baguette.manaMax(), alerte: this.baguette.alerte, sang: !!this.baguette.stats.sang },
       veille: this.veille,
     }, force);
   }

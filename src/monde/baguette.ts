@@ -135,6 +135,11 @@ export class Baguette {
   regen() { return (this.stats.regen + this.bonus.regen) * this.h.bonusMana() * (this.h.facteurRegen?.() ?? 1); }
   aDesSorts() { return this.suite.some((id) => runeDe(id)?.type === 'sort'); }
 
+  /** Sucre d'orge : une Ombre dissipée rend du mana. */
+  ombreDissipee() {
+    if (this.stats.manaParOmbre) this.mana = Math.min(this.manaMax(), this.mana + this.stats.manaParOmbre);
+  }
+
   /** L'atelier a changé la suite pendant la nuit : on reprend la lecture au début. */
   majSuite(suite: (string | null)[]) {
     this.suite = [...suite];
@@ -179,32 +184,62 @@ export class Baguette {
 
   // ─── Lecture et tir ─────────────────────────────────────────────────
   private tirer(t: number) {
+    const st = this.stats;
     if (!this.aDesSorts()) { this.alerte = 'Ton bâton n’a aucune rune de sort.'; this.prochain = t + 1000; return; }
-    const l = lireTir(this.suite, this.index, this.stats.lancer, this.h.coutRune);
+    // Livre des hasards : les pages sont rebattues avant chaque tir.
+    if (st.melangeTir) { Phaser.Utils.Array.Shuffle(this.suite); this.index = 0; }
+    const l = lireTir(this.suite, this.index, st.lancer, this.h.coutRune);
     if (!l.noeuds.length) { this.index = 0; this.prochain = t + 300; return; }
-    if (l.mana > this.manaMax()) {
+    // Flûte du farceur : un tir sur N est gratuit et part deux fois.
+    const farce = !!st.farce && this.tirs % st.farce === st.farce - 1;
+    if (st.sang) {
+      // Livre de sang : pas de mana, des PV.
+      this.h.payerPv?.(Math.max(1, Math.round(l.mana * st.sang)));
+    } else if (farce) {
+      // gratuit
+    } else if (l.mana > this.manaMax()) {
       // Comme un sort trop lourd pour le bâton : on le saute, et on le dit.
       this.alerte = `Ce tir coûte ${l.mana} de mana : ton bâton n’en a que ${this.manaMax()}.`;
       this.index = l.index;
       this.prochain = t + 400;
       return;
-    }
-    if (l.mana > this.mana) { this.alerte = 'Mana à sec…'; this.prochain = t + 60; return; }
+    } else if (l.mana > this.mana) { this.alerte = st.manaParOmbre ? 'Mana à sec : dissipe des Ombres pour le remplir.' : 'Mana à sec…'; this.prochain = t + 60; return; }
+    else this.mana = Math.min(this.manaMax(), this.mana - l.mana);
     this.alerte = '';
-    this.mana = Math.min(this.manaMax(), this.mana - l.mana);
     this.index = l.index;
     const j = this.h.joueur();
-    const angle = this.viser(j.x, j.y);
-    for (const n of l.noeuds) this.lancer(n, j.x, j.y - 6, angle, 0, 1);
-    if (Math.random() < this.h.resonance()) this.h.scene.time.delayedCall(110, () => { for (const n of l.noeuds) this.lancer(n, j.x, j.y - 6, angle, 0, 1); });
+    const d = this.h.direction();
+    const angle = st.viseMarche ? Math.atan2(d.y, d.x) : this.viser(j.x, j.y);
+    // Règles du bâton : prisme pour tous, branches de la fourche, tir dans le dos.
+    const noeuds = st.prisme ? l.noeuds.map((n) => ({ ...n, mods: fusionner(n.mods, { prisme: true }) })) : l.noeuds;
+    const branches = st.fourche && st.fourche > 1 ? Array.from({ length: st.fourche }, (_, k) => (k - (st.fourche! - 1) / 2) * 0.26) : [0];
+    const force = branches.length > 1 ? 0.45 : 1;
+    const salve = (mult: number) => {
+      const p = this.h.joueur();
+      for (const n of noeuds) for (const b of branches) {
+        this.lancer(n, p.x, p.y - 6, angle + b, 0, force * mult);
+        if (st.dos) this.lancer(n, p.x, p.y - 6, angle + b + Math.PI, 0, force * mult);
+      }
+    };
+    salve(1);
+    if (farce) {
+      this.h.scene.time.delayedCall(140, () => salve(1));
+      jouerFx(this.h.scene, 'scintille', j.x, j.y - 14, { teinte: 'lumiere', taille: 46, ajout: true, important: true });
+      const mot = this.h.scene.add.text(j.x, j.y - 22, 'Pouet !', { fontFamily: 'Pixelify Sans', fontSize: '11px', color: '#ffe08a', stroke: '#2b2346', strokeThickness: 3 })
+        .setOrigin(0.5).setDepth(70000);
+      this.h.scene.tweens.add({ targets: mot, y: mot.y - 16, alpha: 0, duration: 700, onComplete: () => mot.destroy() });
+    }
+    if (st.echo) this.h.scene.time.delayedCall(350, () => salve(st.echo!));
+    if (Math.random() < this.h.resonance()) this.h.scene.time.delayedCall(110, () => salve(1));
     this.tirs++;
     const f = this.h.facteurDelai();
     const cadence = 1 - this.bonus.cadence;
     let attente = Math.max(35, (this.stats.delai + l.delai) * f * cadence);
-    if (l.boucle) {
+    if (l.boucle && !st.melangeTir) {
       attente += Math.max(0, (this.stats.recharge + l.recharge) * f * cadence);
       this.index = 0;
       if (this.stats.melange) Phaser.Utils.Array.Shuffle(this.suite);
+      if (st.soinTour) this.h.soigner(st.soinTour);
     }
     this.prochain = t + attente;
     this.dernierTir = t;

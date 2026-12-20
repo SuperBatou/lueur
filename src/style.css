@@ -814,3 +814,10 @@ b.record { color: #5fd0ff; }
 .songe-boite button.grand:hover:not(:disabled) { background: #fff0b8; }
 @media (max-width: 760px) { .at-corps { grid-template-columns: 1fr; } .at-presets > div { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .at-rune .marque { right: -5px; top: -6px; width: 15px; height: 15px; line-height: 15px; text-align: center; border-radius: 50%; background: #8fc46a; color: #1d1733; font-weight: 700; font-size: 11px; }
+/* v1.3 : le choix du bâton en icônes, la règle du bâton, plus d'emplacements d'équipement. */
+.at-choix-baton { padding: 3px; width: 40px; height: 40px; justify-content: center; }
+.at-choix-baton .ic { width: 30px; height: 30px; }
+.at-batons > div { max-width: 380px; gap: 3px; }
+.at-batons label b { color: #ffe08a; }
+.at-regle { margin: 0; padding: 4px 8px; border-radius: 6px; background: rgba(255, 224, 138, 0.12); border-left: 3px solid #ffe08a; font-size: 13px; }
+.songe-baton .mana.sang { background: rgba(120, 20, 40, 0.85); border-color: #ff8a8a; }

@@ -13,8 +13,8 @@ import { PALIERS_MINES, etagesDuPalier, palierDeLEtage } from '../data/mines.ts'
 import { CHARME_MAX_EXEMPLAIRES, MEUBLE, PALIERS_CHARME } from '../data/meubles.ts';
 import { EPINGLES_MAX, PNJ, QUETES_SECONDAIRES, type ObjectifSecondaire, type QueteSecondaire } from '../data/pnj.ts';
 import {
-  EQUIPEMENTS, OMBRES_PAR_XP_ARCANES, PASSIFS_MAX, POUSSIERE_PAR_MINUTE, POUSSIERE_VICTOIRE, SAVOIR, SAVOIRS, SONGE, SONGES,
-  type Emplacement, type SongeId,
+  EMPLACEMENTS, EQUIPEMENTS, OMBRES_PAR_XP_ARCANES, PASSIFS_MAX, POUSSIERE_PAR_MINUTE, POUSSIERE_VICTOIRE, SAVOIR, SAVOIRS, SONGE, SONGES,
+  type Emplacement, type Equipement, type SongeId,
 } from '../data/songes.ts';
 import { ANNEAUX, ETOILE, VOISINS, coutEtoile, type Anneau, type EffetEtoile } from '../data/constellation.ts';
 import {
@@ -76,6 +76,11 @@ const EFFETS_CHIFFRES = [
   'pv', 'pvPct', 'regen', 'protection', 'vitesse', 'esquive', 'degats', 'recharge', 'critique', 'zone', 'perce', 'projectiles', 'epines',
   'aimant', 'xp', 'poussiere', 'chance', 'soin', 'choix', 'relances', 'emplacements', 'passifsMax', 'niveauDepart',
 ] as const satisfies readonly (keyof EffetEtoile & keyof ProfilSonge)[];
+/** Effets chiffrés de l'équipement qui s'additionnent tels quels au profil (v1.3 : toute la garde-robe). */
+const EFFETS_EQUIPEMENT = [
+  'pv', 'vitesse', 'degats', 'recharge', 'regen', 'protection', 'projectiles', 'mana', 'zone', 'critique', 'esquive', 'epines',
+  'aimant', 'xp', 'poussiere', 'chance', 'soin', 'choix', 'relances',
+] as const satisfies readonly (keyof Equipement & keyof ProfilSonge)[];
 export type EtatEtoile = 'allumee' | 'possible' | 'trop_cher' | 'loin' | 'cache';
 export const TYPES_OFFRANDE = ['tache', 'focus', 'habitude', 'sommeil', 'sport', 'agenda', 'autre'] as const;
 export const OFFRANDES_RECOMPENSEES_PAR_JOUR = 8;
@@ -1560,12 +1565,13 @@ export class Jeu {
       resonance: this.talent('r_resonance') ? 0.12 : 0, course: this.niveauAptitude('course'),
     };
     p.pv += 6 * this.talent('r_corps') + 3 * this.niveauAptitude('vitalite');
-    for (const emp of ['baton', 'tenue', 'grimoire'] as const) {
+    for (const emp of EMPLACEMENTS) {
       const id = this.equipe(emp);
       const e = id ? EQUIPEMENTS[id] : null;
       if (!e) continue;
-      p.pv += e.pv ?? 0; p.vitesse += e.vitesse ?? 0; p.degats += e.degats ?? 0; p.recharge += e.recharge ?? 0;
-      p.regen += e.regen ?? 0; p.protection += e.protection ?? 0; p.projectiles += e.projectiles ?? 0;
+      for (const k of EFFETS_EQUIPEMENT) p[k] += e[k] ?? 0;
+      for (const [el, v] of Object.entries(e.elements ?? {}) as [Element, number][]) p.elements[el] = (p.elements[el] ?? 0) + v;
+      if (e.secondeChance) p.secondeChance = true;
       if (e.rune) p.runesDepart.push(e.rune);
     }
     const ajouter = (f: EffetEtoile) => {

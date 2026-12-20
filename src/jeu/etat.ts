@@ -185,7 +185,7 @@ export function etatInitial(): Etat {
     banc: 0,
     charmePalier: -1,
     songes: {
-      equipe: { baton: null, tenue: null, grimoire: null },
+      equipe: { baton: null, chapeau: null, tenue: null, bottes: null, amulette: null, grimoire: null },
       constellation: [],
       depense: {},
       savoirs: {},

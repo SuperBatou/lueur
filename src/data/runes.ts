@@ -403,6 +403,19 @@ export interface StatsBaton {
   recharge: number;     // ms quand la suite recommence
   lancer: number;       // sorts lancés par tir (avant multi-lancer)
   melange?: boolean;    // l'ordre des runes est tiré au hasard à chaque recharge
+  // v1.3 : les bâtons rigolos et les livres de sorts ont chacun une règle à eux.
+  livre?: boolean;      // un livre de sorts (dans la main, à la place d'un bâton)
+  regle?: string;       // la règle, en une phrase (atelier, fiche)
+  soinTour?: number;    // PV rendus à chaque fin de tour
+  fourche?: number;     // chaque tir part en autant de branches (dégâts partagés)
+  farce?: number;       // un tir sur N est gratuit et part deux fois
+  viseMarche?: boolean; // tire là où l'on marche, sans viser
+  manaParOmbre?: number; // mana rendu par Ombre dissipée
+  prisme?: boolean;     // tous les sorts changent d'élément à chaque tir
+  dos?: boolean;        // chaque tir part aussi derrière soi
+  melangeTir?: boolean; // rebat les runes avant chaque tir (pas de recharge)
+  echo?: number;        // chaque tir se relance un peu plus tard, à cette force
+  sang?: number;        // pas de mana : chaque tir coûte (mana × sang) PV
 }
 export const BATON_DE_BASE: StatsBaton = { nom: 'Branche de rêve', emplacements: 3, mana: 60, regen: 22, delai: 300, recharge: 700, lancer: 1 };
 export const BATONS: Record<string, StatsBaton> = {
@@ -414,6 +427,30 @@ export const BATONS: Record<string, StatsBaton> = {
   baton_fou: { nom: 'Bâton du rêveur fou', emplacements: 12, mana: 140, regen: 44, delai: 110, recharge: 900, lancer: 1, melange: true },
   baton_jumeau: { nom: 'Bâton jumeau', emplacements: 7, mana: 180, regen: 46, delai: 220, recharge: 520, lancer: 2 },
   baton_lueur: { nom: 'Bâton de lueur', emplacements: 10, mana: 320, regen: 70, delai: 140, recharge: 360, lancer: 2 },
+  // v1.3 : bâtons rigolos.
+  baton_pain: { nom: 'Baguette de pain', emplacements: 5, mana: 100, regen: 30, delai: 240, recharge: 560, lancer: 1, soinTour: 3,
+    regle: 'Croustillante : chaque tour complet te rend 3 PV.' },
+  baton_fourche: { nom: 'Fourche du jardinier', emplacements: 5, mana: 130, regen: 36, delai: 260, recharge: 600, lancer: 1, fourche: 3,
+    regle: 'Chaque tir part en trois branches, chacune à 45 % des dégâts.' },
+  baton_flute: { nom: 'Flûte du farceur', emplacements: 6, mana: 140, regen: 38, delai: 210, recharge: 520, lancer: 1, farce: 5,
+    regle: 'Un tir sur cinq est gratuit et part deux fois. Pouet.' },
+  baton_houlette: { nom: 'Houlette du berger', emplacements: 7, mana: 170, regen: 44, delai: 190, recharge: 460, lancer: 1, viseMarche: true,
+    regle: 'Ne vise pas : elle tire là où tu marches. +60 % de dégâts pour la peine.' },
+  baton_sucre: { nom: 'Sucre d’orge', emplacements: 7, mana: 320, regen: 6, delai: 170, recharge: 420, lancer: 1, manaParOmbre: 7,
+    regle: 'Le mana remonte à peine tout seul, mais chaque Ombre dissipée en rend 7.' },
+  baton_arc_en_ciel: { nom: 'Baguette arc-en-ciel', emplacements: 6, mana: 150, regen: 40, delai: 200, recharge: 500, lancer: 1, prisme: true,
+    regle: 'Tous ses sorts changent d’élément à chaque tir : les réactions pleuvent.' },
+  baton_plumeau: { nom: 'Plumeau', emplacements: 6, mana: 160, regen: 42, delai: 220, recharge: 520, lancer: 1, dos: true,
+    regle: 'Chaque tir part aussi derrière toi, pour épousseter.' },
+  // v1.3 : livres de sorts, une autre façon de lire les runes.
+  livre_rafales: { nom: 'Livre des rafales', emplacements: 6, mana: 280, regen: 46, delai: 60, recharge: 2400, lancer: 99, livre: true,
+    regle: 'Lit toute sa page d’un coup, puis tourne la page lentement.' },
+  livre_hasard: { nom: 'Livre des hasards', emplacements: 8, mana: 160, regen: 44, delai: 230, recharge: 0, lancer: 1, melangeTir: true, livre: true,
+    regle: 'Rebat ses pages avant chaque tir : chaque sort tombe au hasard, avec ce qui le précède. Jamais de recharge.' },
+  livre_echos: { nom: 'Livre des échos', emplacements: 6, mana: 200, regen: 30, delai: 260, recharge: 560, lancer: 1, echo: 0.6, livre: true,
+    regle: 'Chaque tir se relance 0,35 s plus tard à 60 %, mais le mana remonte lentement.' },
+  livre_sang: { nom: 'Livre de sang', emplacements: 7, mana: 0, regen: 0, delai: 200, recharge: 480, lancer: 1, sang: 0.12, livre: true,
+    regle: 'Pas de mana : chaque tir coûte des PV (12 % de son prix en mana). +80 % de dégâts et +40 PV.' },
 };
 
 /** Runes de songe ramassées pendant une nuit : au plus tant d'emplacements en plus. */

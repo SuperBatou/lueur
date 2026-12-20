@@ -5,7 +5,12 @@
 
 export type PassifId = 'bottes' | 'coeur' | 'aimant' | 'sablier' | 'prisme' | 'trefle' | 'puits' | 'celerite';
 import type { Element } from './runes.ts';
-export type Emplacement = 'baton' | 'tenue' | 'grimoire';
+export type Emplacement = 'baton' | 'chapeau' | 'tenue' | 'bottes' | 'amulette' | 'grimoire';
+/** L'ordre des emplacements à l'écran (v1.3 : chapeau, bottes et amulette s'ajoutent). */
+export const EMPLACEMENTS: Emplacement[] = ['baton', 'chapeau', 'tenue', 'bottes', 'amulette', 'grimoire'];
+export const NOM_EMPLACEMENT: Record<Emplacement, string> = {
+  baton: 'Bâton ou livre', chapeau: 'Chapeau', tenue: 'Robe', bottes: 'Bottes', amulette: 'Amulette', grimoire: 'Grimoire',
+};
 
 export const NIVEAU_MAX_PASSIF = 5;
 export const PASSIFS_MAX = 4;
@@ -315,7 +320,7 @@ export const SONGE: Record<SongeId, Songe> = Object.fromEntries(SONGES.map((s) =
 /** Équipement des arcanes, fabriqué dans le Bourg (ressources de catégorie « arcane »). */
 export interface Equipement {
   emplacement: Emplacement;
-  pv?: number;           // PV en plus
+  pv?: number;           // PV en plus (ou en moins)
   vitesse?: number;      // % de vitesse en plus
   degats?: number;       // % de dégâts en plus
   recharge?: number;     // % de recharge en moins
@@ -323,6 +328,21 @@ export interface Equipement {
   protection?: number;   // % de dégâts reçus en moins
   projectiles?: number;  // projectiles en plus (sorts en forme de projectile du bâton)
   rune?: string;         // grimoire : rune de songe offerte au début de chaque nuit
+  // v1.3 : la garde-robe touche aussi le reste du profil.
+  mana?: number;         // % de mana et de régénération du bâton
+  zone?: number;         // % de taille des zones et explosions
+  critique?: number;     // % de coups doubles
+  esquive?: number;      // % d'esquive
+  epines?: number;       // dégâts rendus au contact
+  aimant?: number;       // % de portée de ramassage
+  xp?: number;           // % de lumière (XP)
+  poussiere?: number;    // % de poussière de songe au réveil
+  chance?: number;       // % de butin
+  soin?: number;         // % de soin des gouttes
+  choix?: number;        // choix en plus à chaque niveau
+  relances?: number;     // relances des choix
+  elements?: Partial<Record<Element, number>>; // % de dégâts d'un élément
+  secondeChance?: boolean;
 }
 export const EQUIPEMENTS: Record<string, Equipement> = {
   baton_novice: { emplacement: 'baton', degats: 15 },
@@ -333,10 +353,52 @@ export const EQUIPEMENTS: Record<string, Equipement> = {
   baton_fou: { emplacement: 'baton', degats: 40 },
   baton_jumeau: { emplacement: 'baton', degats: 50, recharge: 5 },
   baton_lueur: { emplacement: 'baton', degats: 90, recharge: 20, projectiles: 1 },
+  // v1.3 : bâtons rigolos et livres de sorts (leurs règles sont dans BATONS, src/data/runes.ts).
+  baton_pain: { emplacement: 'baton', degats: 10, pv: 10 },
+  baton_fourche: { emplacement: 'baton', degats: 25 },
+  baton_flute: { emplacement: 'baton', degats: 30 },
+  baton_houlette: { emplacement: 'baton', degats: 60, vitesse: 5 },
+  baton_sucre: { emplacement: 'baton', degats: 45 },
+  baton_arc_en_ciel: { emplacement: 'baton', degats: 35 },
+  baton_plumeau: { emplacement: 'baton', degats: 30, vitesse: 5 },
+  livre_rafales: { emplacement: 'baton', degats: 40 },
+  livre_hasard: { emplacement: 'baton', degats: 30, chance: 10 },
+  livre_echos: { emplacement: 'baton', degats: 45 },
+  livre_sang: { emplacement: 'baton', degats: 80, pv: 40 },
+  // Chapeaux (v1.3)
+  chapeau_pointu: { emplacement: 'chapeau', zone: 15, mana: 10 },
+  bonnet_nuit: { emplacement: 'chapeau', xp: 25, vitesse: -5 },
+  chapeau_paille: { emplacement: 'chapeau', aimant: 40, poussiere: 10 },
+  couronne_fleurs: { emplacement: 'chapeau', regen: 0.4, soin: 30 },
+  heaume_reveur: { emplacement: 'chapeau', protection: 12, pv: 20, vitesse: -6 },
+  capuche_ombre: { emplacement: 'chapeau', esquive: 10, vitesse: 4 },
+  couronne_songes: { emplacement: 'chapeau', critique: 10, chance: 15, relances: 1 },
+  // Robes et tenues
   cape_voyageur: { emplacement: 'tenue', pv: 15 },
   robe_petales: { emplacement: 'tenue', pv: 30, vitesse: 8 },
   manteau_brume: { emplacement: 'tenue', pv: 50, vitesse: 12, regen: 0.3 },
   habit_etoile: { emplacement: 'tenue', pv: 80, vitesse: 15, protection: 15 },
+  robe_braise: { emplacement: 'tenue', pv: 25, elements: { braise: 25 } },
+  robe_givre: { emplacement: 'tenue', pv: 25, elements: { givre: 25 } },
+  robe_orage: { emplacement: 'tenue', pv: 25, elements: { foudre: 25 } },
+  robe_sylve: { emplacement: 'tenue', pv: 25, elements: { nature: 25 } },
+  robe_lune: { emplacement: 'tenue', pv: 25, elements: { lumiere: 25 } },
+  calecon_coeurs: { emplacement: 'tenue', pv: -20, vitesse: 25, esquive: 15 },
+  armure_casseroles: { emplacement: 'tenue', pv: 40, protection: 25, vitesse: -15, epines: 3 },
+  // Bottes
+  bottes_vent: { emplacement: 'bottes', vitesse: 12 },
+  bottes_sept_lieues: { emplacement: 'bottes', vitesse: 25, pv: -10 },
+  chaussons_lapin: { emplacement: 'bottes', regen: 0.3, aimant: 25, vitesse: -5 },
+  bottes_ombre: { emplacement: 'bottes', esquive: 8, vitesse: 6 },
+  sabots_fer: { emplacement: 'bottes', epines: 6, protection: 6, vitesse: -8 },
+  // Amulettes et anneaux
+  talisman_trefle: { emplacement: 'amulette', chance: 20, poussiere: 10 },
+  anneau_mana: { emplacement: 'amulette', mana: 20 },
+  collier_crocs: { emplacement: 'amulette', epines: 6, critique: 4 },
+  pendentif_phenix: { emplacement: 'amulette', secondeChance: true },
+  oeil_lynx: { emplacement: 'amulette', critique: 12 },
+  anneau_possibles: { emplacement: 'amulette', choix: 1 },
+  // Grimoires (une rune de songe offerte chaque nuit)
   grimoire_orbes: { emplacement: 'grimoire', rune: 'rune_orbe' },
   grimoire_petales: { emplacement: 'grimoire', rune: 'rune_petale' },
   grimoire_brumes: { emplacement: 'grimoire', rune: 'rune_brume' },
