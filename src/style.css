@@ -559,3 +559,19 @@ body.en-peche #hud-gauche, body.en-peche #hud-droite, body.en-peche #menu { disp
 .ensemble.actif { border: 2px solid #d9a520; background: #fff3cf; color: #5a3d1a; box-shadow: 0 0 10px #f0c04066; }
 .quete-jour .relancer { font-size: 11px; padding: 1px 6px; display: inline-flex; align-items: center; gap: 3px; }
 .quete-jour .relancer .ic { width: 16px; height: 16px; }
+
+/* Fin de l'histoire principale (Grand Phare rallumé) */
+#finale { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 50% 35%, rgba(255, 233, 168, 0.95) 0%, rgba(199, 155, 255, 0.85) 45%, rgba(27, 24, 56, 0.96) 100%);
+  animation: finale-entree 2.4s ease-out; transition: opacity 0.6s; }
+#finale.sortie { opacity: 0; }
+#finale .contenu { text-align: center; color: #2b2240; max-width: 640px; padding: 24px; }
+#finale h1 { font-size: 46px; margin: 0 0 12px; color: #fff6dc; text-shadow: 0 4px 0 #6b4f8f, 0 0 36px #ffd27a; }
+#finale p { font-size: 18px; line-height: 1.45; margin: 0 0 16px; }
+#finale .suite { opacity: 0.85; font-size: 16px; color: #f1eaff; }
+#finale dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 18px 0 22px; }
+#finale dl div { background: rgba(255, 246, 220, 0.85); border: 2px solid #6b4f8f; border-radius: 10px; padding: 8px; }
+#finale dt { font-size: 13px; opacity: 0.75; }
+#finale dd { margin: 2px 0 0; font-size: 22px; font-weight: bold; font-family: system-ui, sans-serif; }
+#finale button { font-size: 22px; padding: 10px 34px; background: var(--or); }
+@keyframes finale-entree { from { opacity: 0; } }

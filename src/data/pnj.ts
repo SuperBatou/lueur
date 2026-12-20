@@ -32,6 +32,7 @@ export type ObjectifSecondaire =
   | { type: 'codex'; n: number }                                // matières découvertes
   | { type: 'relique'; n: number }                              // reliques trouvées
   | { type: 'braseros'; n: number }                             // braseros rallumés dans la Toundra
+  | { type: 'pierres'; n: number }                              // pierres-étoiles rallumées dans la Plaine Astrale
   | { type: 'especes'; eau: 'etang' | 'glace' | 'mer'; n: number }; // espèces pêchées dans une eau
 
 export interface QueteSecondaire {

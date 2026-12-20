@@ -107,6 +107,8 @@ export class UI implements Interface {
   private ongletCarnet: string | null = null;
   private ongletEchoppe: 'comptoir' | 'troc' | 'vitrine' = 'comptoir';
   private dialogueOuvert = false;
+  /** Dialogues arrivés pendant qu'un autre était ouvert : ils s'enchaînent. */
+  private fileDialogues: [string, string, string | undefined][] = [];
   private rafraichissementPrevu = false;
 
   constructor(private jeu: Jeu, private son: (cle: string, v?: number) => void) {
@@ -160,6 +162,7 @@ export class UI implements Interface {
 
   /** Boîte de dialogue ; `pnj` remplace le portrait de Mira par celui d'un habitant. */
   dialogue(titre: string, texte: string, pnj?: string) {
+    if (this.dialogueOuvert) { this.fileDialogues.push([titre, texte, pnj]); return; }
     this.dialogueOuvert = true;
     const v = pnj ? PNJ[pnj]?.visuel : undefined;
     let style = '';
@@ -175,6 +178,33 @@ export class UI implements Interface {
   private fermerDialogue() {
     this.dialogueOuvert = false;
     $('#dialogue').classList.add('cache');
+    const suivant = this.fileDialogues.shift();
+    if (suivant) setTimeout(() => this.dialogue(...suivant), 180);
+    else if (this.apresDialogues) { const f = this.apresDialogues; this.apresDialogues = null; f(); }
+  }
+
+  private apresDialogues: (() => void) | null = null;
+  /** Appelle `f` quand plus aucun dialogue n'est ouvert ni en attente. */
+  quandDialoguesFinis(f: () => void) {
+    if (!this.dialogueOuvert && !this.fileDialogues.length) f();
+    else this.apresDialogues = f;
+  }
+
+  /** L'écran de fin de l'histoire principale : un titre, quelques chiffres de l'aventure, et on continue. */
+  finale(chiffres: [string, string][], surFin: () => void) {
+    const el = document.createElement('div');
+    el.id = 'finale';
+    el.innerHTML = `<div class="contenu"><h1>La Lueur brille de nouveau</h1>
+      <p>Le Grand Phare veille sur le Bourg d’Aube et sur les sept royaumes. Merci, Allumeur.</p>
+      <dl>${chiffres.map(([k, v]) => `<div><dt>${echapper(k)}</dt><dd>${echapper(v)}</dd></div>`).join('')}</dl>
+      <p class="suite">L’histoire est finie, mais le monde continue : il reste des étoiles à allumer, des reliques à trouver et des songes à traverser.</p>
+      <button>Continuer l’aventure</button></div>`;
+    document.body.appendChild(el);
+    this.son('flute_1', 0.8);
+    el.querySelector('button')!.addEventListener('click', () => {
+      el.classList.add('sortie');
+      setTimeout(() => { el.remove(); surFin(); }, 600);
+    });
   }
 
   fondu() {

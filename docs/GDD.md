@@ -24,7 +24,7 @@ La Lueur s’est éteinte et le Bourg d’Aube est tombé en ruines. Le joueur e
 | Mines Profondes | galeries en vue de côté, échelles, lanternes, filons | essence tellurique | Chauve-souris des galeries | jouable (vue de côté) |
 | Toundra Givrée | lac gelé où l’on glisse, braseros à rallumer, neige qui tombe vers le ciel | essence de givre | Esprit du givre | jouable (Sprout Lands hiver) |
 | Rivage Englouti | plage de sable, marée qui suit l’horloge, estran, épaves, pêche en mer | essence marine | Tortue des marées, Ondin des flaques | jouable (plage World of Solaria) |
-| Plaine Astrale | quartz, métal stellaire | essence astrale | Feu follet | à construire |
+| Plaine Astrale | prairie de nuit, ciel tout proche, étoiles filantes | essence astrale | Feu follet | jouable (v0.7) |
 
 **Un monde, un style.** Chaque royaume peut avoir son propre gameplay (vue de dessus, vue de côté…) et ses propres graphismes. La cohérence graphique entre royaumes n’est pas recherchée : passer un portail doit donner l’impression de changer de monde. Le Bourg d’Aube garde le style Sprout Lands et sert de point commun ; la cohérence se joue sur les règles (ressources, essences, chantiers), pas sur l’image. Le champ `vue` de chaque royaume (`src/data/monde.ts`) fait ce choix : `dessus` (scène `Monde`) ou `cote` (scène `Galeries`). **Le héros reste toujours le lapin du Bourg** : seuls le décor, les créatures et la façon de jouer changent.
 
@@ -126,6 +126,17 @@ Une plage de sable World of Solaria, avec ses palmiers, bouées, caisses et barq
 - **La pêche en mer** : un ponton de 5 planches au sud de l’île. 15 espèces de 0 à 100 m, de la truite des lagons à la baudroie-lanterne, avec une bouteille à la mer et un coffre d’épave. Le Capitaine Bigorneau tient le carnet et récompense 4, 8, 12 puis 15 espèces. L’étape « Le ponton » du Port double parfois les prises en mer.
 - **Le Capitaine Bigorneau**, crabe et ancien capitaine du port, vit dans une cabane de plage : 4 quêtes (coquillages, espèces de la mer, bouteille à la mer, lanternes pour le port).
 - Le matériel de pêche se règle toujours chez Papy Nénuphar et sert dans les trois eaux.
+
+### La Plaine Astrale (v0.7)
+Une prairie de nuit sous un ciel si proche qu’on l’entend grésiller (`src/data/astral.ts`, mécaniques dans `src/monde/royaumes.ts`).
+- **Graphismes** : planches dérivées des images déjà importées par `tools/astral.py` (sol Sprout repeint en bleu nuit, rochers et champignons recolorés, arbres de l’hiver Sprout en indigo, feu follet dessiné au pixel). Mer de nuit, étoiles qui scintillent tout autour de l’île.
+- **Gisements** : amas de quartz (pioche de fer), météorites (pioche d’or sertie), champignons astraux (faucille de cuivre).
+- **Étoiles filantes** : toutes les 30 à 60 s, une étoile file dans le ciel et tombe dans l’herbe, à quelques pas du lapin. On a 45 s pour la ramasser (E) : 1 ou 2 quartz stellaires, parfois une essence astrale ou un métal stellaire, et de l’XP d’arcanes.
+- **Les cinq pierres-étoiles** : les rallumer coûte 2 quartz stellaires et 2 spores lumineuses, rapporte une essence astrale, 3 éclats et de l’XP d’arcanes. Chaque paire de pierres voisines allumées trace un trait de lumière : les cinq ensemble dessinent la constellation de l’Allumeur et ajoutent 25 éclats et 3 métaux stellaires.
+- **Feux follets** : cinq créatures à apaiser (18 de souffle), qui donnent l’essence astrale.
+
+### La fin de l’histoire (v0.7)
+Six quêtes de Mira après la Clé Astrale : entrer dans la Plaine, rallumer 3 pierres-étoiles, apaiser 3 feux follets, puis les trois étapes du Grand Phare. Quand la Lueur est rallumée, au retour dans le Bourg : la caméra monte jusqu’au sommet du phare, Mira parle, puis un écran de fin résume l’aventure (étapes, royaumes, créatures, Codex, étoiles, objets fabriqués). Le jeu continue ensuite. Le phare rallumé garde un grand halo et un faisceau qui tourne. Sauvegarde : `pierres`, `etoiles`, `fin`.
 
 ### Les Mines Profondes (v0.6.5)
 Trente étages en six paliers de cinq (`src/data/mines.ts`). Chaque palier a sa roche teintée, son ambiance (de plus en plus sombre, la lampe du lapin perce autour de lui) et ses filons (`etageMin` / `etageMax` dans `src/data/monde.ts`).
@@ -263,6 +274,7 @@ Phaser 4.3 + TypeScript + Vite. Moteur de règles indépendant de Phaser (`src/j
 - **Cartes étendues** : chaque carte aura plus tard une seconde forme, plus grande, débloquée dans l’aventure (le Bourg au-delà des falaises, les royaumes au-delà de leur île). La génération par graine le permet : une taille et des zones de plus par royaume.
 - **v0.6 (faite)** : Toundra Givrée (lac gelé et glissade, cinq braseros, pêche sous la glace, neige qui monte, esprits du givre) et Rivage Englouti (plage de sable, marée en temps réel, estran, ponton et pêche en mer, ondins), Flocon et le Capitaine Bigorneau avec 8 quêtes secondaires, Grotte de givre et Coque du Lumen, 17 nouvelles matières, sept quêtes de Mira jusqu’à la Clé astrale.
 - **Suite possible de la v0.6** : bateau pour rejoindre un îlot au large à marée basse, aurores boréales la nuit dans la Toundra, coquillages de collection.
-- **v0.7** : Plaine Astrale, Grand Phare, fin de l’histoire principale.
+- **v0.7 (faite)** : Plaine Astrale jouable (prairie de nuit, étoiles filantes, cinq pierres-étoiles et leur constellation, feux follets), six quêtes de Mira jusqu’au Grand Phare, fin de l’histoire principale avec son écran de fin, phare rallumé avec halo et faisceau.
+- **Suite possible de la v0.7** : Sélène l’astronome et ses quêtes dans la Plaine, une clairière secrète astrale, un monde « après la fin » (défis quotidiens du phare).
 - **Vie réelle** : pont local qui transforme un export d’agenda ou de liste de tâches en Offrandes.
 - **Avant toute diffusion publique** : remplacer les assets Sprout Lands (licence non commerciale, sans redistribution) ou obtenir l’accord de l’auteur.

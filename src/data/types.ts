@@ -145,7 +145,7 @@ export interface Royaume {
   /** Manière de jouer le royaume : île vue de dessus, ou galeries en vue de côté (plateformes, échelles). */
   vue: 'dessus' | 'cote';
   /** Ambiance propre au royaume : brume qui dérive, lueurs flottantes. */
-  ambiance?: { brume?: string; lucioles?: string; neige?: string };
+  ambiance?: { brume?: string; lucioles?: string; neige?: string; etoiles?: string };
 }
 
 export interface EtapeChantier {
@@ -200,7 +200,8 @@ export interface QuetePrincipale {
     | { type: 'meuble'; meuble?: string; n: number }  // meubles posés dans le Bourg (un meuble précis, ou n'importe lesquels)
     | { type: 'songe'; n: number }                     // songes terminés
     | { type: 'maison'; niveau: number }               // ta maison, construite ou agrandie
-    | { type: 'braseros'; n: number };                 // braseros rallumés dans la Toundra
+    | { type: 'braseros'; n: number }                  // braseros rallumés dans la Toundra
+    | { type: 'pierres'; n: number };                  // pierres-étoiles rallumées dans la Plaine Astrale
   recompense: Record<string, number>;
 }
 

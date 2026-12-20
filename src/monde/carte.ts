@@ -9,6 +9,7 @@ import type { Decor, Gisement, Passage, RoyaumeId } from '../data/types.ts';
 import { aleatoire, hacher } from '../jeu/outils.ts';
 import { BRASERO, LAC } from '../data/givre.ts';
 import { MAREE } from '../data/rivage.ts';
+import { PIERRE_ETOILE } from '../data/astral.ts';
 
 export interface ObjetCarte { gisement: Gisement; tx: number; ty: number; index: number }
 export interface PortailCarte { vers: RoyaumeId; tx: number; ty: number }
@@ -47,6 +48,8 @@ export interface Carte {
   glace?: Uint8Array;
   lac?: { cx: number; cy: number; trou: { tx: number; ty: number } };
   braseros?: { tx: number; ty: number }[];
+  /** Plaine Astrale : les cinq pierres-étoiles à rallumer. */
+  pierres?: { tx: number; ty: number }[];
   /** Rivage : l'estran (1 = sable découvert à marée basse) et le ponton de pêche, de la plage vers le large. */
   estran?: Uint8Array;
   pontonMer?: { tx: number; ty: number }[];
@@ -219,6 +222,29 @@ export function genererCarte(royaume: RoyaumeId, graine: number): Carte {
     if (terre[i(x, y)]) tuiles[i(x, y)] = tuileDe(estTerre, x, y, rng);
   }
 
+  /** Des points bien répartis sur l'île, loin du portail et des cases réservées (braseros, pierres-étoiles). */
+  const repartir = (nombre: number, cle: string) => {
+    const rb = aleatoire(hacher(cle));
+    const cand: [number, number][] = [];
+    for (let y = 3; y < h - 4; y++) for (let x = 3; x < l - 3; x++) {
+      if (Math.hypot(x - cx, y - cy) < 8) continue;
+      let ok = true;
+      for (let yy = y - 2; yy <= y + 1 && ok; yy++) for (let xx = x - 1; xx <= x + 1; xx++) if (!estTerre(xx, yy) || reserve[i(xx, yy)]) { ok = false; break; }
+      if (ok) cand.push([x, y]);
+    }
+    const points: { tx: number; ty: number }[] = [];
+    for (let n = 0; n < nombre && cand.length; n++) {
+      let meilleur = cand[Math.floor(rb.suivant() * cand.length)], dMax = -1;
+      if (n > 0) for (const k of cand) {
+        const d = Math.min(...points.map((b) => Math.hypot(b.tx - k[0], b.ty - k[1])), Math.hypot(cx - k[0], cy - k[1]) + 4) + rb.suivant() * 2;
+        if (d > dMax) { dMax = d; meilleur = k; }
+      }
+      points.push({ tx: meilleur[0], ty: meilleur[1] });
+      reserver(meilleur[0] - 1, meilleur[1] - 2, 3, 4, false);
+    }
+    return points;
+  };
+
   // 4 ter. Toundra : un lac gelé (on y glisse), avec un trou de pêche au milieu et des blocs de glace dessus.
   let glace: Uint8Array | undefined, lac: Carte['lac'], braseros: Carte['braseros'];
   const surLac: ObjetCarte[] = [];
@@ -252,25 +278,11 @@ export function genererCarte(royaume: RoyaumeId, graine: number): Carte {
       }
     }
     // Les braseros : loin du portail et du lac, bien répartis sur l'île.
-    const rb = aleatoire(hacher(`${graine}:givre:braseros`));
-    const cand: [number, number][] = [];
-    for (let y = 3; y < h - 4; y++) for (let x = 3; x < l - 3; x++) {
-      if (Math.hypot(x - cx, y - cy) < 8) continue;
-      let ok = true;
-      for (let yy = y - 2; yy <= y + 1 && ok; yy++) for (let xx = x - 1; xx <= x + 1; xx++) if (!estTerre(xx, yy) || reserve[i(xx, yy)]) { ok = false; break; }
-      if (ok) cand.push([x, y]);
-    }
-    braseros = [];
-    for (let n = 0; n < BRASERO.nombre && cand.length; n++) {
-      let meilleur = cand[Math.floor(rb.suivant() * cand.length)], dMax = -1;
-      if (n > 0) for (const k of cand) {
-        const d = Math.min(...braseros.map((b) => Math.hypot(b.tx - k[0], b.ty - k[1])), Math.hypot(cx - k[0], cy - k[1]) + 4) + rb.suivant() * 2;
-        if (d > dMax) { dMax = d; meilleur = k; }
-      }
-      braseros.push({ tx: meilleur[0], ty: meilleur[1] });
-      reserver(meilleur[0] - 1, meilleur[1] - 2, 3, 4, false);
-    }
+    braseros = repartir(BRASERO.nombre, `${graine}:givre:braseros`);
   }
+  // Plaine Astrale : les pierres-étoiles, réparties de la même façon.
+  let pierres: Carte['pierres'];
+  if (royaume === 'astral') pierres = repartir(PIERRE_ETOILE.nombre, `${graine}:astral:pierres`);
 
   // 4 quater. Rivage : l'estran, une bande d'eau peu profonde autour de l'île, découverte à marée basse.
   let estran: Uint8Array | undefined, pontonMer: Carte['pontonMer'];
@@ -595,7 +607,7 @@ export function genererCarte(royaume: RoyaumeId, graine: number): Carte {
     for (let k = decors.length - 1; k >= 0; k--) if (surChemin(decors[k].tx, decors[k].ty, decors[k].decor.sprite.largeur)) decors.splice(k, 1);
   }
 
-  return { l, h, terre, tuiles, objets, portails, chantiers, creatures, depart: { tx: cx, ty: cy + 4 }, esprit, decors, clairieres, maisons, chemins, maisonJoueur, etang, place, glace, lac, braseros, estran, pontonMer };
+  return { l, h, terre, tuiles, objets, portails, chantiers, creatures, depart: { tx: cx, ty: cy + 4 }, esprit, decors, clairieres, maisons, chemins, maisonJoueur, etang, place, glace, lac, braseros, pierres, estran, pontonMer };
 }
 
 /** File de priorité (tas binaire) pour tracer les chemins du Bourg. */

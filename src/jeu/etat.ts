@@ -95,6 +95,10 @@ export interface Etat {
   /** Pêche : `recompenses` compte celles de Papy (étang) ; `paliers` celles des autres eaux (glace, mer). */
   peche: { ameliorations: Record<string, number>; prises: Record<string, number>; recompenses: number; sorties: number; paliers: Record<string, number> };
   braseros: number[];                        // Toundra : braseros rallumés (numéros sur la carte)
+  pierres: number[];                         // Plaine Astrale : pierres-étoiles rallumées (numéros sur la carte)
+  /** Plaine Astrale : étoiles filantes ramassées. Histoire : vrai une fois la Lueur rallumée (fin vue). */
+  etoiles: number;
+  fin: boolean;
   /** « Bien reposé » (lit de la maison, confort 45) : une fois par jour. */
   repose: { jour: string; fin: number };
   options: { musique: number; sons: number; zoom: number; heros: HerosId }; // zoom : multiplicateur de la vue du jeu (0,5 à 1,5)
@@ -152,6 +156,9 @@ export function etatInitial(): Etat {
     echoppe: { jour: '', achats: {}, rachat: 0, trocs: [], vitrine: [], faits: [] },
     peche: { ameliorations: {}, prises: {}, recompenses: 0, sorties: 0, paliers: {} },
     braseros: [],
+    pierres: [],
+    etoiles: 0,
+    fin: false,
     repose: { jour: '', fin: 0 },
     options: { musique: 0.4, sons: 0.7, zoom: 1, heros: 'lapin' },
   };

@@ -37,9 +37,10 @@ export const ROYAUMES: Royaume[] = [
     ouverture: { type: 'objet', objet: 'cle_rivage' }, jouable: true, taille: { l: 60, h: 48 }, vue: 'dessus',
   },
   {
-    id: 'astral', nom: 'Plaine Astrale', sol: 'sol_astral', musique: 'calme6', essence: 'essence_astrale', couleur: '#c79bff',
+    id: 'astral', nom: 'Plaine Astrale', sol: 'astral_sol', musique: 'calme6', essence: 'essence_astrale', couleur: '#c79bff',
     desc: 'Une plaine sous un ciel trop proche, où tombent des morceaux d’étoiles.',
-    ouverture: { type: 'objet', objet: 'cle_astrale' }, jouable: false, taille: { l: 56, h: 44 }, vue: 'dessus',
+    ouverture: { type: 'objet', objet: 'cle_astrale' }, jouable: true, taille: { l: 56, h: 44 }, vue: 'dessus',
+    ambiance: { lucioles: '#ffe9a8', etoiles: '#e8f4ff' },
   },
 ];
 
@@ -51,7 +52,6 @@ const S = (cle: string, frame: number, largeur = 1, hauteur = 1): SpriteDef => (
 /** Sprite hors grille : rectangle exact en pixels ; l'emprise sur la carte est arrondie à la tuile. */
 const P = (cle: string, x: number, y: number, l: number, h: number): SpriteDef =>
   ({ cle, frame: -1, largeur: Math.ceil(l / 16), hauteur: Math.ceil(h / 16), px: [x, y, l, h] });
-const A_VENIR = S('a_venir', 0);
 /** Toundra : « Sprout winter » et roches du donjon Sprout recolorées (tools/royaumes.py). */
 const H = (x: number, y: number, l: number, h: number) => P('toundra_hiver', x, y, l, h);
 const R = (n: number) => P('toundra_roches', n * 16, 0, 16, 16);
@@ -60,6 +60,9 @@ const B1 = (c: number, r: number, l = 1, h = 1) => P('solaria_plage_obj1', c * 1
 const B2 = (c: number, r: number, l = 1, h = 1) => P('solaria_plage_obj2', c * 16, r * 16, l * 16, h * 16);
 /** Filons des Mines : blocs S4M de 16 px (`tools/importer-assets.py`, composer_filons). */
 const F = (n: number, epuise = false): SpriteDef => P('s4m_filons', n * 16, epuise ? 16 : 0, 16, 16);
+/** Plaine Astrale : planches dérivées par tools/astral.py (objets en cases de 16 px, décors aux coordonnées de toundra/hiver). */
+const O = (n: number) => P('astral_objets', n * 16, 0, 16, 16);
+const N = (x: number, y: number, l: number, h: number) => P('astral_decors', x, y, l, h);
 
 export const GISEMENTS: Gisement[] = [
   // Bourg d'Aube
@@ -124,15 +127,14 @@ export const GISEMENTS: Gisement[] = [
   { id: 'epave', nom: 'Barque échouée', royaume: 'rivage', sprite: B1(12, 12, 3, 2), metier: 'bucheronnage', coups: 4, outil: 2, xp: 10, butin: [{ ressource: 'bois_flotte', min: 2, max: 3 }], rares: [{ ressource: 'planche', chance: 0.3 }], repousse: 220, densite: 2, bloque: true, estran: true },
 
   // Plaine Astrale
-  { id: 'amas_quartz', nom: 'Amas de quartz', royaume: 'astral', sprite: A_VENIR, metier: 'minage', coups: 4, outil: 3, xp: 12, butin: [{ ressource: 'quartz_stellaire', min: 1, max: 2 }], repousse: 150, densite: 6, bloque: true },
-  { id: 'meteorite', nom: 'Météorite', royaume: 'astral', sprite: A_VENIR, metier: 'minage', coups: 5, outil: 4, xp: 15, butin: [{ ressource: 'metal_stellaire', min: 1, max: 2 }], rares: [{ ressource: 'fragment_runique', chance: 0.3 }], repousse: 200, densite: 4, bloque: true },
-  { id: 'champignons_astraux', nom: 'Champignons astraux', royaume: 'astral', sprite: A_VENIR, metier: 'cueillette', coups: 1, outil: 2, xp: 6, butin: [{ ressource: 'spore_lumineuse', min: 1, max: 2 }], repousse: 100, densite: 7 },
+  { id: 'amas_quartz', nom: 'Amas de quartz', royaume: 'astral', sprite: O(0), epuise: O(1), metier: 'minage', coups: 4, outil: 3, xp: 12, butin: [{ ressource: 'quartz_stellaire', min: 1, max: 2 }], repousse: 150, densite: 6, bloque: true },
+  { id: 'meteorite', nom: 'Météorite', royaume: 'astral', sprite: O(2), epuise: O(3), metier: 'minage', coups: 5, outil: 4, xp: 15, butin: [{ ressource: 'metal_stellaire', min: 1, max: 2 }], rares: [{ ressource: 'fragment_runique', chance: 0.3 }], repousse: 200, densite: 4, bloque: true },
+  { id: 'champignons_astraux', nom: 'Champignons astraux', royaume: 'astral', sprite: O(4), metier: 'cueillette', coups: 1, outil: 2, xp: 6, butin: [{ ressource: 'spore_lumineuse', min: 1, max: 2 }], repousse: 100, densite: 4 },
 ];
 
 export const GISEMENT: Record<string, Gisement> = Object.fromEntries(GISEMENTS.map((g) => [g.id, g]));
 
 // ─── Créatures : on les apaise avec du souffle, jamais de combat ───────
-const A_VENIR_VISUEL: Creature['visuel'] = { cle: 'fantome', repos: 'fantome', flotte: true };
 export const CREATURES: Creature[] = [
   { id: 'grenouille', nom: 'Grenouille chanteuse', royaume: 'cerisiers', essence: 'essence_florale', quantite: 1, souffle: 8, repos: 120, nombre: 6,
     visuel: { cle: 'grenouille', repos: 'grenouille_repos', deplacement: 'grenouille_saut', distance: 30 } },
@@ -145,7 +147,8 @@ export const CREATURES: Creature[] = [
     visuel: { cle: 'ocean_poissons', repos: 'tortue_repos', distance: 18 } },
   { id: 'ondin', nom: 'Ondin des flaques', royaume: 'rivage', essence: 'essence_marine', quantite: 1, souffle: 16, repos: 200, nombre: 3,
     visuel: { cle: 'has_eau', repos: 'ondin_repos', deplacement: 'ondin_marche', droite: true, distance: 30 } },
-  { id: 'feu_follet', nom: 'Feu follet', royaume: 'astral', essence: 'essence_astrale', quantite: 1, souffle: 18, repos: 200, nombre: 5, visuel: A_VENIR_VISUEL },
+  { id: 'feu_follet', nom: 'Feu follet', royaume: 'astral', essence: 'essence_astrale', quantite: 1, souffle: 18, repos: 200, nombre: 5,
+    visuel: { cle: 'astral_feu_follet', repos: 'feu_follet', flotte: true, distance: 40 } },
 ];
 
 export const CREATURE: Record<string, Creature> = Object.fromEntries(CREATURES.map((c) => [c.id, c]));
@@ -247,6 +250,19 @@ export const DECORS: Decor[] = [
   { royaume: 'rivage', sprite: B1(0, 10), densite: 1 },
   { royaume: 'rivage', sprite: B1(5, 7), densite: 1 },
   { royaume: 'rivage', sprite: B1(8, 12, 2, 2), densite: 1, place: 'rive' },
+
+  // Plaine Astrale : arbres bleu nuit, buissons de lueur, et un rare arbre couronné d'étoile.
+  { royaume: 'astral', sprite: N(0, 0, 48, 48), densite: 3 },
+  { royaume: 'astral', sprite: N(48, 0, 48, 48), densite: 2 },
+  { royaume: 'astral', sprite: N(144, 0, 48, 48), densite: 2 },
+  { royaume: 'astral', sprite: N(192, 0, 48, 48), densite: 1 },
+  { royaume: 'astral', sprite: N(0, 48, 16, 32), densite: 3, groupe: 2 },
+  { royaume: 'astral', sprite: N(16, 48, 32, 32), densite: 2 },
+  { royaume: 'astral', sprite: N(48, 48, 16, 16), densite: 3, groupe: 2 },
+  { royaume: 'astral', sprite: N(64, 48, 16, 16), densite: 2, groupe: 2 },
+  { royaume: 'astral', sprite: N(144, 80, 16, 16), densite: 3, groupe: 3 },
+  { royaume: 'astral', sprite: N(160, 80, 16, 16), densite: 3, groupe: 3 },
+  { royaume: 'astral', sprite: N(176, 80, 16, 16), densite: 2, groupe: 3 },
 ];
 
 // ─── Reliques : 4 par royaume, très rares, à chercher dans un gisement précis ──

@@ -20,6 +20,7 @@ import { ANNEAUX, ETOILES, ETOILE, FIGURES, LIENS, VOISINS, coutEtoile } from '.
 import { readFileSync } from 'node:fs';
 import { ACHATS, TROCS, VITRINE } from '../src/data/echoppe.ts';
 import { AMELIORATIONS, EAUX, LIGNE_PAR_CANNE, POISSONS_ETANG } from '../src/data/peche.ts';
+import { ETOILE_FILANTE, PIERRE_ETOILE } from '../src/data/astral.ts';
 import { BRASERO } from '../src/data/givre.ts';
 import { NIVEAUX_MAISON, MURS, SOLS } from '../src/data/maison.ts';
 import { HEROS } from '../src/data/heros.ts';
@@ -74,6 +75,7 @@ const planche = (cle) => cle.startsWith('s4m_') ? existsSync(`public/assets/s4m/
   : cle.startsWith('solaria_') ? existsSync(`public/assets/solaria/${cle.slice(8)}.png`)
   : cle.startsWith('toundra_') ? existsSync(`public/assets/toundra/${cle.slice(8)}.png`)
   : cle.startsWith('ocean_') ? existsSync(`public/assets/ocean/${cle.slice(6)}.png`)
+  : cle.startsWith('astral_') ? existsSync(`public/assets/astral/${cle.slice(7)}.png`)
   : cle.startsWith('has_') ? existsSync(`public/assets/has/${cle.slice(4)}.png`) || existsSync(`public/assets/has/elementaire_${cle.slice(4)}.png`)
   : existsSync(`public/assets/sprout/${cle}.png`);
 for (const c of CHANTIERS) if (!c.forme && c.sprite.px && !planche(c.sprite.cle)) err(`chantier ${c.id} : planche absente « ${c.sprite.cle} »`);
@@ -91,6 +93,7 @@ for (const e of Object.values(EAUX)) {
   for (const r of e.recompenses) { if (r.especes > e.poissons.length) err(`${e.nom} : récompense à ${r.especes} espèces, il n’y en a que ${e.poissons.length}`); for (const id of Object.keys(r.objets)) existe(id, e.pecheur.nom); }
 }
 for (const id of [...Object.keys(BRASERO.cout), ...Object.keys(BRASERO.gain), ...Object.keys(BRASERO.tous)]) existe(id, 'braseros');
+for (const id of [...Object.keys(PIERRE_ETOILE.cout), ...Object.keys(PIERRE_ETOILE.gain), ...Object.keys(PIERRE_ETOILE.tous), ...Object.keys(ETOILE_FILANTE.butin), ...ETOILE_FILANTE.rares.map((r) => r.ressource)]) existe(id, 'Plaine Astrale');
 for (const r of RESSOURCES) if (r.ocean && (r.ocean[0] < 0 || r.ocean[0] > 4 || r.ocean[1] < 0 || r.ocean[1] > 9)) err(`${r.id} : icône de l’Ocean Pack hors planche`);
 for (const a of AMELIORATIONS) for (const c of a.couts) for (const id of Object.keys(c)) existe(id, `amélioration ${a.id}`);
 for (const n of NIVEAUX_MAISON) for (const id of Object.keys(n.cout)) existe(id, `maison ${n.nom}`);
@@ -316,6 +319,8 @@ for (const e of Object.values(EAUX)) {
 for (const r of RESSOURCES) if (r.outil && r.outil.type === OUTIL_DU_METIER.peche) ajoute(usages, r.id, 'pêche (profondeur de la ligne)');
 for (const id of Object.keys(BRASERO.cout)) ajoute(usages, id, 'braseros de la Toundra');
 for (const id of [...Object.keys(BRASERO.gain), ...Object.keys(BRASERO.tous)]) ajoute(sources, id, 'braseros de la Toundra');
+for (const id of Object.keys(PIERRE_ETOILE.cout)) ajoute(usages, id, 'pierres-étoiles de la Plaine');
+for (const id of [...Object.keys(PIERRE_ETOILE.gain), ...Object.keys(PIERRE_ETOILE.tous), ...Object.keys(ETOILE_FILANTE.butin), ...ETOILE_FILANTE.rares.map((r) => r.ressource)]) ajoute(sources, id, 'Plaine Astrale');
 for (const a of AMELIORATIONS) for (const c of a.couts) for (const id of Object.keys(c)) ajoute(usages, id, `matériel de pêche (${a.id})`);
 for (const n of NIVEAUX_MAISON) for (const id of Object.keys(n.cout)) ajoute(usages, id, `maison (${n.nom})`);
 for (const ch of CHANTIERS) for (const et of ch.etapes) for (const id of Object.keys(et.cout)) ajoute(usages, id, `chantier ${ch.id}`);
@@ -445,6 +450,11 @@ while (change) {
   if (royaumes.has('givre') && Object.keys(BRASERO.cout).every((id) => dispo.has(id))) {
     for (const id of [...Object.keys(BRASERO.gain), ...Object.keys(BRASERO.tous)]) gagne(id);
   }
+  // La Plaine Astrale : les étoiles filantes tombent dès qu'on y est ; les pierres-étoiles demandent quartz et spores.
+  if (royaumes.has('astral')) {
+    for (const id of [...Object.keys(ETOILE_FILANTE.butin), ...ETOILE_FILANTE.rares.map((r) => r.ressource)]) gagne(id);
+    if (Object.keys(PIERRE_ETOILE.cout).every((id) => dispo.has(id))) for (const id of [...Object.keys(PIERRE_ETOILE.gain), ...Object.keys(PIERRE_ETOILE.tous)]) gagne(id);
+  }
   // Quêtes secondaires : l'habitant est là, la quête d'avant est rendue, et ce qu'elle demande s'obtient déjà.
   for (const q of QUETES_SECONDAIRES) {
     if (secondaires.has(q.id) || !PNJ[q.pnj]?.actif || !royaumes.has(PNJ[q.pnj].royaume)) continue;
@@ -456,6 +466,7 @@ while (change) {
       : o.type === 'meuble' ? (o.meuble ? dispo.has(o.meuble) : MEUBLES.some((m) => dispo.has(m.id)))
       : o.type === 'apaiser' ? CREATURES.some((c) => royaumes.has(c.royaume) && (!o.creature || c.id === o.creature))
       : o.type === 'songe' ? dispo.has('pierre_songes')
+      : o.type === 'pierres' ? royaumes.has('astral') && Object.keys(PIERRE_ETOILE.cout).every((id) => dispo.has(id)) && o.n <= PIERRE_ETOILE.nombre
       : o.type === 'braseros' ? royaumes.has('givre') && Object.keys(BRASERO.cout).every((id) => dispo.has(id)) && o.n <= BRASERO.nombre
       : o.type === 'especes' ? (especesAtteintes[o.eau] ?? 0) >= o.n
       : o.type === 'relique' ? RELIQUES.some((r) => royaumes.has(r.royaume))

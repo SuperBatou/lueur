@@ -25,6 +25,7 @@ import { DECORATION, NIVEAUX_MAISON, PALIERS_CONFORT } from '../data/maison.ts';
 import { ACHATS, ECHOPPE, RACHAT_PAR_CATEGORIE, TROCS, VITRINE, type Troc } from '../data/echoppe.ts';
 import { AMELIORATIONS, EAUX, LIGNE_PAR_CANNE, POISSON_PECHE, PROFONDEUR_MAX, type AmeliorationId, type EauId } from '../data/peche.ts';
 import { BRASERO } from '../data/givre.ts';
+import { ETOILE_FILANTE, PIERRE_ETOILE } from '../data/astral.ts';
 import { EFFET_RELIQUE, ENSEMBLE, ENSEMBLES, type EffetRelique, type PouvoirEnsemble } from '../data/reliques.ts';
 import { aleatoire, Bus, hacher, jourLocal, joursEntre } from './outils.ts';
 
@@ -260,6 +261,44 @@ export class Jeu {
     this.changer();
     return { ok: true, tous };
   }
+
+  // ─── Plaine Astrale : pierres-étoiles et étoiles filantes ──────────────
+  pierresAllumees(): number { return this.etat.pierres?.length ?? 0; }
+  pierreAllumee(n: number): boolean { return !!this.etat.pierres?.includes(n); }
+
+  /** Rallume la pierre-étoile n : du quartz et des spores ; la dernière complète la constellation et rapporte un cadeau. */
+  allumerPierre(n: number): { ok: boolean; raison?: string; tous?: boolean } {
+    if (this.pierreAllumee(n)) return { ok: false, raison: 'Cette pierre brille déjà.' };
+    if (!this.possede(PIERRE_ETOILE.cout)) {
+      const manque = Object.entries(PIERRE_ETOILE.cout).filter(([id, q]) => this.a(id) < q).map(([id, q]) => `${q} × ${RESSOURCE[id].nom}`);
+      return { ok: false, raison: `Pour rallumer cette pierre, il te faut ${manque.join(' et ')}.` };
+    }
+    for (const [r, q] of Object.entries(PIERRE_ETOILE.cout)) this.retirer(r, q);
+    this.etat.pierres = [...(this.etat.pierres ?? []), n];
+    this.donner(PIERRE_ETOILE.gain, 'autre');
+    this.gagnerXp('arcanes', PIERRE_ETOILE.xp);
+    const tous = this.pierresAllumees() >= PIERRE_ETOILE.nombre;
+    if (tous) this.donner(PIERRE_ETOILE.tous, 'autre');
+    this.bus.emit('son', 'flute_2');
+    this.changer();
+    return { ok: true, tous };
+  }
+
+  /** Ramasse une étoile filante tombée : du quartz stellaire, parfois une essence ou du métal. Renvoie ce qui a été trouvé. */
+  ramasserEtoile(): Record<string, number> {
+    const butin: Record<string, number> = {};
+    for (const [id, [min, max]] of Object.entries(ETOILE_FILANTE.butin)) butin[id] = min + Math.floor(Math.random() * (max - min + 1));
+    for (const r of ETOILE_FILANTE.rares) if (Math.random() < r.chance) butin[r.ressource] = (butin[r.ressource] ?? 0) + 1;
+    this.etat.etoiles = (this.etat.etoiles ?? 0) + 1;
+    this.donner(butin, 'recolte');
+    this.gagnerXp('arcanes', ETOILE_FILANTE.xp);
+    this.changer();
+    return butin;
+  }
+
+  /** La Lueur est rallumée (dernière étape du Grand Phare) : la fin de l'histoire principale, vue une seule fois. */
+  histoireFinie(): boolean { return this.chantier('phare').etape >= CHANTIER.phare.etapes.length; }
+  marquerFin() { this.etat.fin = true; this.changer(); }
 
   /** Ce qu'il manque pour ouvrir ce passage (outil ou objet), ou null si le sac contient ce qu'il faut. */
   manqueAuPassage(p: Passage): Ressource | null {
@@ -1366,6 +1405,7 @@ export class Jeu {
       case 'codex': return borne(RESSOURCES.filter((r) => r.categorie !== 'relique' && e.decouvert[r.id]).length, o.n);
       case 'relique': return borne(RELIQUES.filter((r) => e.decouvert[r.id]).length, o.n);
       case 'braseros': return borne(this.braserosAllumes(), o.n);
+      case 'pierres': return borne(this.pierresAllumees(), o.n);
       case 'especes': return borne(this.especesPechees(o.eau), o.n);
     }
   }
@@ -1484,6 +1524,7 @@ export class Jeu {
       case 'songe': return { fait: Math.min(c.n, this.etat.songes.stats.songes), total: c.n };
       case 'maison': return { fait: Math.min(c.niveau, this.etat.maison.niveau), total: c.niveau };
       case 'braseros': return { fait: Math.min(c.n, this.braserosAllumes()), total: c.n };
+      case 'pierres': return { fait: Math.min(c.n, this.pierresAllumees()), total: c.n };
     }
   }
 
@@ -1503,7 +1544,7 @@ export class Jeu {
         const suivante = this.principale();
         this.bus.emit('dialogue', suivante
           ? { texte: suivante.texte, titre: suivante.titre }
-          : { texte: 'Tu as fait tout ce que cette version permet. La Toundra Givrée se réveille bientôt… En attendant, restaure le Bourg, remplis le Codex et garde ta Flamme allumée !', titre: 'Merci, Allumeur' });
+          : { texte: 'La Lueur brille de nouveau sur tous les royaumes. L’histoire est finie, mais le monde continue : restaure ce qui reste, remplis le Codex, allume tout le ciel et garde ta Flamme allumée !', titre: 'Merci, Allumeur' });
       }
     } finally {
       this.verifEnCours = false;

@@ -304,4 +304,40 @@ export const QUETES_PRINCIPALES: QuetePrincipale[] = [
     objectif: 'Fabriquer la Clé Astrale',
     condition: { type: 'posseder', objets: { cle_astrale: 1 } }, recompense: { eclat: 6 },
   },
+  {
+    id: 'plaine', titre: 'La Plaine Astrale',
+    texte: 'Derrière le dernier portail, une plaine sous un ciel si proche qu’on entend les étoiles grésiller. Il paraît qu’elles tombent, parfois, et qu’on peut les ramasser encore tièdes. Va voir !',
+    objectif: 'Entrer dans la Plaine Astrale',
+    condition: { type: 'visiter', royaume: 'astral' }, recompense: { eclat: 6 },
+  },
+  {
+    id: 'pierres', titre: 'Les pierres-étoiles',
+    texte: 'Cinq pierres dressées veillent sur la Plaine. Autrefois, elles dessinaient une constellation dans le ciel. Deux quartz stellaires et deux spores lumineuses en rallument une : rallumes-en trois.',
+    objectif: 'Rallumer 3 pierres-étoiles',
+    condition: { type: 'pierres', n: 3 }, recompense: { eclat: 6, essence_astrale: 1 },
+  },
+  {
+    id: 'feux_follets', titre: 'Les feux follets',
+    texte: 'Les feux follets de la Plaine ont perdu leur chemin depuis que la Lueur s’est éteinte. Apaise-en trois : leur essence astrale est la dernière qui manque au cœur du Grand Phare.',
+    objectif: 'Apaiser 3 feux follets',
+    condition: { type: 'apaise', n: 3, creature: 'feu_follet' }, recompense: { eclat: 6 },
+  },
+  {
+    id: 'phare_fondations', titre: 'Les fondations de lumière',
+    texte: 'Au nord du Bourg, le Grand Phare n’est plus qu’un tas de pierres. Trente pierres taillées, dix mortiers, huit poutres et vingt éclats le remettront debout.',
+    objectif: 'Bâtir les fondations du Grand Phare',
+    condition: { type: 'chantier', chantier: 'phare', etape: 1 }, recompense: { eclat: 10 },
+  },
+  {
+    id: 'phare_coeur', titre: 'Le cœur du phare',
+    texte: 'Le phare se dresse, mais son cœur est froid. Il lui faut dix essences de chaque royaume : florale, spectrale, tellurique, de givre, marine et astrale. Tout ce que tu as apaisé en chemin.',
+    objectif: 'Rendre son cœur au Grand Phare',
+    condition: { type: 'chantier', chantier: 'phare', etape: 2 }, recompense: { eclat: 15 },
+  },
+  {
+    id: 'lueur', titre: 'Rallumer la Lueur',
+    texte: 'Le cœur bat. Il ne reste qu’à allumer la flamme : six vitraux, six lanternes, six gemmes taillées et cinquante éclats. Après ça… la Lueur brillera de nouveau.',
+    objectif: 'Rallumer la Lueur au sommet du phare',
+    condition: { type: 'chantier', chantier: 'phare', etape: 3 }, recompense: { eclat: 30 },
+  },
 ];

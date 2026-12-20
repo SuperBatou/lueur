@@ -1,15 +1,17 @@
-// Les mécaniques propres à la Toundra Givrée (lac gelé, braseros, pêche sous la glace)
+// Les mécaniques propres à la Toundra Givrée (lac gelé, braseros, pêche sous la glace),
+// à la Plaine Astrale (ciel étoilé, étoiles filantes, pierres-étoiles et leur constellation)
 // et au Rivage Englouti (sol de sable World of Solaria, marée, estran, ponton de pêche en mer).
 // Appelé par Monde.create ; la glissade sur la glace est dans Monde.update.
 import Phaser from 'phaser';
 import { ctx } from '../contexte.ts';
 import { BRASERO, MOTS_GIVRE } from '../data/givre.ts';
 import { MOTS_RIVAGE, niveauMaree } from '../data/rivage.ts';
+import { ETOILE_FILANTE, MOTS_ASTRAL, PIERRE_ETOILE } from '../data/astral.ts';
 import { EAUX, type EauId } from '../data/peche.ts';
 import { RESSOURCE } from '../data/ressources.ts';
 import type { Carte } from './carte.ts';
 import { cleAutotile } from './autotile.ts';
-import { TUILE, lueurDouce, type Interactif } from './commun.ts';
+import { TUILE, ajouterCadre, lueurDouce, nomCadre, type Interactif } from './commun.ts';
 
 /** Ce que la scène du monde prête aux mécaniques des royaumes. */
 export interface Hote {
@@ -17,6 +19,7 @@ export interface Hote {
   carte: Carte;
   bloquants: Phaser.GameObjects.Zone[];
   ajouter(it: Interactif): void;
+  retirer(it: Interactif): void;
   joueur(): Phaser.Physics.Arcade.Sprite;
   /** Gisements posés sur l'estran (Rivage) : on les cache à marée haute. */
   estran(): { sprite: Phaser.GameObjects.Image; it?: Interactif; alpha: () => number }[];
@@ -327,5 +330,165 @@ function ramenerSurLaPlage(h: Hote) {
   h.scene.tweens.add({
     targets: j, x: bx * TUILE + 8, y: by * TUILE + 6, duration: 700, ease: 'Sine.easeInOut',
     onComplete: () => { h.setOccupe(false); ctx.ui.message(MOTS_RIVAGE.ramene); },
+  });
+}
+
+// ─── Plaine Astrale ────────────────────────────────────────────────────
+/** Une petite étoile à quatre branches, dessinée une fois (sert aux étoiles tombées et au ciel). */
+function textureEtoile(scene: Phaser.Scene) {
+  if (scene.textures.exists('etoile_astrale')) return;
+  const tex = scene.textures.createCanvas('etoile_astrale', 9, 9)!;
+  const c = tex.getContext();
+  c.fillStyle = '#fff6d8';
+  c.fillRect(4, 0, 1, 9); c.fillRect(0, 4, 9, 1); c.fillRect(3, 3, 3, 3);
+  c.fillStyle = '#ffffff';
+  c.fillRect(4, 2, 1, 5); c.fillRect(2, 4, 5, 1);
+  tex.refresh();
+}
+
+/** Pierres-étoiles, constellation, ciel scintillant et étoiles filantes. */
+export function creerPlaine(h: Hote) {
+  const { scene, carte } = h;
+  const jeu = ctx.jeu;
+  textureEtoile(scene);
+  const largeur = carte.l * TUILE, hauteur = carte.h * TUILE;
+
+  // Le ciel tout proche : des étoiles qui scintillent au-dessus de la mer de nuit et de la plaine.
+  for (let k = 0; k < 90; k++) {
+    const x = Math.random() * (largeur + 256) - 128, y = Math.random() * (hauteur + 256) - 128;
+    const e = scene.add.image(x, y, 'etoile_astrale').setScale(0.25 + Math.random() * 0.35)
+      .setAlpha(0.15 + Math.random() * 0.4).setBlendMode(Phaser.BlendModes.ADD).setDepth(-9);
+    scene.tweens.add({ targets: e, alpha: 0.05, duration: 900 + Math.random() * 2200, yoyo: true, repeat: -1, delay: Math.random() * 2000, ease: 'Sine.easeInOut' });
+  }
+
+  // Les pierres-étoiles, et les traits de la constellation entre celles qui brillent.
+  const pierres = carte.pierres ?? [];
+  const cx = carte.l / 2, cy = carte.h / 2;
+  // L'ordre du tracé suit le tour de l'île : la constellation se referme sur elle-même.
+  const ordre = pierres.map((p, n) => ({ n, a: Math.atan2(p.ty - cy, p.tx - cx) })).sort((a, b) => a.a - b.a).map((o) => o.n);
+  const traits = scene.add.graphics().setDepth(100000).setBlendMode(Phaser.BlendModes.ADD);
+  scene.tweens.add({ targets: traits, alpha: 0.55, duration: 1800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  const centre = (n: number) => ({ x: pierres[n].tx * TUILE + 8, y: pierres[n].ty * TUILE - 14 });
+  const tracer = () => {
+    traits.clear();
+    for (let k = 0; k < ordre.length; k++) {
+      const a = ordre[k], b = ordre[(k + 1) % ordre.length];
+      if (!jeu.pierreAllumee(a) || !jeu.pierreAllumee(b)) continue;
+      const pa = centre(a), pb = centre(b);
+      traits.lineStyle(3, 0xc79bff, 0.25).lineBetween(pa.x, pa.y, pb.x, pb.y);
+      traits.lineStyle(1, 0xfff6d8, 0.8).lineBetween(pa.x, pa.y, pb.x, pb.y);
+    }
+  };
+  pierres.forEach((p, n) => creerPierre(h, n, p.tx, p.ty, tracer));
+  tracer();
+
+  // Les étoiles filantes : l'une après l'autre, pas trop loin du lapin pour qu'on la voie tomber.
+  const prochaine = () => {
+    const [a, b] = ETOILE_FILANTE.intervalle;
+    scene.time.delayedCall((a + Math.random() * (b - a)) * 1000, () => { faireTomber(h); prochaine(); });
+  };
+  scene.time.delayedCall(6000, () => faireTomber(h));
+  prochaine();
+
+  if (!jeu.etat.royaumesVisites.includes('astral') || jeu.pierresAllumees() === 0) {
+    scene.time.delayedCall(1600, () => ctx.ui.message(MOTS_ASTRAL.arrivee));
+  }
+}
+
+function creerPierre(h: Hote, n: number, tx: number, ty: number, tracer: () => void) {
+  const { scene } = h;
+  const jeu = ctx.jeu;
+  const x = tx * TUILE + 8, y = (ty + 1) * TUILE;
+  const def = { cle: 'astral_objets', frame: -1, largeur: 1, hauteur: 1, px: [80, 0, 16, 16] as [number, number, number, number] };
+  ajouterCadre(scene, def);
+  const pierre = scene.add.image(x, y, def.cle, nomCadre(def)).setOrigin(0.5, 1).setDepth(y);
+  const allumer = (anime: boolean) => {
+    pierre.setTint(0xe6dcff);
+    lueurDouce(scene, x, y - 10, 0xc79bff, PIERRE_ETOILE.rayon / 2, y + 2);
+    const etoile = scene.add.image(x, y - 24, 'etoile_astrale').setBlendMode(Phaser.BlendModes.ADD).setDepth(y + 3);
+    scene.tweens.add({ targets: etoile, y: y - 27, angle: 45, duration: 1600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    if (anime) {
+      etoile.setScale(0.1);
+      scene.tweens.add({ targets: etoile, scale: 1, duration: 600, ease: 'Back.easeOut' });
+    }
+  };
+  if (jeu.pierreAllumee(n)) allumer(false);
+  const z = scene.add.zone(x, y - 5, 14, 8);
+  scene.physics.add.existing(z, true);
+  h.bloquants.push(z);
+  const cout = Object.entries(PIERRE_ETOILE.cout).map(([id, q]) => `${q} ${RESSOURCE[id].nom.toLowerCase()}`).join(', ');
+  h.ajouter({
+    x, y: y - 4, rayon: 22,
+    libelle: () => jeu.pierreAllumee(n)
+      ? `Pierre-étoile rallumée (${jeu.pierresAllumees()} / ${PIERRE_ETOILE.nombre})`
+      : `E : rallumer la pierre-étoile (${cout})`,
+    agir: () => {
+      if (jeu.pierreAllumee(n)) { ctx.ui.message('La pierre bourdonne doucement, comme une étoile qui rêve.'); return; }
+      const r = jeu.allumerPierre(n);
+      if (!r.ok) { ctx.ui.message(r.raison!); return; }
+      allumer(true);
+      tracer();
+      const nb = jeu.pierresAllumees();
+      if (r.tous) scene.time.delayedCall(700, () => ctx.ui.dialogue('Mira', MOTS_ASTRAL.tous));
+      else if (nb === 1) scene.time.delayedCall(700, () => ctx.ui.dialogue('Mira', MOTS_ASTRAL.premiere));
+      else ctx.ui.message(`Pierre-étoile rallumée : ${nb} / ${PIERRE_ETOILE.nombre}.`);
+    },
+  });
+}
+
+/** Une étoile file dans le ciel et tombe dans l'herbe ; on a un moment pour la ramasser. */
+function faireTomber(h: Hote) {
+  const { scene, carte } = h;
+  const j = h.joueur();
+  const [dMin, dMax] = ETOILE_FILANTE.distance;
+  let cible: { x: number; y: number } | null = null;
+  for (let essai = 0; essai < 40 && !cible; essai++) {
+    const a = Math.random() * Math.PI * 2, d = (dMin + Math.random() * (dMax - dMin)) * TUILE;
+    const tx = Math.floor((j.x + Math.cos(a) * d) / TUILE), ty = Math.floor((j.y + Math.sin(a) * d) / TUILE);
+    if (tx < 1 || ty < 1 || tx >= carte.l - 1 || ty >= carte.h - 1) continue;
+    let libre = true;
+    for (let oy = -1; oy <= 1 && libre; oy++) for (let ox = -1; ox <= 1; ox++) if (!carte.terre[(ty + oy) * carte.l + tx + ox]) { libre = false; break; }
+    if (libre && !carte.objets.some((o) => Math.abs(o.tx - tx) <= 1 && Math.abs(o.ty - ty) <= 1)) cible = { x: tx * TUILE + 8, y: ty * TUILE + 8 };
+  }
+  if (!cible) return;
+  const { x, y } = cible;
+  // La traînée : l'étoile part d'en haut à droite et file vers sa cible.
+  const filante = scene.add.image(x + 140, y - 190, 'etoile_astrale').setBlendMode(Phaser.BlendModes.ADD).setDepth(100001);
+  const trainee = scene.add.particles(0, 0, 'etoile_astrale', {
+    follow: filante, lifespan: 420, frequency: 18, scale: { start: 0.7, end: 0 }, alpha: { start: 0.8, end: 0 },
+    tint: [0xfff6d8, 0xc79bff], blendMode: Phaser.BlendModes.ADD,
+  }).setDepth(100000);
+  ctx.son('flute_4', 0.35);
+  scene.tweens.add({
+    targets: filante, x, y, duration: 900, ease: 'Quad.easeIn',
+    onComplete: () => {
+      filante.destroy();
+      scene.time.delayedCall(450, () => trainee.destroy());
+      scene.cameras.main.flash(120, 200, 180, 255, false);
+      const halo = lueurDouce(scene, x, y, 0xffe9a8, 16, y - 1);
+      const etoile = scene.add.image(x, y, 'etoile_astrale').setScale(1.2).setDepth(y);
+      scene.tweens.add({ targets: etoile, scale: 1.5, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      let fini = false;
+      const eteindre = () => {
+        if (fini) return;
+        fini = true;
+        h.retirer(it);
+        scene.tweens.add({ targets: [etoile, halo], alpha: 0, duration: 600, onComplete: () => { etoile.destroy(); halo.destroy(); } });
+      };
+      const it: Interactif = {
+        x, y, rayon: 20,
+        libelle: () => 'E : ramasser l’étoile tombée',
+        agir: () => {
+          if (fini) return;
+          const butin = ctx.jeu.ramasserEtoile();
+          ctx.son('bing_1', 0.6);
+          const texte = Object.entries(butin).map(([id, q]) => `${q} × ${RESSOURCE[id].nom}`).join(', ');
+          ctx.ui.message(`${ctx.jeu.etat.etoiles === 1 ? MOTS_ASTRAL.etoile + ' ' : ''}Tu ramasses : ${texte}.`);
+          eteindre();
+        },
+      };
+      h.ajouter(it);
+      scene.time.delayedCall(ETOILE_FILANTE.duree * 1000, eteindre);
+    },
   });
 }

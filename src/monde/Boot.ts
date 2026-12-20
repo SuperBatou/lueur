@@ -63,6 +63,9 @@ export class Boot extends Phaser.Scene {
     for (const s of ['glace', 'flocons', 'feu_camp']) this.load.spritesheet(`toundra_${s}`, `${A}toundra/${s}.png`, { frameWidth: 16, frameHeight: 16 });
     for (const s of ['glace', 'eau']) this.load.spritesheet(`has_${s}`, `${A}has/elementaire_${s}.png`, { frameWidth: 16, frameHeight: 16 });
     this.load.image('has_sable', A + 'has/sable.png');
+    // Plaine Astrale : planches dérivées par tools/astral.py.
+    for (const s of ['sol', 'objets', 'decors']) this.load.image(`astral_${s}`, `${A}astral/${s}.png`);
+    this.load.spritesheet('astral_feu_follet', A + 'astral/feu_follet.png', { frameWidth: 16, frameHeight: 16 });
     // Rivage Englouti : plage World of Solaria, poissons du Sprout Lands Ocean Pack.
     for (const s of ['sable', 'sable_mouille', 'eau_sable', 'plage_obj1', 'plage_obj2', 'maisons2_w']) this.load.image(`solaria_${s}`, `${A}solaria/${s}.png`);
     for (const s of ['poissons', 'petits', 'moyens']) this.load.spritesheet(`ocean_${s}`, `${A}ocean/${s}.png`, { frameWidth: 16, frameHeight: 16 });
@@ -100,6 +103,7 @@ export class Boot extends Phaser.Scene {
     }
     a.create({ key: 'tortue_repos', frames: [{ key: 'ocean_poissons', frame: 8 }], frameRate: 1, repeat: -1 });
     for (const s of ['ocean_petits', 'ocean_moyens']) a.create({ key: `${s}_nage`, frames: a.generateFrameNumbers(s, { start: 0, end: 14 }), frameRate: 8, repeat: -1 });
+    a.create({ key: 'feu_follet', frames: a.generateFrameNumbers('astral_feu_follet', { start: 0, end: 3 }), frameRate: 7, repeat: -1 });
     a.create({ key: 'chauve_souris', frames: a.generateFrameNumbers('s4m_ennemis', { start: 24, end: 27 }), frameRate: 10, repeat: -1 });
     for (const p of PNJS) if (p.actif && p.visuel) a.create({ key: `pnj_${p.id}`, frames: a.generateFrameNumbers(p.visuel.cle, { frames: p.visuel.repos }), frameRate: p.visuel.fps, repeat: -1 });
     for (const o of OMBRES) if (!o.planche) a.create({ key: `ombre_${o.id}`, frames: a.generateFrameNumbers(`ombre_${o.id}`, { start: 0, end: 3 }), frameRate: o.boss || o.majeure ? 7 : 9, repeat: -1 });

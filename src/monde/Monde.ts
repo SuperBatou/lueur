@@ -2,12 +2,13 @@ import Phaser from 'phaser';
 import type { SongeId } from '../data/songes.ts';
 import { ctx } from '../contexte.ts';
 import { LAC } from '../data/givre.ts';
-import { creerRivage, creerToundra, dessinerLac, dessinerSolRivage, gererMaree, neigeALEnvers, type Hote, type SolRivage } from './royaumes.ts';
+import { creerPlaine, creerRivage, creerToundra, dessinerLac, dessinerSolRivage, gererMaree, neigeALEnvers, type Hote, type SolRivage } from './royaumes.ts';
 import { CHANTIER } from '../data/chantiers.ts';
 import { CREATURE, ROYAUME } from '../data/monde.ts';
 import { PNJ } from '../data/pnj.ts';
 import { MEUBLE } from '../data/meubles.ts';
-import { RESSOURCE } from '../data/ressources.ts';
+import { RESSOURCE, RESSOURCES } from '../data/ressources.ts';
+import { MOTS_FINALE } from '../data/astral.ts';
 import type { MeublePose } from '../jeu/etat.ts';
 import type { Gisement, RoyaumeId, SpriteDef } from '../data/types.ts';
 import { genererCarte, type Carte, type ClairiereCarte, type ObjetCarte } from './carte.ts';
@@ -159,6 +160,7 @@ export class Monde extends Phaser.Scene {
     // Toundra (braseros, trou dans la glace) et Rivage (ponton, poissons).
     const hote = this.hote(bloquants);
     if (this.royaume === 'givre' && !this.interieur) creerToundra(hote);
+    if (this.royaume === 'astral' && !this.interieur) creerPlaine(hote);
     if (this.royaume === 'rivage' && !this.interieur) creerRivage(hote, (x, y) => {
       ajouterCadre(this, PROPS_SOLARIA.planches);
       this.add.image(x, y, PROPS_SOLARIA.planches.cle, nomCadre(PROPS_SOLARIA.planches)).setDepth(-3);
@@ -213,7 +215,7 @@ export class Monde extends Phaser.Scene {
     if (this.interieur) cam.setBounds(-240, -200, largeur + 480, hauteur + 400);
     else cam.setBounds(-64, -64, largeur + 128, hauteur + 128);
     cam.startFollow(this.joueur, true, 0.15, 0.15);
-    if (!this.interieur) cam.setBackgroundColor('#9bd4c3');
+    if (!this.interieur) cam.setBackgroundColor(this.royaume === 'astral' ? '#1b1838' : '#9bd4c3');
     suivreZoom(this, () => Math.max(2, Math.floor(Math.min(this.scale.width / 420, this.scale.height / 260))));
 
     if (def.ambiance && !this.interieur) this.creerAmbiance(def.ambiance, largeur, hauteur);
@@ -277,6 +279,8 @@ export class Monde extends Phaser.Scene {
     jouerMusique(this, def.musique);
     if (this.interieur) this.time.delayedCall(400, () => ctx.ui.message('Chez toi. Pose tes meubles depuis le sac ; le paillasson ouvre les plans de la maison.'));
     ctx.ui.apparition();
+    // Le Grand Phare vient d'être rallumé : la fin de l'histoire, une seule fois.
+    if (this.royaume === 'bourg' && !this.interieur && jeu.histoireFinie() && !jeu.etat.fin) this.jouerFinale();
     // Messages laissés par une mise à niveau de la sauvegarde.
     const messages = jeu.aAnnoncer.splice(0);
     if (messages.length) this.time.delayedCall(1200, () => ctx.ui.dialogue('Mira', messages.join(' ')));
@@ -287,6 +291,7 @@ export class Monde extends Phaser.Scene {
     const { l, h } = this.carte;
     const eau = this.add.tileSprite(-160, -160, l * TUILE + 320, h * TUILE + 320, 'eau', 0).setOrigin(0).setDepth(-10);
     if (this.royaume === 'givre') eau.setTint(0xcfe6f5);
+    if (this.royaume === 'astral') eau.setTint(0x3b3474); // une mer de nuit sous le ciel trop proche
     let frameEau = 0;
     this.time.addEvent({ delay: 380, loop: true, callback: () => { frameEau = (frameEau + 1) % 4; eau.setFrame(frameEau); } });
     const map = this.make.tilemap({ tileWidth: TUILE, tileHeight: TUILE, width: l, height: h });
@@ -393,6 +398,7 @@ export class Monde extends Phaser.Scene {
     return {
       scene: this, carte: this.carte, bloquants,
       ajouter: (it) => this.interactifs.push(it),
+      retirer: (it) => { this.interactifs = this.interactifs.filter((i) => i !== it); },
       joueur: () => this.joueur,
       estran: () => this.surEstran,
       occupe: () => this.occupe,
@@ -535,6 +541,7 @@ export class Monde extends Phaser.Scene {
     const x = tx * TUILE + 8, y = ty * TUILE;
     const accessible = jeu.chantierAccessible(c);
     if (c.forme === 'etang') return; // dessiné par creerEtang
+    if (id === 'phare' && fini && c.sprite.h) this.feuDuPhare(x, y - c.sprite.h + 44);
 
     // Le bâtiment se relève étape par étape : on ne montre que le bas des murs, puis de plus en plus haut.
     const bat = c.sprite.px
@@ -781,6 +788,61 @@ export class Monde extends Phaser.Scene {
   }
 
   // ─── Esprit et créatures ────────────────────────────────────────────
+  // ─── Le Grand Phare rallumé, et la fin de l'histoire ─────────────────
+  private lanternePhare: { x: number; y: number } | null = null;
+
+  /** La Lueur au sommet du phare : un grand halo qui respire et un faisceau qui tourne. */
+  private feuDuPhare(x: number, y: number) {
+    this.lanternePhare = { x, y };
+    textureHalo(this);
+    const halo = this.add.image(x, y, 'halo_doux').setTint(0xffe9a8).setBlendMode(Phaser.BlendModes.ADD)
+      .setDisplaySize(140, 140).setAlpha(0.55).setDepth(100000);
+    this.tweens.add({ targets: halo, alpha: 0.85, scale: halo.scale * 1.15, duration: 1800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    const faisceau = this.add.graphics({ x, y }).setBlendMode(Phaser.BlendModes.ADD).setDepth(100000);
+    faisceau.fillStyle(0xfff3c4, 0.16).fillTriangle(0, 0, 420, -38, 420, 38);
+    faisceau.fillStyle(0xfff3c4, 0.16).fillTriangle(0, 0, -420, -38, -420, 38);
+    this.tweens.add({ targets: faisceau, angle: 360, duration: 9000, repeat: -1 });
+    this.add.particles(x, y, 'icone:eclat', {
+      lifespan: 2200, frequency: 260, speed: { min: 8, max: 26 }, scale: { start: 0.12, end: 0 },
+      alpha: { start: 0.9, end: 0 }, tint: [0xffe9a8, 0xc79bff, 0xffffff], blendMode: Phaser.BlendModes.ADD,
+    }).setDepth(100001);
+  }
+
+  /** Première visite du Bourg après avoir rallumé la Lueur : la caméra monte au phare, Mira parle, puis l'écran de fin. */
+  private jouerFinale() {
+    const jeu = ctx.jeu;
+    const l = this.lanternePhare;
+    if (!l) return;
+    this.occupe = true;
+    const cam = this.cameras.main;
+    this.time.delayedCall(900, () => {
+      cam.stopFollow();
+      cam.pan(l.x, l.y + 40, 2200, 'Sine.easeInOut');
+      this.time.delayedCall(2400, () => {
+        cam.flash(900, 255, 240, 200);
+        ctx.son('flute_1', 0.8);
+        for (const [titre, texte] of MOTS_FINALE) ctx.ui.dialogue(titre, texte);
+        ctx.ui.quandDialoguesFinis(() => {
+          const e = jeu.etat;
+          const codex = RESSOURCES.filter((r) => e.decouvert[r.id]).length;
+          ctx.ui.finale([
+            ['Bâtiments restaurés', `${jeu.etapesFaites()} étapes`],
+            ['Royaumes ouverts', `${e.royaumesOuverts.length}`],
+            ['Créatures apaisées', `${e.stats.apaisees}`],
+            ['Codex', `${codex} / ${RESSOURCES.length}`],
+            ['Étoiles ramassées', `${e.etoiles ?? 0}`],
+            ['Objets fabriqués', `${Object.values(e.stats.fabriques).reduce((a, b) => a + b, 0)}`],
+          ], () => {
+            jeu.marquerFin();
+            cam.pan(this.joueur.x, this.joueur.y, 1200, 'Sine.easeInOut', false, (_c, t) => {
+              if (t >= 1) { cam.startFollow(this.joueur, true, 0.15, 0.15); this.occupe = false; }
+            });
+          });
+        });
+      });
+    });
+  }
+
   private creerEsprit(tx: number, ty: number) {
     const x = tx * TUILE + 8, y = ty * TUILE + 8;
     const mira = this.add.sprite(x, y, 'fantome').play('fantome').setDepth(y + 8);

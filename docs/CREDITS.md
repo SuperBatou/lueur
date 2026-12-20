@@ -34,3 +34,6 @@
 - La Lunette des songes (`public/assets/sprout/lunette.png`) assemble la longue-vue des icônes de Shikashi (icône 167, réduite à 16 px) et un trépied dessiné par le script d’import. La Lentille de lune et le Miroir des étoiles sont des icônes de Shikashi (168 et 177). Les pierres des brumes, d’abîme et étoilée sont des stèles Sprout Lands recolorées.
 - Les crédits sont aussi affichés dans le panneau Options du jeu.
 - Tout nouvel asset s’ajoute ici (skill `lueur-assets`).
+
+## Plaine Astrale (v0.7)
+`public/assets/astral/` est dérivé par `tools/astral.py` d’images déjà présentes : sol, rochers, champignons et stèle Sprout Lands (Cup Nooble, usage non commercial), arbres de « Sprout winter » (même licence). Le feu follet est dessiné au pixel dans le script.
