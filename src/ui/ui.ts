@@ -1005,8 +1005,7 @@ export class UI implements Interface {
       this.toast(`${ok} offrande${ok > 1 ? 's' : ''} importée${ok > 1 ? 's' : ''} sur ${liste.length}.`, 'offrande', 'offrande');
     } else if (el.id === 'sauvegarde-fichier') {
       if (confirm('Remplacer ta partie actuelle par cette sauvegarde ?')) {
-        localStorage.setItem('lueur.sauvegarde', texte);
-        location.reload();
+        this.jeu.importerSauvegarde(texte);
       }
     }
     el.value = '';

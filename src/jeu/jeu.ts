@@ -19,7 +19,7 @@ import {
   RECOMPENSE_QUETE, RECOMPENSE_TOUTES, xpPourNiveau,
 } from '../data/quetes.ts';
 import type { Chantier, Condition, Creature, Gisement, MetierId, ModeleQuete, Passage, Recette, Ressource, RoyaumeId } from '../data/types.ts';
-import { chargerEtat, etatInitial, sauverEtat, type Etat, type Offrande, type QueteJour } from './etat.ts';
+import { CLE_SAUVEGARDE, chargerEtat, etatInitial, sauverEtat, type Etat, type Offrande, type QueteJour } from './etat.ts';
 import { maitrise, type Maitrise } from '../data/maitrise.ts';
 import { DECORATION, NIVEAUX_MAISON, PALIERS_CONFORT } from '../data/maison.ts';
 import { ACHATS, ECHOPPE, RACHAT_PAR_CATEGORIE, TROCS, VITRINE, type Troc } from '../data/echoppe.ts';
@@ -1585,9 +1585,20 @@ export class Jeu {
     this.bus.emit('change');
   }
 
+  /** Vrai après un import : la page va se recharger, plus rien ne doit écraser la sauvegarde importée. */
+  private sauvegardeGelee = false;
+
   sauvegarder() {
+    if (this.sauvegardeGelee) return;
     sauverEtat(this.etat);
     this.sale = false;
+  }
+
+  /** Remplace la partie par une sauvegarde importée, puis recharge la page. */
+  importerSauvegarde(texte: string) {
+    this.sauvegardeGelee = true;
+    localStorage.setItem(CLE_SAUVEGARDE, texte);
+    location.reload();
   }
 
   /** Retient la position du joueur sans rafraîchir l'interface. */
