@@ -1,4 +1,4 @@
-import { RUNES } from './runes.ts';
+import { RUNES, idRang, runeDe } from './runes.ts';
 import type { Ressource } from './types.ts';
 
 // Icônes : Shikashi's Fantasy Icons Pack v2 (index = ligne × 16 + colonne).
@@ -272,12 +272,12 @@ export const RESSOURCES: Ressource[] = [
   { id: 'robe_petales', nom: 'Robe de pétales', desc: 'Des pétales cousus dans la soie. Dans les Songes : +30 PV, +8 % de vitesse.', icone: 125, recolor: { couleur: '#ff9fc8', force: 0.8 }, categorie: 'arcane', palier: 3 },
   { id: 'manteau_brume', nom: 'Manteau de brume', desc: 'Un tissu serré comme la brume. Dans les Songes : +50 PV, +12 % de vitesse, 0,3 PV par seconde.', icone: 126, recolor: { couleur: '#9d8bd6', force: 0.6 }, categorie: 'arcane', palier: 3 },
   { id: 'habit_etoile', nom: 'Habit étoilé', desc: 'L’habit des veilleurs de rêves. Dans les Songes : +80 PV, +15 % de vitesse, −15 % de dégâts reçus.', icone: 120, recolor: { couleur: '#ffd36b', force: 0.7 }, categorie: 'arcane', palier: 4 },
-  { id: 'grimoire_orbes', nom: 'Grimoire des orbes', desc: 'Il enseigne les Orbes gardiens. Équipé, tu commences le songe avec ce sort.', icone: 208, categorie: 'arcane', palier: 2 },
-  { id: 'grimoire_petales', nom: 'Grimoire des pétales', desc: 'Il enseigne les Pétales tranchants. Équipé, tu commences le songe avec ce sort.', icone: 213, recolor: { couleur: '#ff9fc8', force: 0.7 }, categorie: 'arcane', palier: 3 },
-  { id: 'grimoire_brumes', nom: 'Grimoire des brumes', desc: 'Il enseigne la Brume apaisante. Équipé, tu commences le songe avec ce sort.', icone: 212, categorie: 'arcane', palier: 3 },
-  { id: 'grimoire_lucioles', nom: 'Grimoire des lucioles', desc: 'Il enseigne les Lucioles. Équipé, tu commences le songe avec ce sort.', icone: 210, categorie: 'arcane', palier: 3 },
-  { id: 'grimoire_cristaux', nom: 'Grimoire des cristaux', desc: 'Il enseigne les Éclats de cristal. Équipé, tu commences le songe avec ce sort.', icone: 211, recolor: { couleur: '#9fe8ff', force: 0.8 }, categorie: 'arcane', palier: 3 },
-  { id: 'grimoire_etoiles', nom: 'Grimoire des étoiles', desc: 'Il enseigne l’Étoile filante. Équipé, tu commences le songe avec ce sort.', icone: 214, recolor: { couleur: '#ffd36b', force: 0.7 }, categorie: 'arcane', palier: 4 },
+  { id: 'grimoire_orbes', nom: 'Grimoire des orbes', desc: 'Équipé, chaque songe commence avec une rune « Orbe gardien » en plus dans ton bâton, le temps de la nuit.', icone: 208, categorie: 'arcane', palier: 2 },
+  { id: 'grimoire_petales', nom: 'Grimoire des pétales', desc: 'Équipé, chaque songe commence avec une rune « Pétale tranchant » en plus dans ton bâton, le temps de la nuit.', icone: 213, recolor: { couleur: '#ff9fc8', force: 0.7 }, categorie: 'arcane', palier: 3 },
+  { id: 'grimoire_brumes', nom: 'Grimoire des brumes', desc: 'Équipé, chaque songe commence avec une rune « Brume glacée » en plus dans ton bâton, le temps de la nuit.', icone: 212, categorie: 'arcane', palier: 3 },
+  { id: 'grimoire_lucioles', nom: 'Grimoire des lucioles', desc: 'Équipé, chaque songe commence avec une rune « Luciole » en plus dans ton bâton, le temps de la nuit.', icone: 210, categorie: 'arcane', palier: 3 },
+  { id: 'grimoire_cristaux', nom: 'Grimoire des cristaux', desc: 'Équipé, chaque songe commence avec une rune « Éclat de cristal » en plus dans ton bâton, le temps de la nuit.', icone: 211, recolor: { couleur: '#9fe8ff', force: 0.8 }, categorie: 'arcane', palier: 3 },
+  { id: 'grimoire_etoiles', nom: 'Grimoire des étoiles', desc: 'Équipé, chaque songe commence avec une rune « Étoile filante » en plus dans ton bâton, le temps de la nuit.', icone: 214, recolor: { couleur: '#ffd36b', force: 0.7 }, categorie: 'arcane', palier: 4 },
   // Matières des Songes
   { id: 'poussiere_songe', nom: 'Poussière de songe', desc: 'Ce qu’il reste d’une Ombre dissipée : une poussière de lumière. Elle nourrit la Constellation et l’équipement des arcanes.', icone: 5, recolor: { couleur: '#c9b6ff', force: 0.8 }, categorie: 'songe', palier: 2 },
   { id: 'larme_ombre', nom: 'Larme d’ombre', desc: 'La larme d’une Ombre majeure. Elle garde un peu de nuit, utile aux bâtons et aux tenues.', icone: 10, recolor: { couleur: '#7a5cc4', force: 0.85 }, categorie: 'songe', palier: 3 },
@@ -343,6 +343,11 @@ export const RESSOURCES: Ressource[] = [
   { id: 'page_journal_6', nom: 'Sixième page du journal', desc: '« J’ai dessiné cinq pierres-étoiles dans le ciel de la Plaine, pour qu’un Allumeur, un jour, retrouve le chemin. Mira garde le Foyer. Moi, je descends dans les Songes : si l’Insomnie boit les rêves, j’irai la chercher là où elle boit. » (Journal d’Anselme)', icone: 338, recolor: { couleur: '#e8d0ff' }, categorie: 'collection', palier: 2 },
   { id: 'page_journal_7', nom: 'Dernière page du journal', desc: '« Elle est au fond d’un puits, là où personne ne dort. Je suis trop vieux et trop fatigué. Je vais m’asseoir un instant entre les livres… Si quelqu’un lit ceci : la Lueur n’a pas disparu. On l’a seulement bue. Va la reprendre. » (Journal d’Anselme)', icone: 339, recolor: { couleur: '#b9a6d9' }, categorie: 'collection', palier: 2 },
   ...RUNES.map((r) => ({ id: r.id, nom: `Rune : ${r.nom}`, desc: r.desc, icone: r.symbole, categorie: 'rune' as const, palier: 3 as const })),
+  // Runes fondues chez Barnabé (rangs II et III).
+  ...RUNES.flatMap((b) => [2, 3].map((rang) => {
+    const r = runeDe(idRang(b.id, rang))!;
+    return { id: r.id, nom: `Rune : ${r.nom}`, desc: r.desc, icone: r.symbole, categorie: 'rune' as const, palier: 4 as const };
+  })),
 ];
 
 export const RESSOURCE: Record<string, Ressource> = Object.fromEntries(RESSOURCES.map((r) => [r.id, r]));

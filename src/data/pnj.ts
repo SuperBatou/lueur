@@ -175,6 +175,21 @@ export const PNJS: Pnj[] = [
     source: 'à choisir', idees: ['Constellations à relier dans la Plaine Astrale', 'Lentilles de verre pour l’Observatoire'] },
   { id: 'marchand_sable', nom: 'Le Marchand de sable', espece: 'voyageur des Songes', royaume: 'bourg', actif: false, desc: '', bavardages: [],
     source: 'à choisir (style 0x72 des Songes)', idees: ['Échange poussière de songe contre objets rares', 'Défis de songe : tenir sans tel sort'] },
+  // v1.2 : ajouté en dernier, pour que les maisonnettes des autres habitants ne bougent pas.
+  {
+    id: 'barnabe', nom: 'Barnabé', espece: 'humain, marchand de runes ambulant', royaume: 'bourg', actif: true,
+    desc: 'Barnabé a fait le tour de l’archipel avec une charrette pleine de pierres qui grésillent. Il achète les runes qui dorment, vend celles qu’on ne grave nulle part, et fond trois runes pareilles en une seule, plus belle, dans un petit creuset qu’il ne prête à personne.',
+    visuel: { cle: 'pnj_barnabe', chemin: 'habitants/barnabe.png', l: 48, h: 48, feuille: [288, 48], repos: [0, 1, 2, 3, 4, 5], tete: [13, 13, 22], fps: 5 },
+    maison: 1,
+    arrivee: { type: 'principale', quete: 'premier_songe' },
+    bavardages: [
+      'Trois pareilles, et je t’en fonds une plus belle. C’est mon métier, et mon plaisir.',
+      'Un halo au début du bâton, et tout ce qui suit en profite. Les débutants l’oublient toujours.',
+      'Le Tourbillon ? Il aspire les Ombres. Mets une Mine juste après, et regarde.',
+      'Je ne grave pas, moi. Je trouve, j’échange, je fonds. Ysolde grave ; moi, je voyage.',
+      'Une rune qui dort dans un sac, c’est une rune triste. Revends-la-moi, ou donne-lui une case.',
+    ],
+  },
 ];
 export const PNJ: Record<string, Pnj> = Object.fromEntries(PNJS.map((p) => [p.id, p]));
 

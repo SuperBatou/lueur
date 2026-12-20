@@ -9,7 +9,7 @@ import { CHANTIER, CHANTIERS } from '../data/chantiers.ts';
 import { CREATURES, GISEMENT, GISEMENTS, RELIQUES, ROYAUME, ROYAUMES } from '../data/monde.ts';
 import { CHARME_MAX_EXEMPLAIRES, MEUBLE, MEUBLES, PALIERS_CHARME } from '../data/meubles.ts';
 import { EPINGLES_MAX, PNJ, PNJS, QUETE_SECONDAIRE, QUETES_SECONDAIRES } from '../data/pnj.ts';
-import { EQUIPEMENTS, OMBRE, SAVOIR, SAVOIRS, SONGE, SONGES, SORT, type Emplacement, type SongeId } from '../data/songes.ts';
+import { EQUIPEMENTS, OMBRE, SAVOIR, SAVOIRS, SONGE, SONGES, type Emplacement, type SongeId } from '../data/songes.ts';
 import * as ABYSSE from '../data/abysse.ts';
 import { ETOILES } from '../data/constellation.ts';
 import { CielUI } from './ciel-ui.ts';
@@ -26,11 +26,12 @@ import { PALIERS_MINES, etagesDuPalier, palierRiche } from '../data/mines.ts';
 import { EFFET_RELIQUE, ENSEMBLE } from '../data/reliques.ts';
 import { urlIcone } from './icones.ts';
 import { AUTOMATES } from '../data/automates.ts';
-import { COULEUR_ELEMENT, COULEUR_TYPE, NOM_ELEMENT, NOM_TYPE, REACTIONS, RUNE, RUNES, decrireNoeud, lireTir } from '../data/runes.ts';
-import { casesBaton } from './songe-ui.ts';
+import { BATONS, BATON_DE_BASE, CHIFFRE_RANG, COULEUR_ELEMENT, COULEUR_TYPE, NOM_ELEMENT, NOM_TYPE, NOM_TYPES, ORDRE_TYPES, REACTIONS, RUNE, RUNES, baseRune, runeDe, type TypeRune } from '../data/runes.ts';
+import { GestesAtelier, etatAtelierNeuf, ficheRune, htmlAtelier, type ModeleAtelier } from './atelier.ts';
+import { PNJ_RUNIER, REMISE_ETAL, RUNES_PAR_FUSION, coutFusion, produitFusion, rachatRune } from '../data/runier.ts';
 import { APTITUDES, PRIX_OUBLI, SEUILS_PALIER, TALENTS, pratiquePourNiveau } from '../data/talents.ts';
 
-type Panneau = 'sac' | 'carnet' | 'quetes' | 'codex' | 'profil' | 'songes' | 'abysse' | 'offrandes' | 'options' | 'echoppe' | 'maison' | 'pecheur' | 'mines' | 'moulin' | `chantier:${string}`;
+type Panneau = 'sac' | 'carnet' | 'quetes' | 'codex' | 'profil' | 'songes' | 'atelier' | 'runier' | 'abysse' | 'offrandes' | 'options' | 'echoppe' | 'maison' | 'pecheur' | 'mines' | 'moulin' | `chantier:${string}`;
 type FiltreSac = 'tout' | 'matieres' | 'fabrique' | 'outils' | 'meubles' | 'arcanes' | 'collections';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -102,6 +103,7 @@ const MENU: { id: Panneau; nom: string; touche: string; icone: string }[] = [
   { id: 'codex', nom: 'Codex', touche: 'K', icone: 'codex' },
   { id: 'profil', nom: 'Métiers', touche: 'P', icone: 'profil' },
   { id: 'songes', nom: 'Songes', touche: 'N', icone: 'songes' },
+  { id: 'atelier', nom: 'Bâton', touche: 'B', icone: 'rune_etincelle' },
   { id: 'offrandes', nom: 'Offrandes', touche: 'O', icone: 'offrande' },
   { id: 'options', nom: 'Options', touche: 'Échap', icone: 'options' },
 ];
@@ -120,8 +122,12 @@ export class UI implements Interface {
   private surligne: string | null = null;
   /** L'Éveil demande un second clic. */
   private confirmeEveil = false;
-  /** Grimoire : emplacement choisi (pour échanger deux runes). */
-  private caseRune = -1;
+  /** Atelier du bâton (v1.2) : onglet, état de l'atelier (case choisie, filtre…), rune regardée dans le catalogue. */
+  private ongletAtelier: 'baton' | 'graver' | 'runes' = 'baton';
+  private uiAtelier = etatAtelierNeuf();
+  private graverFaisable = false;
+  private runeCatalogue: string | null = null;
+  private ongletRunier: 'acheter' | 'revendre' | 'fondre' = 'acheter';
   private ongletProfil: 'apercu' | 'aptitudes' | MetierId = 'apercu';
   private ongletEchoppe: 'comptoir' | 'troc' | 'vitrine' = 'comptoir';
   private dialogueOuvert = false;
@@ -141,6 +147,9 @@ export class UI implements Interface {
     $('#panneau').addEventListener('contextmenu', (e) => this.surClicDroit(e));
     document.addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('#menu-contextuel')) this.fermerMenuContextuel(); });
     $('#panneau').addEventListener('change', (e) => this.surFichier(e));
+    // L'atelier du bâton écoute ses propres gestes (glisser-déposer, clics sur les cases et les runes).
+    new GestesAtelier($('#panneau'), () => (this.panneau === 'atelier' && this.ongletAtelier === 'baton' ? this.modeleBourg() : null),
+      () => this.uiAtelier, () => { this.son('bip_1', 0.25); this.rendrePanneau(); });
     $('#dialogue').addEventListener('click', () => this.fermerDialogue());
     window.addEventListener('keydown', (e) => this.surTouche(e));
     jeu.bus.on('change', () => this.prevoirRafraichissement());
@@ -161,6 +170,7 @@ export class UI implements Interface {
   ouvrirEchoppe() { this.ouvrir('echoppe'); }
   ouvrirMoulin() { this.jeu.majAutomates(); this.ouvrir('moulin'); }
   ouvrirMaison() { this.ouvrir('maison'); }
+  ouvrirRunier() { this.ouvrir('runier'); }
   private eauPeche: EauId = 'etang';
   ouvrirPecheur(eau: EauId = 'etang') { this.eauPeche = eau; this.ouvrir('pecheur'); }
   /** Ligne d'état discrète en haut de l'écran (marée du Rivage…). */
@@ -271,7 +281,7 @@ export class UI implements Interface {
     }
     if (e.key === 'Escape' && document.getElementById('menu-contextuel')) { this.fermerMenuContextuel(); return; }
     const k = e.key.toLowerCase();
-    const raccourcis: Record<string, Panneau> = { i: 'sac', c: 'carnet', j: 'quetes', k: 'codex', p: 'profil', n: 'songes', o: 'offrandes' };
+    const raccourcis: Record<string, Panneau> = { i: 'sac', c: 'carnet', j: 'quetes', k: 'codex', p: 'profil', n: 'songes', b: 'atelier', o: 'offrandes' };
     if (raccourcis[k]) this.basculer(raccourcis[k]);
     else if (e.key === 'Escape') {
       if (this.panneau) this.fermer();
@@ -364,6 +374,8 @@ export class UI implements Interface {
     else if (p === 'codex') html = this.panneauCodex();
     else if (p === 'profil') html = this.panneauProfil();
     else if (p === 'songes') html = this.panneauSonges();
+    else if (p === 'atelier') html = this.panneauAtelier();
+    else if (p === 'runier') html = this.panneauRunier();
     else if (p === 'abysse') html = this.panneauAbysse();
     else if (p === 'offrandes') html = this.panneauOffrandes();
     else if (p === 'options') html = this.panneauOptions();
@@ -374,6 +386,7 @@ export class UI implements Interface {
     else if (p === 'moulin') html = this.panneauMoulin();
     else if (p.startsWith('chantier:')) html = this.panneauChantier(p.slice(9));
     const el = $('#panneau');
+    el.classList.toggle('large', p === 'atelier' || p === 'runier');
     const defil = el.querySelector('.contenu')?.scrollTop ?? 0;
     el.innerHTML = `<button class="fermer" data-action="fermer" title="Fermer (Échap)">×</button>${html}`;
     const contenu = el.querySelector('.contenu');
@@ -449,7 +462,7 @@ export class UI implements Interface {
     } else if (EQUIPEMENTS[id]) {
       const e = EQUIPEMENTS[id];
       const porte = j.etat.songes.equipe[e.emplacement] === id;
-      extra = `<p class="petit">${NOM_EMPLACEMENT[e.emplacement]} des Songes${e.sort ? ` · enseigne : ${SORT[e.sort].nom}` : ''}.</p>`;
+      extra = `<p class="petit">${NOM_EMPLACEMENT[e.emplacement]} des Songes${e.rune ? ` · offre la rune « ${runeDe(e.rune)?.nom ?? ''} » à chaque nuit` : ''}.</p>`;
       action = `<button class="grand" data-action="equiper" data-id="${id}">${porte ? 'Retirer' : 'Équiper'}</button>`;
     }
     const liste = (titre: string, l: string[]) => l.length ? `<h4>${titre}</h4><ul>${l.map((x) => `<li>${echapper(x)}</li>`).join('')}</ul>` : '';
@@ -1045,8 +1058,8 @@ export class UI implements Interface {
     const e = j.etat;
     const st = e.songes.stats;
     const ouverts = j.songesOuverts();
-    const intro = `<p class="desc">La nuit, les rêves du Bourg se peuplent d’Ombres. Touche une Pierre des songes pour y entrer : tes sorts partent tout seuls,
-      tu choisis une lumière à chaque niveau, et tu rapportes de la poussière de songe, des larmes d’ombre et des savoirs. Tu ne perds jamais rien.</p>`;
+    const intro = `<p class="desc">La nuit, les rêves du Bourg se peuplent d’Ombres. Touche une Pierre des songes pour y entrer : ton bâton runique tire tout seul,
+      tu gagnes une rune ou un renfort à chaque niveau, et tu rapportes de la poussière de songe, des larmes d’ombre et des savoirs. Tu ne perds jamais rien.</p>`;
     if (!ouverts.length && !j.a('pierre_songes')) {
       return `<h2>${ic('songes')} Les Songes</h2><div class="contenu">${intro}
         <p class="vide">Fabrique une Pierre des songes à l’Autel des portails (pierre taillée ×3, fragment runique, essence florale), puis pose-la dans le Bourg.</p></div>`;
@@ -1080,8 +1093,7 @@ export class UI implements Interface {
         <div class="choix">${choix || '<small>Rien à équiper : fabrique-en un dans le Carnet.</small>'}</div></div>`;
     }).join('');
     const resume = `<div class="stats petites"><div><b>${prof.pv}</b>PV</div><div><b>+${prof.degats} %</b>dégâts</div><div><b>−${prof.recharge} %</b>recharge</div><div><b>${prof.vitesse >= 0 ? '+' : ''}${prof.vitesse} %</b>vitesse</div></div>
-      <p class="petit">Sorts au tirage : ${prof.pool.map((s) => `${ic(`sort:${s}`)} ${SORT[s].nom}`).join(' · ')}</p>
-      <p class="petit">Au départ : ${prof.depart.map((s) => SORT[s].nom).join(' + ')}</p>`;
+      ${this.resumeBaton(prof.runesDepart)}`;
     const partir = this.presPierre
       ? (ouverts.includes(choisi.id)
         ? `<button class="grand" data-action="entrer-songe">Entrer dans ${echapper(art(choisi.nom))}</button>`
@@ -1095,7 +1107,6 @@ export class UI implements Interface {
       ${intro}
       <h3>Les songes</h3><div class="songes-liste">${cartes}</div>${choisi.id === ABYSSE.SONGE_SANS_FOND ? this.blocSansFond() : this.blocVeille(choisi.id)}${partir}
       <h3>Équipement des arcanes</h3><div class="emplacements">${emplacements}</div>${resume}
-      ${this.blocGrimoire()}
       <h3>La Constellation</h3>${ciel}
       <h3>Tes nuits</h3><div class="stats"><div><b>${st.songes}</b>songes</div><div><b>${st.victoires}</b>boss vaincus</div>
         <div><b>${mmss(st.meilleurTemps)}</b>plus longue nuit</div><div><b>${st.meilleurNiveau}</b>meilleur niveau</div><div><b>${st.ombres}</b>Ombres dissipées</div>
@@ -1177,55 +1188,189 @@ export class UI implements Interface {
       <small>${v ? `Ombres +${v * 25} % de PV, +${v * 15} % de dégâts, plus nombreuses${v >= 2 ? ', mieux armées' : ''} · éclats runiques en plus` : 'Nuit normale'} · jusqu’à ${max}</small></div>`;
   }
 
-  /** Le grimoire : composer la suite de runes du bâton, avec un aperçu de ce qu'elle lance. */
-  private blocGrimoire() {
+  /** Dans le panneau des Songes : le bâton en un coup d'œil, et la porte de l'atelier. */
+  private resumeBaton(depart: string[]) {
     const j = this.jeu;
-    const stats = j.statsBaton();
-    const suite = j.suiteRunes();
-    const possedees = RUNES.filter((r) => j.a(r.id) > 0);
-    const reserve = (['sort', 'modif', 'multi', 'declencheur'] as const).map((type) => {
-      const liste = possedees.filter((r) => r.type === type).map((r) => {
-        const libres = j.runesLibres(r.id);
-        return `<button class="case-rune" style="--c:${COULEUR_TYPE[r.type]}" data-action="placer-rune" data-id="${r.id}" ${libres ? '' : 'disabled'}
-          title="${echapper(`${r.nom} (${r.mana} mana, délai ${r.delai >= 0 ? '+' : ''}${r.delai} ms) : ${r.desc}`)}">${ic(r.id)}<small>${libres}</small></button>`;
-      }).join('');
-      return liste ? `<h4>${NOM_TYPE[type]}s</h4>${liste}` : '';
+    const st = j.statsBaton();
+    const cases = j.suiteRunes().map((id) => {
+      const r = runeDe(id);
+      return `<span class="at-case mini ${r ? '' : 'vide'}" style="${r ? `--c:${COULEUR_TYPE[r.type]}` : ''}" title="${r ? echapper(r.nom) : 'Case vide'}">${r ? ic(r.id) : ''}</span>`;
     }).join('');
-    // Aperçu : un cycle complet du bâton
-    const lignes: string[] = [];
-    let index = 0, mana = 0, temps = 0, alerte = '';
-    if (suite.some((id) => id && RUNE[id]?.type === 'sort')) {
-      for (let k = 0; k < 12; k++) {
-        const l = lireTir(suite, index, stats.lancer);
-        if (!l.noeuds.length) break;
-        mana += l.mana;
-        temps += Math.max(35, stats.delai + l.delai);
-        if (l.mana > stats.mana) alerte = `Un tir coûte ${l.mana} de mana : le bâton n’en a que ${stats.mana}, il sera sauté.`;
-        lignes.push(`<li>${l.noeuds.map((n) => echapper(decrireNoeud(n))).join(' <b>+</b> ')} <small>(${l.mana} mana)</small></li>`);
-        index = l.index;
-        if (l.boucle) { temps += Math.max(0, stats.recharge + l.recharge); break; }
-      }
+    const offertes = depart.length ? `<p class="petit">Offertes au début de chaque nuit, en plus : ${depart.map((id) => echapper(runeDe(id)?.nom ?? id)).join(', ')}.</p>` : '';
+    return `<div class="resume-baton"><div class="nom"><b>${echapper(st.nom)}</b><small>${st.emplacements} cases · ${st.mana} mana · ${st.regen} mana/s</small></div>
+      <div class="at-suite mini">${cases}</div><button class="grand" data-action="ouvrir-atelier">Atelier du bâton <kbd>B</kbd></button></div>${offertes}`;
+  }
+
+  /** L'atelier dans le Bourg : la réserve, ce sont les runes du sac qui ne sont pas déjà dans le bâton. */
+  private modeleBourg(): ModeleAtelier {
+    const j = this.jeu;
+    return {
+      stats: j.statsBaton(),
+      suite: j.suiteRunes(),
+      bonusMana: 1 + j.profilSonge().mana / 100,
+      reserve: j.reserveRunes().filter((x) => x.libres > 0).map((x) => ({ id: x.id, n: x.libres })),
+      titreReserve: 'Ta réserve de runes',
+      reserveVide: 'Aucune rune libre. Grave-en dans l’onglet « Graver des runes », ou achète-en à Barnabé, le marchand de runes.',
+      poser: (id, k) => { j.placerRune(id, k); },
+      retirer: (k) => j.retirerRune(k),
+      echanger: (a, b) => j.echangerRunes(a, b),
+      vider: () => j.viderBaton(),
+    };
+  }
+
+  /** Les runes qui se gravent (et la pierre vierge, d'abord). */
+  private recettesRunes() {
+    return RECETTES.filter((r) => r.produit === 'rune_vierge' || RESSOURCE[r.produit]?.categorie === 'rune');
+  }
+
+  /** L'Atelier du bâton : composer, graver, et tout savoir des runes. */
+  private panneauAtelier() {
+    const j = this.jeu;
+    const gravables = this.recettesRunes().filter((r) => j.etatRecette(r).ok).length;
+    const possedees = RUNES.filter((r) => j.etatRune(r.id).possedees > 0).length;
+    const onglets = ([['baton', 'Le bâton'], ['graver', 'Graver des runes'], ['runes', 'Toutes les runes']] as const).map(([id, nom]) =>
+      `<button data-action="onglet-atelier" data-id="${id}" class="${this.ongletAtelier === id ? 'actif' : ''}">${nom}${id === 'graver' && gravables ? ` <small class="pastille">${gravables}</small>` : ''}${id === 'runes' ? ` <small>${possedees}/${RUNES.length}</small>` : ''}</button>`).join('');
+    const corps = this.ongletAtelier === 'graver' ? this.ongletGraver() : this.ongletAtelier === 'runes' ? this.ongletRunes() : this.ongletBaton();
+    return `<h2>${ic('rune_etincelle')} Atelier du bâton</h2><div class="onglets">${onglets}</div><div class="contenu atelier-bourg">${corps}</div>`;
+  }
+
+  private ongletBaton() {
+    const j = this.jeu;
+    const porte = j.equipe('baton');
+    const batons = [null, ...j.batonsPossedes()].map((id) => {
+      const st = id ? BATONS[id] : BATON_DE_BASE;
+      return `<button class="at-choix-baton ${id === porte ? 'actif' : ''}" data-action="choisir-baton" data-id="${id ?? ''}"
+        title="${echapper(`${st.nom} : ${st.emplacements} cases, ${st.mana} mana, ${st.regen} mana/s, tir toutes les ${st.delai} ms, recharge ${st.recharge} ms${st.lancer > 1 ? `, ${st.lancer} sorts par tir` : ''}${st.melange ? ', mélange ses runes' : ''}`)}">
+        ${ic(id ?? 'rune_etincelle')}<span>${echapper(st.nom)}<small>${st.emplacements} cases</small></span></button>`;
+    }).join('');
+    const presets = [0, 1, 2, 3].map((k) => {
+      const p = j.etat.songes.presets[k] ?? null;
+      const mini = p ? p.suite.filter((id): id is string => !!id).slice(0, 10).map((id) => ic(id)).join('') : '';
+      return `<div class="at-preset ${p ? '' : 'vide'}"><b>${p ? echapper(p.nom) : `Suite ${k + 1}`}</b><span class="at-mini">${mini || '<small>vide</small>'}</span>
+        <span class="at-preset-boutons">${p ? `<button data-action="charger-suite" data-id="${k}" title="Remet cette suite dans le bâton, avec les runes que tu as encore">Charger</button>` : ''}
+        <button data-action="enregistrer-suite" data-id="${k}" title="Garde la suite actuelle du bâton ici">${p ? 'Remplacer' : 'Enregistrer'}</button></span></div>`;
+    }).join('');
+    const entete = `<div class="at-entete"><div class="at-batons"><label>Ton bâton <small>(chacun garde sa suite)</small></label><div>${batons}</div></div>
+      <div class="at-presets"><label>Suites enregistrées</label><div>${presets}</div></div></div>`;
+    return htmlAtelier(this.modeleBourg(), this.uiAtelier, entete);
+  }
+
+  private ongletGraver() {
+    const j = this.jeu;
+    const groupes = new Map<string, typeof RECETTES>();
+    for (const r of this.recettesRunes()) {
+      const t = r.produit === 'rune_vierge' ? 'vierge' : runeDe(r.produit)?.type ?? 'sort';
+      if (!groupes.has(t)) groupes.set(t, []);
+      groupes.get(t)!.push(r);
     }
-    const cycle = temps / 1000;
-    const apercu = lignes.length
-      ? `<div class="apercu"><b>Un tour du bâton</b> : ${lignes.length} tir${lignes.length > 1 ? 's' : ''} en ${cycle.toFixed(2)} s, ${mana} mana (le bâton en regagne ${Math.round(stats.regen * cycle)}).
-        ${mana > stats.regen * cycle + stats.mana ? '<br><span class="alerte">Le mana ne suivra pas longtemps : le bâton s’arrêtera pour souffler.</span>' : ''}
-        ${alerte ? `<br><span class="alerte">${echapper(alerte)}</span>` : ''}<ol>${lignes.join('')}</ol></div>`
-      : `<div class="apercu">Ton bâton n’a pas encore de rune de sort${j.batonArme() ? '' : ' : dans les Songes, l’Étincelle automatique le remplace'}.</div>`;
-    const sansRunes = !possedees.length
-      ? '<p class="petit">Grave des runes à l’Autel des portails et à la Bibliothèque : d’abord des pierres runiques vierges (pierre taillée, fragment runique), puis l’Étincelle, la Bulle, la Bourrasque… Les runes rares demandent des éclats runiques, que lâchent les Ombres majeures et les boss.</p>' : '';
-    return `<div class="grimoire"><h3>${ic('rune_etincelle')} Bâton runique : ${echapper(stats.nom)}</h3>
-      <div class="stats-baton"><span><b>${stats.emplacements}</b> emplacements</span><span><b>${stats.mana}</b> mana</span><span><b>${stats.regen}</b> mana/s</span>
-        <span>tir toutes les <b>${stats.delai}</b> ms</span><span>recharge <b>${stats.recharge}</b> ms</span>${stats.lancer > 1 ? `<span><b>${stats.lancer}</b> sorts par tir</span>` : ''}${stats.melange ? '<span><b>mélange</b> ses runes</span>' : ''}</div>
-      <p class="petit">Le bâton lit ses runes de gauche à droite : une <b style="color:${COULEUR_TYPE.modif}">modification</b> change le sort qui la suit, un <b style="color:${COULEUR_TYPE.multi}">multi-lancer</b> tire plusieurs sorts d’un coup, un <b style="color:${COULEUR_TYPE.declencheur}">déclencheur</b> fait naître le sort d’après du premier. Clique une rune de ta réserve pour la poser, clique deux cases pour les échanger, clique deux fois une case pour la vider.</p>
-      <div class="cases">${casesBaton(suite, -1, this.caseRune, 'case-rune').replaceAll('data-case-rune=', 'data-action="case-rune" data-id=')}</div>
-      ${apercu}${sansRunes}
+    const blocs = (['vierge', ...ORDRE_TYPES] as const).map((t) => {
+      const liste = (groupes.get(t) ?? []).filter((r) => !this.graverFaisable || j.etatRecette(r).ok)
+        .sort((a, b) => a.niveau - b.niveau || RESSOURCE[a.produit].nom.localeCompare(RESSOURCE[b.produit].nom));
+      if (!liste.length) return '';
+      const lignes = liste.map((r) => {
+        const etat = j.etatRecette(r);
+        const rune = runeDe(r.produit);
+        const prod = RESSOURCE[r.produit];
+        const infos = rune ? `${NOM_TYPE[rune.type]} · ${rune.mana >= 0 ? `${rune.mana} mana` : `rend ${-rune.mana} mana`} · ${'★'.repeat(rune.rarete)}` : 'la base de toutes les runes';
+        return `<div class="recette at-gravure ${etat.ok ? 'ok' : ''} ${this.surligne === r.id ? 'surligne' : ''}" id="recette-${r.id}" style="${rune ? `--c:${COULEUR_TYPE[rune.type]}` : ''}">
+          <div class="produit" title="${echapper(prod.desc)}">${ic(r.produit)}<span>${echapper(rune?.nom ?? prod.nom)}${r.quantite > 1 ? ` ×${r.quantite}` : ''}<small>${infos} · tu en as ${j.a(r.produit)}</small></span></div>
+          <div class="ingrs">${Object.entries(r.entrees).map(([id, n]) => this.ingredient(id, n)).join('')}</div>
+          <div class="actions">${etat.ok
+            ? `<button data-action="fabriquer" data-id="${r.id}" data-n="1">Graver</button><button data-action="fabriquer" data-id="${r.id}" data-n="5">×5</button>`
+            : `<small>${echapper(etat.raison ?? '')}</small>`}</div></div>`;
+      }).join('');
+      const titre = t === 'vierge' ? 'Pierres runiques vierges' : NOM_TYPES[t as TypeRune];
+      return `<section class="station"><h3 style="${t === 'vierge' ? '' : `color:${COULEUR_TYPE[t as TypeRune]}`}">${titre}</h3>${lignes}</section>`;
+    }).join('');
+    return `<p class="astuce">Chaque rune se grave sur une pierre runique vierge, à l’Autel des portails ou à la Bibliothèque. Les plus rares demandent des éclats runiques (Ombres majeures, gardiens des songes). Un ingrédient rouge souligné : clique pour aller à sa recette.</p>
+      <label class="bascule"><input type="checkbox" data-action="graver-faisable" ${this.graverFaisable ? 'checked' : ''}> Seulement ce que je peux graver maintenant</label>
+      ${blocs || '<p class="vide">Rien à graver pour l’instant : il manque des ingrédients.</p>'}`;
+  }
+
+  /** Toutes les runes du jeu : possédées, gravables, ou à débloquer (et comment). */
+  private ongletRunes() {
+    const j = this.jeu;
+    const etats = new Map(RUNES.map((r) => [r.id, j.etatRune(r.id)]));
+    const possedees = RUNES.filter((r) => etats.get(r.id)!.possedees > 0).length;
+    const gravables = RUNES.filter((r) => etats.get(r.id)!.ok).length;
+    const groupes = ORDRE_TYPES.map((t) => {
+      const tuiles = RUNES.filter((r) => r.type === t).map((r) => {
+        const e = etats.get(r.id)!;
+        const cls = e.possedees ? 'possedee' : e.ok ? 'gravable' : 'verrou';
+        const rang = e.rangs[2] ? 3 : e.rangs[1] ? 2 : 1;
+        return `<button class="at-rune cat ${cls} ${this.runeCatalogue === r.id ? 'vue' : ''}" data-action="voir-rune" data-id="${r.id}" style="--c:${COULEUR_TYPE[r.type]}"
+          title="${echapper(`${r.nom} : ${e.possedees ? `tu en as ${e.possedees}` : e.raison}`)}">${ic(rang > 1 ? `${r.id}@${rang}` : r.id)}${e.possedees ? `<small>${e.possedees}</small>` : e.ok ? '<i class="marque">✓</i>' : ''}</button>`;
+      }).join('');
+      return `<div class="at-groupe"><h4 style="color:${COULEUR_TYPE[t]}">${NOM_TYPES[t]}</h4><div class="at-tuiles">${tuiles}</div></div>`;
+    }).join('');
+    const vue = this.runeCatalogue ? RUNE[this.runeCatalogue] : null;
+    let fiche = `<div class="at-fiche vide"><p><b>Toutes les runes</b></p><p>Clique une rune pour voir ce qu’elle fait et comment l’obtenir.</p>
+      <ul><li><b class="possedee">Couleur vive</b> : tu l’as (le chiffre dit combien).</li><li><b>✓</b> : tu peux la graver maintenant.</li><li><b>Grisée</b> : à débloquer (atelier à restaurer, niveau d’Arcanes, savoir des Songes, ingrédients, ou Barnabé).</li></ul></div>`;
+    if (vue) {
+      const e = etats.get(vue.id)!;
+      const rangs = e.rangs.map((n, k) => (n ? `${n} au rang ${CHIFFRE_RANG[k + 1]}` : '')).filter(Boolean).join(', ');
+      const rc = e.recette;
+      const obtenir = rc
+        ? `<h4>Graver</h4><p class="petit">${echapper(STATIONS[rc.station].nom)} · ${METIERS[rc.metier].nom} niveau ${rc.niveau}</p>
+          <div class="ingrs">${Object.entries(rc.entrees).map(([id, n]) => this.ingredient(id, n)).join('')}</div>
+          ${e.ok ? `<button data-action="fabriquer" data-id="${rc.id}" data-n="1">Graver</button>` : `<p class="petit alerte">${echapper(e.raison)}</p>`}`
+        : `<h4>Obtenir</h4><p class="petit">${echapper(e.raison)}</p>`;
+      const r2 = runeDe(`${vue.id}@2`);
+      const rangsTxt = r2 ? `<p class="petit">Rangs : Barnabé fond ${RUNES_PAR_FUSION} runes pareilles en une du rang au-dessus (jusqu’au rang ${CHIFFRE_RANG[3]}), plus forte et moins chère en mana.</p>` : '';
+      fiche = ficheRune(vue, `<p class="petit">${e.possedees ? `Tu en as : ${rangs}.` : 'Tu n’en as aucune.'}</p>${obtenir}${rangsTxt}`);
+    }
+    return `<div class="at-catalogue-tete"><span><b>${possedees}</b> / ${RUNES.length} runes possédées</span><span><b>${gravables}</b> à graver maintenant</span>
+        <span class="legende"><i class="l-possedee"></i> possédée <i class="l-gravable"></i> gravable <i class="l-verrou"></i> à débloquer</span></div>
+      <div class="at-catalogue"><div class="at-groupes">${groupes}</div>${fiche}</div>
       <details class="reactions"><summary>Réactions élémentaires</summary>
         <p class="petit">Un coup de givre, de braise, de foudre ou de nature laisse une marque de sa couleur sur l’Ombre pendant 3 s. Un coup d’un autre élément la fait réagir. La lumière ne réagit pas.</p>
         ${REACTIONS.map((r) => `<div class="reaction"><b>${r.elements.map((el) => `<i style="color:#${COULEUR_ELEMENT[el].toString(16).padStart(6, '0')}">${NOM_ELEMENT[el]}</i>`).join(' + ')} : ${echapper(r.nom)}</b><span>${echapper(r.desc)}</span></div>`).join('')}
-      </details>
-      <div class="reserve">${reserve}</div>
-      ${suite.some(Boolean) ? '<button data-action="vider-baton">Vider le bâton</button>' : ''}</div>`;
+      </details>`;
+  }
+
+  /** Barnabé, le marchand de runes : acheter, revendre, fondre trois runes en une plus forte. */
+  private panneauRunier() {
+    const j = this.jeu;
+    const prix = (p: Record<string, number>) => Object.entries(p).map(([id, n]) => this.ingredient(id, n)).join('');
+    const gain = (p: Record<string, number>) => Object.entries(p).map(([id, n]) => `<span class="ingr">${ic(id)}+${n}</span>`).join('');
+    const nomRune = (id: string) => { const r = runeDe(id)!; return `${echapper(r.nom)}<small>${NOM_TYPE[r.type]} · ${'★'.repeat(r.rarete)}${r.rang && r.rang > 1 ? ` · rang ${CHIFFRE_RANG[r.rang]}` : ''}</small>`; };
+    const ligne = (id: string, milieu: string, action: string, ok: boolean) => {
+      const r = runeDe(id)!;
+      return `<div class="recette at-offre ${ok ? 'ok' : ''}" style="--c:${COULEUR_TYPE[r.type]}"><div class="produit" title="${echapper(r.desc)}">${ic(id)}<span>${nomRune(id)}</span></div>
+        <div class="ingrs">${milieu}</div><div class="actions">${action}</div></div>`;
+    };
+    let corps = '';
+    if (this.ongletRunier === 'acheter') {
+      const offres = j.etalRunier();
+      const achat = (o: (typeof offres)[number]) => {
+        const ok = j.possede(o.prix);
+        return ligne(o.id, prix(o.prix), `<button data-action="acheter-rune" data-id="${o.id}" ${ok ? '' : 'disabled'}>Acheter</button><small>tu en as ${j.etatRune(baseRune(o.id)).possedees}</small>`, ok);
+      };
+      const etal = offres.filter((o) => !o.rarete);
+      corps = `<h3>Ses raretés</h3><p class="petit">Des runes qu’on ne grave nulle part. Toujours là, jamais en solde.</p>${offres.filter((o) => o.rarete).map(achat).join('')}
+        <h3>L’étal du jour <small>−${Math.round(REMISE_ETAL * 100)} %, change chaque jour</small></h3>
+        ${etal.length ? etal.map(achat).join('') : '<p class="vide">Barnabé ne vend en solde que des runes que tu sais déjà graver. Restaure l’Autel des portails et monte en Arcanes.</p>'}`;
+    } else if (this.ongletRunier === 'revendre') {
+      const libres = j.reserveRunes().filter((x) => x.libres > 0);
+      corps = `<p class="petit">Barnabé rachète les runes qui ne sont pas dans ton bâton, pour un tiers environ de leur valeur.</p>
+        ${libres.length ? libres.map((x) => ligne(x.id, gain(rachatRune(x.id)), `<button data-action="vendre-rune" data-id="${x.id}">Vendre 1</button><small>${x.libres} libre${x.libres > 1 ? 's' : ''}</small>`, true)).join('')
+          : '<p class="vide">Aucune rune libre à revendre : celles de ton bâton restent à toi.</p>'}`;
+    } else {
+      const candidats = j.reserveRunes().filter((x) => x.libres > 0 && coutFusion(x.id)).sort((a, b) => b.libres - a.libres || runeDe(a.id)!.nom.localeCompare(runeDe(b.id)!.nom));
+      corps = `<p class="petit">Donne ${RUNES_PAR_FUSION} runes pareilles (hors de ton bâton) et quelques éclats : Barnabé les fond en une rune du rang au-dessus. Rang ${CHIFFRE_RANG[2]} : dégâts ×1,6 et mana −10 % pour un sort, effet ×1,5 pour une modification. Rang ${CHIFFRE_RANG[3]} : encore plus.</p>
+        ${candidats.length ? candidats.map((x) => {
+          const p = j.peutFondre(x.id);
+          const produit = produitFusion(x.id);
+          const milieu = `<span class="ingr ${x.libres >= RUNES_PAR_FUSION ? '' : 'manque'}">${ic(x.id)}${Math.min(x.libres, 99)}/${RUNES_PAR_FUSION}</span>${prix(coutFusion(x.id)!)}<span class="fleche">→</span>${ic(produit)}<b>${echapper(runeDe(produit)!.nom)}</b>`;
+          return ligne(x.id, milieu, p.ok ? `<button data-action="fondre-rune" data-id="${x.id}">Fondre</button>` : `<small>${echapper(p.raison ?? '')}</small>`, p.ok);
+        }).join('') : '<p class="vide">Tu n’as pas encore de rune à fondre.</p>'}`;
+    }
+    const onglets = ([['acheter', 'Acheter'], ['revendre', 'Revendre'], ['fondre', 'Fondre']] as const).map(([id, nom]) =>
+      `<button data-action="onglet-runier" data-id="${id}" class="${this.ongletRunier === id ? 'actif' : ''}">${nom}</button>`).join('');
+    return `<h2>${ic('rune_etoile')} ${echapper(PNJ[PNJ_RUNIER]?.nom ?? 'Barnabé')}, marchand de runes</h2>
+      <p class="desc">« Des runes, des runes ! Trois pareilles et je t’en fonds une plus belle. Celles qui dorment dans ton sac, je les reprends. »</p>
+      <div class="onglets">${onglets}</div><div class="contenu runier">${corps}
+      <p class="petit">${ic('poussiere_songe')} ${j.a('poussiere_songe')} poussière de songe · ${ic('eclat_runique')} ${j.a('eclat_runique')} éclats runiques · ${ic('larme_ombre')} ${j.a('larme_ombre')} larmes d’ombre · <button data-action="ouvrir-atelier">Atelier du bâton</button></p></div>`;
   }
 
   private panneauOffrandes() {
@@ -1304,17 +1449,23 @@ export class UI implements Interface {
       case 'onglet-profil': this.ongletProfil = id as typeof this.ongletProfil; this.rendrePanneau(); this.son('bip_1', 0.3); break;
       case 'talent': j.apprendreTalent(id); break;
       case 'oublier-talents': if (confirm(`Oublier tous les talents de ce métier pour ${PRIX_OUBLI} éclats ? Les points reviennent, à replacer.`)) j.oublierTalents(id as MetierId); break;
-      case 'placer-rune': j.placerRune(id, this.caseRune >= 0 ? this.caseRune : undefined); this.caseRune = -1; this.son('bip_1', 0.3); break;
-      case 'case-rune': {
-        const k = Number(id);
-        if (this.caseRune < 0) this.caseRune = k;
-        else if (this.caseRune === k) { j.retirerRune(k); this.caseRune = -1; }
-        else { j.echangerRunes(this.caseRune, k); this.caseRune = -1; }
-        this.son('bip_1', 0.3);
-        this.rendrePanneau();
+      case 'ouvrir-atelier': this.ouvrir('atelier'); break;
+      case 'onglet-atelier': this.ongletAtelier = id as typeof this.ongletAtelier; this.uiAtelier.message = ''; this.rendrePanneau(); this.son('bip_1', 0.3); break;
+      case 'onglet-runier': this.ongletRunier = id as typeof this.ongletRunier; this.rendrePanneau(); this.son('bip_1', 0.3); break;
+      case 'choisir-baton': {
+        const porte = j.equipe('baton');
+        if (!id) { if (porte) j.equiper(porte); }
+        else if (id !== porte) j.equiper(id);
+        this.uiAtelier.caseChoisie = -1;
         break;
       }
-      case 'vider-baton': j.viderBaton(); this.caseRune = -1; break;
+      case 'charger-suite': j.chargerSuite(Number(id)); this.uiAtelier.caseChoisie = -1; this.son('bip_1', 0.3); break;
+      case 'enregistrer-suite': j.enregistrerSuite(Number(id)); break;
+      case 'voir-rune': this.runeCatalogue = this.runeCatalogue === id ? null : id; this.rendrePanneau(); this.son('bip_1', 0.25); break;
+      case 'graver-faisable': this.graverFaisable = (b as HTMLInputElement).checked; this.rendrePanneau(); break;
+      case 'acheter-rune': j.acheterRune(id); break;
+      case 'vendre-rune': j.vendreRune(id); break;
+      case 'fondre-rune': j.fondreRunes(id); break;
       case 'veille': j.choisirVeille(id as SongeId, Number(b.dataset.n)); break;
       case 'epingler-recette': this.basculerEpingleRecette(id); break;
       case 'deposer': {

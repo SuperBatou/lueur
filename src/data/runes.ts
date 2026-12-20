@@ -1,11 +1,13 @@
-// Le Bâton runique (v1.0) : on compose une suite de runes dans son bâton, comme une petite partition.
+// Le Bâton runique (v1.0, revu en v1.2) : on compose une suite de runes dans son bâton, comme une petite partition.
 // Le bâton la joue en boucle pendant un songe : les runes de modification changent le sort qui les suit,
-// les runes de multi-lancer tirent plusieurs sorts d'un coup, les déclencheurs font naître un sort d'un autre.
+// les halos changent TOUS les sorts posés à leur droite, les multi-lancers tirent plusieurs sorts d'un coup,
+// les déclencheurs font naître un sort d'un autre, et les runes passives agissent tant qu'elles sont dans le bâton.
 // Chaque rune coûte du mana et ajoute du délai : un bâton trop chargé s'essouffle. Moteur : src/monde/baguette.ts.
+// Rangs (v1.2) : trois runes pareilles se fondent chez Barnabé en une rune de rang II, puis III (id « rune_x@2 »).
 
 export type Element = 'lumiere' | 'givre' | 'braise' | 'foudre' | 'nature';
-export type FormeSort = 'projectile' | 'onde' | 'chute' | 'zone' | 'chaine' | 'rayon' | 'orbite' | 'piege';
-export type TypeRune = 'sort' | 'modif' | 'multi' | 'declencheur';
+export type FormeSort = 'projectile' | 'onde' | 'chute' | 'zone' | 'chaine' | 'rayon' | 'orbite' | 'piege' | 'familier';
+export type TypeRune = 'sort' | 'modif' | 'halo' | 'multi' | 'declencheur' | 'passif';
 export type Declenchement = 'impact' | 'fin' | 'minuteur';
 
 export const NOM_ELEMENT: Record<Element, string> = { lumiere: 'Lumière', givre: 'Givre', braise: 'Braise', foudre: 'Foudre', nature: 'Nature' };
@@ -36,13 +38,18 @@ export interface Mods {
   echo: number;         // le sort est lancé une fois de plus (70 % des dégâts)
   catalyse: number;     // réactions élémentaires plus fortes (+100 % par point)
   prisme: boolean;      // l'élément change à chaque tir (et à chaque copie) : givre, braise, foudre, nature
+  explosion: number;    // le sort éclate en fin de course (rayon en plus)
+  miroir: boolean;      // une copie part aussi dans le dos
+  spirale: number;      // le projectile tourne sur lui-même en avançant (radians par seconde)
+  sang: number;         // PV payés à chaque tir
+  surcharge: boolean;   // dégâts ×(1 + mana restant / mana max)
   element?: Element;    // change l'élément du sort
 }
 
 export const MODS_VIDES: Mods = {
   degats: 0, multDegats: 1, vitesse: 1, vie: 1, taille: 1, perce: 0, rebonds: 0, eventail: 0, anneau: 0, chercheur: false, fission: 0,
   ralentit: 0, brulure: 0, vampire: 0, retour: false, orbite: false, croissance: 0, critique: 0, chaos: false, recul: 0, echo: 0,
-  catalyse: 0, prisme: false,
+  catalyse: 0, prisme: false, explosion: 0, miroir: false, spirale: 0, sang: 0, surcharge: false,
 };
 
 /** Combine deux jeux de modifications (le second s'ajoute au premier). */
@@ -56,6 +63,8 @@ export function fusionner(a: Mods, b: Partial<Mods>): Mods {
     croissance: a.croissance + (b.croissance ?? 0), critique: a.critique + (b.critique ?? 0), chaos: a.chaos || !!b.chaos,
     recul: a.recul + (b.recul ?? 0), echo: a.echo + (b.echo ?? 0), element: b.element ?? a.element,
     catalyse: a.catalyse + (b.catalyse ?? 0), prisme: a.prisme || !!b.prisme,
+    explosion: a.explosion + (b.explosion ?? 0), miroir: a.miroir || !!b.miroir, spirale: a.spirale + (b.spirale ?? 0),
+    sang: a.sang + (b.sang ?? 0), surcharge: a.surcharge || !!b.surcharge,
   };
 }
 
@@ -93,7 +102,15 @@ export interface SortRunique {
   ralentit?: number;
   portee?: number;      // rayon de lune : longueur ; foudre : distance d'un saut
   recul?: number;
+  brulure?: number;     // brûlure ou poison : part des dégâts infligée en plus en 2 s
+  copies?: number;      // copies en éventail dès le départ
+  attire?: number;      // brume : attire les Ombres vers son cœur (px/s)
+  zap?: { toutes: number; portee: number; degats: number }; // projectile : foudroie l'Ombre la plus proche
+  tir?: { toutes: number; degats: number; vitesse: number }; // familier : tire vers les Ombres (avec les modifications du sort)
 }
+
+/** Ce qu'une rune passive donne tant qu'elle est dans le bâton. */
+export interface EffetPassif { mana?: number; regen?: number; cadence?: number; degats?: number; pv?: number; critique?: number }
 
 export interface Rune {
   id: string;            // aussi l'id de la ressource (catégorie « rune »)
@@ -109,6 +126,12 @@ export interface Rune {
   mods?: Partial<Mods>;
   tire?: number;         // multi-lancer : nombre de sorts lancés ensemble
   declencheur?: Declenchement;
+  passif?: EffetPassif;
+  /** Vendue seulement par Barnabé, le marchand de runes (pas de recette). */
+  exclusive?: boolean;
+  /** Rang (1 à 3) et rune de base, pour les runes fondues. */
+  rang?: number;
+  base?: string;
 }
 
 export const RUNES: Rune[] = [
@@ -155,6 +178,34 @@ export const RUNES: Rune[] = [
   { id: 'rune_ronce', nom: 'Ronce', type: 'sort', mana: 8, delai: 120, symbole: 49, rarete: 2,
     desc: 'Plante une ronce là où le sort est lancé : elle griffe les Ombres qui passent pendant 6 secondes.',
     sort: { forme: 'piege', degats: 12, element: 'nature', rayon: 12, vie: 6000 } },
+
+  { id: 'rune_lame', nom: 'Lame de lune', type: 'sort', mana: 7, delai: 90, symbole: 85, rarete: 1,
+    desc: 'Un large croissant de lune qui fend tout ce qui est devant toi, de très près.',
+    sort: { forme: 'projectile', degats: 14, element: 'lumiere', rayon: 10, vitesse: 240, vie: 240, perce: 99 } },
+  { id: 'rune_rafale', nom: 'Rafale d’aiguilles', type: 'sort', mana: 6, delai: 70, symbole: 282, rarete: 1,
+    desc: 'Cinq aiguilles de givre en éventail. Faibles une à une, terribles avec une Puissance devant.',
+    sort: { forme: 'projectile', degats: 3.5, element: 'givre', rayon: 3, vitesse: 300, vie: 600, perce: 1, copies: 4, ralentit: 200 } },
+  { id: 'rune_spores', nom: 'Nuage de spores', type: 'sort', mana: 12, delai: 200, symbole: 192, rarete: 1,
+    desc: 'Un nuage vert qui empoisonne ce qui le traverse pendant 4 secondes.',
+    sort: { forme: 'zone', degats: 3, element: 'nature', rayon: 34, vie: 4000, brulure: 0.8 } },
+  { id: 'rune_meteore', nom: 'Météore', type: 'sort', mana: 24, delai: 420, symbole: 105, rarete: 2,
+    desc: 'Un rocher en feu tombe sur l’Ombre visée : grosse explosion, et tout brûle autour.',
+    sort: { forme: 'chute', degats: 28, element: 'braise', rayon: 30, recul: 8, brulure: 0.5 } },
+  { id: 'rune_comete', nom: 'Comète de givre', type: 'sort', mana: 20, delai: 360, symbole: 104, rarete: 2,
+    desc: 'Une comète glacée tombe sur l’Ombre visée et fige tout autour.',
+    sort: { forme: 'chute', degats: 22, element: 'givre', rayon: 36, recul: 4, ralentit: 1200 } },
+  { id: 'rune_mine', nom: 'Mine runique', type: 'sort', mana: 10, delai: 140, symbole: 172, rarete: 2,
+    desc: 'Pose une mine à tes pieds. La première Ombre qui marche dessus la fait sauter (9 secondes).',
+    sort: { forme: 'piege', degats: 30, element: 'braise', rayon: 10, vie: 9000, explosion: 34 } },
+  { id: 'rune_tourbillon', nom: 'Tourbillon', type: 'sort', mana: 18, delai: 300, symbole: 94, rarete: 3, exclusive: true,
+    desc: 'Un tourbillon qui aspire les Ombres vers son cœur et les use. Parfait sous une Étoile filante.',
+    sort: { forme: 'zone', degats: 4, element: 'lumiere', rayon: 46, vie: 2600, attire: 70 } },
+  { id: 'rune_boule_orage', nom: 'Boule d’orage', type: 'sort', mana: 16, delai: 260, symbole: 292, rarete: 2, exclusive: true,
+    desc: 'Une boule lente qui traverse tout et foudroie l’Ombre la plus proche trois fois par seconde.',
+    sort: { forme: 'projectile', degats: 4, element: 'foudre', rayon: 7, vitesse: 70, vie: 2800, perce: 99, zap: { toutes: 320, portee: 80, degats: 7 } } },
+  { id: 'rune_follet', nom: 'Feu follet', type: 'sort', mana: 20, delai: 300, symbole: 169, rarete: 3, exclusive: true,
+    desc: 'Invoque un feu follet qui tourne autour de toi 7 secondes et tire sur les Ombres. Les modifications posées devant lui changent ses tirs.',
+    sort: { forme: 'familier', degats: 0, element: 'lumiere', rayon: 6, vie: 7000, tir: { toutes: 650, degats: 6, vitesse: 260 } } },
 
   // ─── Modifications : elles changent le sort qui les suit ────────────
   { id: 'rune_puissance', nom: 'Puissance', type: 'modif', mana: 6, delai: 80, symbole: 20, rarete: 1,
@@ -206,6 +257,35 @@ export const RUNES: Rune[] = [
   { id: 'rune_echo', nom: 'Écho', type: 'modif', mana: 10, delai: 100, symbole: 337, rarete: 3,
     desc: 'Le sort suivant est lancé une seconde fois, juste après (70 % des dégâts).', mods: { echo: 1 } },
 
+  { id: 'rune_explosif', nom: 'Explosif', type: 'modif', mana: 7, delai: 60, symbole: 291, rarete: 2,
+    desc: 'Le sort suivant éclate en fin de course (une explosion de plus, ×0,9 dégâts).', mods: { explosion: 22, multDegats: 0.9 } },
+  { id: 'rune_venin', nom: 'Venin', type: 'modif', mana: 5, delai: 20, symbole: 146, rarete: 1,
+    desc: 'Le sort suivant devient de nature et empoisonne : +100 % de ses dégâts en 2 secondes.', mods: { element: 'nature', brulure: 1 } },
+  { id: 'rune_lourd', nom: 'Lourdeur', type: 'modif', mana: 10, delai: 160, symbole: 273, rarete: 1,
+    desc: 'Le sort suivant frappe deux fois plus fort, mais va deux fois moins vite.', mods: { multDegats: 2, vitesse: 0.5, taille: 1.2 } },
+  { id: 'rune_miroir', nom: 'Miroir', type: 'modif', mana: 6, delai: 40, symbole: 177, rarete: 2,
+    desc: 'Le sort suivant part aussi dans ton dos.', mods: { miroir: true } },
+  { id: 'rune_spirale', nom: 'Spirale', type: 'modif', mana: 3, delai: 10, symbole: 261, rarete: 1,
+    desc: 'Le sort suivant avance en tournant en spirale, et vit plus longtemps.', mods: { spirale: 5, vie: 1.6 } },
+  { id: 'rune_trop_plein', nom: 'Trop-plein', type: 'modif', mana: 8, delai: 40, symbole: 145, rarete: 2,
+    desc: 'Plus ton bâton est plein de mana, plus le sort suivant frappe fort (jusqu’à ×2).', mods: { surcharge: true } },
+  { id: 'rune_affute', nom: 'Fil affûté', type: 'modif', mana: 5, delai: 30, symbole: 81, rarete: 1,
+    desc: '+3 dégâts et +35 % de chances que le sort suivant frappe double.', mods: { degats: 3, critique: 35 } },
+  { id: 'rune_sang', nom: 'Pacte de sang', type: 'modif', mana: 0, delai: 20, symbole: 48, rarete: 3, exclusive: true,
+    desc: 'Le sort suivant frappe ×2,2, mais chaque tir te coûte 2 PV.', mods: { multDegats: 2.2, sang: 2 } },
+
+  // ─── Halos : ils changent TOUS les sorts posés à leur droite dans le bâton ───
+  { id: 'rune_halo_force', nom: 'Halo de force', type: 'halo', mana: 10, delai: 80, symbole: 132, rarete: 2,
+    desc: 'Tous les sorts à droite du halo frappent ×1,25.', mods: { multDegats: 1.25 } },
+  { id: 'rune_halo_braise', nom: 'Halo de braise', type: 'halo', mana: 8, delai: 40, symbole: 235, rarete: 2,
+    desc: 'Tous les sorts à droite du halo deviennent de braise et brûlent un peu (+30 %).', mods: { element: 'braise', brulure: 0.3 } },
+  { id: 'rune_halo_givre', nom: 'Halo de givre', type: 'halo', mana: 8, delai: 40, symbole: 181, rarete: 2,
+    desc: 'Tous les sorts à droite du halo deviennent de givre et ralentissent.', mods: { element: 'givre', ralentit: 400 } },
+  { id: 'rune_halo_vent', nom: 'Halo du vent', type: 'halo', mana: 6, delai: -30, symbole: 34, rarete: 2,
+    desc: 'Tous les sorts à droite du halo filent 40 % plus vite et traversent une Ombre de plus.', mods: { vitesse: 1.4, perce: 1 } },
+  { id: 'rune_halo_lune', nom: 'Halo de lune', type: 'halo', mana: 12, delai: 60, symbole: 133, rarete: 3, exclusive: true,
+    desc: 'Tous les sorts à droite du halo cherchent les Ombres tout seuls, avec +10 % de coups doubles.', mods: { chercheur: true, critique: 10 } },
+
   // ─── Multi-lancer ──────────────────────────────────────────────────
   { id: 'rune_double', nom: 'Double', type: 'multi', mana: 2, delai: 0, symbole: 338, rarete: 2, tire: 2,
     desc: 'Les deux sorts suivants partent ensemble.' },
@@ -227,13 +307,91 @@ export const RUNES: Rune[] = [
     desc: 'Rend 30 de mana au bâton, mais allonge le tir. Le sort suivant n’est pas changé.', mods: {} },
   { id: 'rune_eclair', nom: 'Vif-argent', type: 'modif', mana: 3, delai: -160, recharge: -120, symbole: 336, rarete: 3,
     desc: 'Le bâton tire beaucoup plus vite et se recharge plus tôt (le sort suivant n’est pas changé).', mods: {} },
+
+  // ─── Runes passives : elles ne se lancent pas, elles agissent tant qu'elles sont dans le bâton ───
+  { id: 'rune_source', nom: 'Source de mana', type: 'passif', mana: 0, delai: 0, symbole: 309, rarete: 1,
+    desc: 'Tant qu’elle est dans le bâton : +40 de mana et +8 de mana par seconde.', passif: { mana: 40, regen: 8 } },
+  { id: 'rune_vigueur', nom: 'Vigueur', type: 'passif', mana: 0, delai: 0, symbole: 16, rarete: 1,
+    desc: 'Tant qu’elle est dans le bâton : +25 PV maximum.', passif: { pv: 25 } },
+  { id: 'rune_trefle', nom: 'Trèfle runique', type: 'passif', mana: 0, delai: 0, symbole: 189, rarete: 1,
+    desc: 'Tant qu’elle est dans le bâton : +12 % de chances que chaque sort frappe double.', passif: { critique: 12 } },
+  { id: 'rune_cadence', nom: 'Cadence', type: 'passif', mana: 0, delai: 0, symbole: 179, rarete: 2,
+    desc: 'Tant qu’elle est dans le bâton : le bâton tire 12 % plus vite.', passif: { cadence: 0.12 } },
+  { id: 'rune_ampli', nom: 'Amplificateur', type: 'passif', mana: 0, delai: 0, symbole: 207, rarete: 2,
+    desc: 'Tant qu’elle est dans le bâton : tous les sorts frappent 15 % plus fort.', passif: { degats: 0.15 } },
 ];
 
 export const RUNE: Record<string, Rune> = Object.fromEntries(RUNES.map((r) => [r.id, r]));
 
 /** Couleur du cadre de l'icône, selon le type de rune. */
-export const COULEUR_TYPE: Record<TypeRune, string> = { sort: '#e0a53c', modif: '#5aa0d8', multi: '#6cc070', declencheur: '#d872c0' };
-export const NOM_TYPE: Record<TypeRune, string> = { sort: 'Sort', modif: 'Modification', multi: 'Multi-lancer', declencheur: 'Déclencheur' };
+export const COULEUR_TYPE: Record<TypeRune, string> = { sort: '#e0a53c', modif: '#5aa0d8', halo: '#35c4b5', multi: '#6cc070', declencheur: '#d872c0', passif: '#b8a2ff' };
+export const NOM_TYPE: Record<TypeRune, string> = { sort: 'Sort', modif: 'Modification', halo: 'Halo', multi: 'Multi-lancer', declencheur: 'Déclencheur', passif: 'Passive' };
+export const NOM_TYPES: Record<TypeRune, string> = { sort: 'Sorts', modif: 'Modifications', halo: 'Halos', multi: 'Multi-lancers', declencheur: 'Déclencheurs', passif: 'Passives' };
+export const ORDRE_TYPES: TypeRune[] = ['sort', 'modif', 'halo', 'multi', 'declencheur', 'passif'];
+
+// ─── Rangs : trois runes pareilles se fondent en une rune plus forte ───
+export const RANG_MAX = 3;
+export const CHIFFRE_RANG = ['', 'I', 'II', 'III'];
+export function baseRune(id: string) { return id.split('@')[0]; }
+export function rangRune(id: string) { const r = Number(id.split('@')[1]); return r >= 2 ? Math.min(RANG_MAX, Math.floor(r)) : 1; }
+export function idRang(base: string, rang: number) { return rang > 1 ? `${base}@${Math.min(RANG_MAX, rang)}` : base; }
+/** Toutes les runes, rangs compris (pour les ressources et les icônes). */
+export function tousLesIdsRunes() { return RUNES.flatMap((r) => [r.id, idRang(r.id, 2), idRang(r.id, 3)]); }
+
+/** Renforce des modifications : les bonus montent, les malus baissent. */
+function renforcer(m: Partial<Mods>, f: number): Partial<Mods> {
+  const x: Partial<Mods> = { ...m };
+  const plus = (v: number | undefined) => (v === undefined ? undefined : v * f);
+  const mult = (v: number | undefined) => (v === undefined || v === 1 ? v : v > 1 ? 1 + (v - 1) * f : 1 - (1 - v) / f);
+  x.degats = plus(m.degats); x.ralentit = plus(m.ralentit); x.brulure = plus(m.brulure); x.vampire = plus(m.vampire);
+  x.croissance = plus(m.croissance); x.critique = plus(m.critique); x.recul = plus(m.recul); x.catalyse = plus(m.catalyse);
+  x.explosion = plus(m.explosion);
+  if (m.perce !== undefined) x.perce = Math.round(m.perce * f);
+  if (m.rebonds !== undefined) x.rebonds = Math.round(m.rebonds * f);
+  x.multDegats = mult(m.multDegats); x.vitesse = mult(m.vitesse); x.vie = mult(m.vie); x.taille = mult(m.taille);
+  for (const k of Object.keys(x) as (keyof Mods)[]) if (x[k] === undefined) delete x[k];
+  return x;
+}
+
+const CACHE_RANGS = new Map<string, Rune>();
+/** La rune d'un id, rang compris (« rune_etincelle@2 » : Étincelle II). null si l'id est inconnu. */
+export function runeDe(id: string | null | undefined): Rune | null {
+  if (!id) return null;
+  const b = RUNE[baseRune(id)];
+  if (!b) return null;
+  const rang = rangRune(id);
+  if (rang === 1) return b;
+  const deja = CACHE_RANGS.get(id);
+  if (deja) return deja;
+  const k = rang - 1, f = 1 + 0.5 * k;
+  const r: Rune = { ...b, id: idRang(b.id, rang), base: b.id, rang, nom: `${b.nom} ${CHIFFRE_RANG[rang]}` };
+  r.mana = b.mana >= 0 ? Math.round(b.mana * (1 - (b.type === 'sort' ? 0.1 : 0.2) * k)) : Math.round(b.mana * f);
+  r.delai = b.delai > 0 ? Math.round(b.delai * (1 - 0.2 * k)) : Math.round(b.delai * (1 + 0.25 * k));
+  if (b.recharge) r.recharge = b.recharge > 0 ? Math.round(b.recharge * (1 - 0.2 * k)) : Math.round(b.recharge * (1 + 0.25 * k));
+  if (b.sort) {
+    r.sort = { ...b.sort, degats: Math.round(b.sort.degats * (1 + 0.6 * k) * 10) / 10 };
+    if (b.sort.tir) r.sort.tir = { ...b.sort.tir, degats: Math.round(b.sort.tir.degats * (1 + 0.6 * k) * 10) / 10 };
+    if (b.sort.zap) r.sort.zap = { ...b.sort.zap, degats: Math.round(b.sort.zap.degats * (1 + 0.6 * k) * 10) / 10 };
+  }
+  if (b.mods) r.mods = renforcer(b.mods, f);
+  if (b.passif) r.passif = Object.fromEntries(Object.entries(b.passif).map(([c, v]) => [c, Math.round(v * f * 1000) / 1000])) as EffetPassif;
+  const gain = b.type === 'sort' ? `dégâts ×${String(1 + 0.6 * k).replace('.', ',')}` : `effet ×${String(f).replace('.', ',')}`;
+  r.desc = `${b.desc} Rang ${CHIFFRE_RANG[rang]} : ${gain}, moins de mana et de délai.`;
+  CACHE_RANGS.set(id, r);
+  return r;
+}
+
+/** Ce que donnent les runes passives d'une suite. */
+export function passifsDe(suite: (string | null)[]): Required<EffetPassif> {
+  const t = { mana: 0, regen: 0, cadence: 0, degats: 0, pv: 0, critique: 0 };
+  for (const id of suite) {
+    const p = runeDe(id)?.passif;
+    if (!p) continue;
+    for (const k of Object.keys(t) as (keyof typeof t)[]) t[k] += p[k] ?? 0;
+  }
+  t.cadence = Math.min(0.6, t.cadence);
+  return t;
+}
 
 /** Les caractéristiques d'un bâton runique. Sans bâton équipé, on a la Branche de rêve. */
 export interface StatsBaton {
@@ -279,13 +437,24 @@ export function lireTir(suite: (string | null)[], index: number, lancer: number,
   const n = suite.length;
   let i = index, boucle = false, lues = 0, tours = 0;
   const lecture: Lecture = { noeuds: [], mana: 0, delai: 0, recharge: 0, index, boucle: false, lues: 0 };
+  // Halos : chaque sort reçoit les halos posés à sa gauche dans le bâton.
+  const halos: Mods[] = [];
+  let cumul = { ...MODS_VIDES };
+  for (let k = 0; k < n; k++) {
+    halos.push(cumul);
+    const h = runeDe(suite[k]);
+    if (h?.type === 'halo') cumul = fusionner(cumul, h.mods ?? {});
+  }
+  let position = 0;
   const suivante = (): Rune | null => {
     while (tours < 2) {
       if (i >= n) { i = 0; boucle = true; tours++; if (tours >= 2) return null; }
+      position = i;
       const id = suite[i++];
       lues++;
       if (lues > n * 2 + 4) return null;
-      if (id && RUNE[id]) return RUNE[id];
+      const r = runeDe(id);
+      if (r && r.type !== 'passif') return r;
     }
     return null;
   };
@@ -294,11 +463,12 @@ export function lireTir(suite: (string | null)[], index: number, lancer: number,
     for (;;) {
       const r = suivante();
       if (!r) return null;
-      lecture.mana += coutMana ? r.mana * coutMana(r.id) : r.mana;
+      lecture.mana += coutMana ? r.mana * coutMana(r.base ?? r.id) : r.mana;
       lecture.delai += r.delai;
       lecture.recharge += r.recharge ?? 0;
       if (r.type === 'modif') { mods = fusionner(mods, r.mods ?? {}); continue; }
-      if (r.type === 'sort') return { sort: r, mods };
+      if (r.type === 'halo') continue;
+      if (r.type === 'sort') return { sort: r, mods: fusionner(halos[position], mods) };
       if (r.type === 'multi') {
         const groupe: Noeud[] = [];
         for (let k = 0; k < (r.tire ?? 2); k++) { const x = lire(profondeur + 1); if (x) groupe.push(x); }
@@ -320,6 +490,8 @@ export function lireTir(suite: (string | null)[], index: number, lancer: number,
     else break;
   }
   lecture.mana = Math.round(lecture.mana);
+  // Après ce tir, il ne reste que des cases vides ou des passives : le bâton a fini son tour, il recharge.
+  if (i < n && suite.slice(i).every((id) => { const r = runeDe(id); return !r || r.type === 'passif'; })) i = n;
   lecture.index = i >= n ? 0 : i;
   lecture.boucle = boucle || i >= n;
   lecture.lues = lues;
@@ -349,6 +521,13 @@ export function decrireNoeud(n: Noeud): string {
   if (m.element) bouts.push(NOM_ELEMENT[m.element].toLowerCase());
   if (m.echo) bouts.push(`écho ×${m.echo}`);
   if (m.chaos) bouts.push('chaos');
+  if (m.explosion) bouts.push('explose');
+  if (m.miroir) bouts.push('miroir');
+  if (m.spirale) bouts.push('spirale');
+  if (m.surcharge) bouts.push('trop-plein');
+  if (m.sang) bouts.push(`−${m.sang} PV`);
+  if (m.brulure) bouts.push(`brûle +${Math.round(m.brulure * 100)} %`);
+  if (m.critique) bouts.push(`double ${Math.round(m.critique)} %`);
   const nom = n.sort!.nom + (bouts.length ? ` (${bouts.join(', ')})` : '');
   if (!n.charge) return nom;
   const quand = n.charge.quand === 'impact' ? 'au contact' : n.charge.quand === 'fin' ? 'à la fin' : 'après 0,5 s';

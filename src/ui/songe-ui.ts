@@ -1,16 +1,18 @@
-// Interface des Songes, en HTML par-dessus le canvas : PV, XP, minuteur, sorts, choix de niveau, pause et bilan.
+// Interface des Songes, en HTML par-dessus le canvas : PV, XP, minuteur, bâton, choix de niveau, atelier, pause et bilan.
 import { RESSOURCE } from '../data/ressources.ts';
-import { NIVEAU_MAX_PASSIF, NIVEAU_MAX_SORT, OMBRE, PASSIF, SAVOIR, SONGE, SORT, type PassifId, type SortId } from '../data/songes.ts';
+import { NIVEAU_MAX_PASSIF, OMBRE, PASSIF, SAVOIR, SONGE, type PassifId } from '../data/songes.ts';
 import type { BilanAbysse, ResultatSonge } from '../jeu/jeu.ts';
 import { fmt } from '../data/abysse.ts';
 import { urlIcone } from './icones.ts';
-import { COULEUR_TYPE, NOM_TYPE, RUNE } from '../data/runes.ts';
+import { CHIFFRE_RANG, COULEUR_TYPE, NOM_TYPE, runeDe, type StatsBaton } from '../data/runes.ts';
+import { GestesAtelier, etatAtelierNeuf, htmlAtelier, modeleNuit, type EtatAtelier, type ModeleAtelier } from './atelier.ts';
 
-export interface ChoixSonge { type: 'sort' | 'passif' | 'soin' | 'poussiere' | 'rune'; id?: string; niveau: number }
+/** Un choix de niveau. Renfort du bâton (« baton ») : mana, cadence, emplacement ou rang (cible : case du bâton). */
+export interface ChoixSonge { type: 'passif' | 'soin' | 'poussiere' | 'rune' | 'baton'; id?: string; niveau: number; cible?: number; rune?: string }
 
 export interface EtatHudSonge {
   pv: number; pvMax: number; niveau: number; xp: number; xpBesoin: number; temps: number; ombres: number;
-  butin: Record<string, number>; sorts: { id: SortId; niveau: number }[]; passifs: { id: PassifId; niveau: number }[];
+  butin: Record<string, number>; sacoche: number; passifs: { id: PassifId; niveau: number }[];
   boss: number | null; egide: boolean | null;
   nomBoss: string; tempsBoss: number;
   baton: { suite: (string | null)[]; index: number; mana: number; manaMax: number; alerte: string };
@@ -22,7 +24,7 @@ export interface EtatHudSonge {
 /** La suite du bâton en petites cases : la prochaine rune lue est entourée. */
 export function casesBaton(suite: (string | null)[], index = -1, choisie = -1, action = '') {
   return suite.map((id, k) => {
-    const r = id ? RUNE[id] : null;
+    const r = runeDe(id);
     const attrs = action ? `data-${action}="${k}"` : '';
     return `<button class="case-rune ${k === index ? 'courante' : ''} ${k === choisie ? 'choisie' : ''} ${r ? '' : 'vide'}" ${attrs}
       title="${r ? echapper(`${r.nom} (${NOM_TYPE[r.type]}, ${r.mana} mana) : ${r.desc}`) : 'Emplacement vide'}"
@@ -41,6 +43,11 @@ export class SongeUI {
   private dernier = '';
   private resoudre: ((v: number | 'relance') => void) | null = null;
   private clavier: ((e: KeyboardEvent) => void) | null = null;
+  /** La scène du songe écoute le bouton « Atelier » du HUD. */
+  surAtelier: (() => void) | null = null;
+  private modeleAtelier: ModeleAtelier | null = null;
+  private uiAtelier: EtatAtelier = etatAtelierNeuf();
+  private rendreAtelier: () => void = () => {};
 
   constructor(private son: (cle: string, v?: number) => void) {
     this.racine = document.createElement('div');
@@ -50,6 +57,8 @@ export class SongeUI {
     this.modale.id = 'songe-modale';
     this.modale.className = 'cache';
     document.querySelector('#ui')!.append(this.racine, this.modale);
+    this.racine.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-atelier]')) this.surAtelier?.(); });
+    new GestesAtelier(this.modale, () => this.modeleAtelier, () => this.uiAtelier, () => { this.son('bip_1', 0.25); this.rendreAtelier(); });
   }
 
   montrer() { this.racine.classList.remove('cache'); this.dernier = ''; }
@@ -84,13 +93,11 @@ export class SongeUI {
       </div>
       ${e.boss !== null ? `<div class="songe-boss"><label>${echapper(e.nomBoss)}</label><div class="barre rouge"><div style="width:${e.boss * 100}%"></div></div></div>` : ''}
       <div class="songe-baton">
-        <div class="cases">${casesBaton(e.baton.suite, e.baton.index)}</div>
+        <div class="cases">${casesBaton(e.baton.suite, e.baton.index)}<button class="ouvrir-atelier" data-atelier title="Atelier du bâton (Tab)">Atelier <kbd>Tab</kbd>${e.sacoche ? `<i>${e.sacoche}</i>` : ''}</button></div>
         <div class="mana"><div class="barre bleu"><div style="width:${Math.max(0, Math.min(100, e.baton.mana / e.baton.manaMax * 100))}%"></div></div><small>${Math.floor(e.baton.mana)} / ${e.baton.manaMax} mana</small></div>
         ${e.baton.alerte ? `<small class="alerte">${echapper(e.baton.alerte)}</small>` : ''}
       </div>
       <div class="songe-sorts">
-        ${e.sorts.map((s) => `<div class="emplacement" title="${echapper(SORT[s.id].nom)}">${ic(`sort:${s.id}`)}${points(s.niveau, NIVEAU_MAX_SORT)}</div>`).join('')}
-        ${e.passifs.length ? '<span class="sep"></span>' : ''}
         ${e.passifs.map((p) => `<div class="emplacement passif" title="${echapper(PASSIF[p.id].nom)}">${ic(`passif:${p.id}`)}${points(p.niveau, NIVEAU_MAX_PASSIF)}</div>`).join('')}
       </div>`;
     if (!force && html === this.dernier) return;
@@ -120,23 +127,26 @@ export class SongeUI {
   /** Choix de niveau : renvoie l'index choisi, ou « relance ». Touches 1 à 4 ou clic. */
   choisir(options: ChoixSonge[], niveau: number, relances: number): Promise<number | 'relance'> {
     const cartes = options.map((o, i) => {
-      let icone = 'eclat', nom = '', desc = '', etiquette = '';
-      if (o.type === 'sort') {
-        const s = SORT[o.id as SortId];
-        icone = `sort:${s.id}`; nom = s.nom; desc = o.niveau === 1 ? s.desc : `Niveau ${o.niveau} : plus fort, plus rapide.`;
-        etiquette = o.niveau === 1 ? 'Nouveau sort' : `Sort · niveau ${o.niveau}`;
+      let icone = 'eclat', nom = '', desc = '', etiquette = '', style = '';
+      if (o.type === 'baton') {
+        etiquette = 'Renfort du bâton';
+        if (o.id === 'mana') { icone = 'rune_source'; nom = 'Source vive'; desc = '+20 % de mana et de régénération pour la nuit.'; }
+        else if (o.id === 'cadence') { icone = 'rune_cadence'; nom = 'Main leste'; desc = 'Le bâton tire 8 % plus vite pour la nuit.'; }
+        else if (o.id === 'emplacement') { icone = 'rune_vierge'; nom = 'Case de plus'; desc = 'Le bâton gagne une case pour la nuit (une rune de la sacoche s’y pose).'; }
+        else { const r = runeDe(o.rune)!; icone = r.id; nom = `Aiguiser : ${r.nom}`; desc = `Cette rune de ton bâton passe au rang ${CHIFFRE_RANG[o.niveau]} pour la nuit : plus forte, moins chère.`; }
       } else if (o.type === 'passif') {
         const p = PASSIF[o.id as PassifId];
         icone = `passif:${p.id}`; nom = p.nom; desc = p.desc; etiquette = o.niveau === 1 ? 'Nouveau passif' : `Passif · niveau ${o.niveau}`;
       } else if (o.type === 'rune') {
-        const r = RUNE[o.id!];
+        const r = runeDe(o.id)!;
         icone = r.id; nom = r.nom; desc = `${r.desc} (${r.mana} mana)`; etiquette = `Rune de songe · ${NOM_TYPE[r.type]}`;
+        style = `--c:${COULEUR_TYPE[r.type]}`;
       } else if (o.type === 'soin') {
         icone = 'coeur'; nom = 'Bol de lumière'; desc = 'Tous tes PV reviennent.'; etiquette = 'Soin';
       } else {
         icone = 'poussiere_songe'; nom = 'Poignée de poussière'; desc = '+3 poussières de songe.'; etiquette = 'Butin';
       }
-      return `<button class="carte-choix ${o.niveau === 1 ? 'nouveau' : ''}" data-i="${i}"><kbd>${i + 1}</kbd>${ic(icone)}<small>${etiquette}</small><b>${echapper(nom)}</b><span>${echapper(desc)}</span></button>`;
+      return `<button class="carte-choix ${o.type} ${o.niveau === 1 ? 'nouveau' : ''}" data-i="${i}" style="${style}"><kbd>${i + 1}</kbd>${ic(icone)}<small>${etiquette}</small><b>${echapper(nom)}</b><span>${echapper(desc)}</span></button>`;
     }).join('');
     this.ouvrirModale(`<div class="songe-boite"><h2>Niveau ${niveau} !</h2><p>Choisis une lumière.</p><div class="cartes">${cartes}</div>
       ${relances > 0 ? `<button class="relance" data-relance>Relancer les choix (${relances})</button>` : ''}</div>`);
@@ -157,30 +167,44 @@ export class SongeUI {
   }
 
   /** Pause : true si on choisit de se réveiller. */
-  pause(baton?: { suite: () => (string | null)[]; echanger: (a: number, b: number) => void }, texte?: string): Promise<boolean> {
-    let choisie = -1;
-    const rendre = () => {
-      const edition = baton ? `<div class="songe-edition"><h3>Ton bâton</h3><p class="petit">Clique une rune, puis une autre case, pour les échanger. L’ordre compte : une modification change le sort qui la suit.</p>
-        <div class="cases">${casesBaton(baton.suite(), -1, choisie, 'case')}</div></div>` : '';
-      this.ouvrirModale(`<div class="songe-boite petite"><h2>Pause</h2><p>${texte ?? 'Le songe attend. Si tu te réveilles maintenant, tu gardes tout ce que tu as ramassé.'}</p>${edition}
-        <div class="actions"><button data-a="reprendre" class="grand">Reprendre</button><button data-a="quitter">Se réveiller</button></div></div>`);
-    };
-    rendre();
+  pause(texte?: string): Promise<boolean> {
+    this.ouvrirModale(`<div class="songe-boite petite"><h2>Pause</h2><p>${texte ?? 'Le songe attend. Si tu te réveilles maintenant, tu gardes tout ce que tu as ramassé.'}</p>
+      <p class="petit">Pour changer ton bâton, ouvre l’atelier (Tab ou B).</p>
+      <div class="actions"><button data-a="reprendre" class="grand">Reprendre</button><button data-a="atelier">Atelier du bâton</button><button data-a="quitter">Se réveiller</button></div></div>`);
     return new Promise((resoudre) => {
       const fin = (q: boolean) => { this.fermerModale(); resoudre(q); };
       this.modale.onclick = (e) => {
-        const b = (e.target as HTMLElement).closest('button');
-        if (b?.dataset.case !== undefined && baton) {
-          const k = Number(b.dataset.case);
-          if (choisie < 0) choisie = k;
-          else { if (choisie !== k) baton.echanger(choisie, k); choisie = -1; }
-          this.son('bip_1', 0.3);
-          rendre();
-          return;
-        }
-        if (b?.dataset.a) fin(b.dataset.a === 'quitter');
+        const a = (e.target as HTMLElement).closest('button')?.dataset.a;
+        if (a === 'atelier') { fin(false); setTimeout(() => this.surAtelier?.(), 0); }
+        else if (a) fin(a === 'quitter');
       };
       this.ecouterClavier((e) => { if (e.key === 'Escape') { e.preventDefault(); fin(false); } });
+    });
+  }
+
+  /** L'atelier du bâton pendant une nuit : on compose avec le bâton et la sacoche. Se ferme sur « Reprendre » (Tab, Échap). */
+  atelier(p: { stats: StatsBaton; suite: (string | null)[]; sacoche: string[]; bonusMana: number }): Promise<{ suite: (string | null)[]; sacoche: string[] }> {
+    const suite = [...p.suite], sacoche = [...p.sacoche];
+    this.modeleAtelier = modeleNuit(p.stats, suite, sacoche, p.bonusMana);
+    this.uiAtelier = { ...etatAtelierNeuf(), filtre: this.uiAtelier.filtre };
+    this.rendreAtelier = () => {
+      if (!this.modeleAtelier) return;
+      const defil = this.modale.querySelector('.songe-boite')?.scrollTop ?? 0;
+      this.ouvrirModale(`<div class="songe-boite atelier-songe"><h2>Atelier du bâton</h2><p class="petit">Le songe attend. Range tes runes de songe, change l’ordre, essaie : l’aperçu se met à jour.</p>
+        ${htmlAtelier(this.modeleAtelier, this.uiAtelier)}
+        <div class="actions"><button data-a="reprendre" class="grand">Reprendre la nuit <kbd>Tab</kbd></button></div></div>`);
+      const boite = this.modale.querySelector('.songe-boite');
+      if (boite) boite.scrollTop = defil;
+    };
+    this.rendreAtelier();
+    this.son('bookFlip1', 0.5);
+    return new Promise((resoudre) => {
+      const fin = () => { this.modeleAtelier = null; this.fermerModale(); this.son('bookFlip1', 0.4); resoudre({ suite, sacoche }); };
+      this.modale.onclick = (e) => { if ((e.target as HTMLElement).closest('button')?.dataset.a === 'reprendre') fin(); };
+      this.ecouterClavier((e) => {
+        if ((e.target as HTMLElement).tagName === 'INPUT' && e.key !== 'Escape') return;
+        if (e.key === 'Escape' || e.key === 'Tab' || e.key === 'b' || e.key === 'B') { e.preventDefault(); fin(); }
+      });
     });
   }
 

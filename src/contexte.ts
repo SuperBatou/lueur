@@ -18,6 +18,7 @@ export interface Interface {
   ouvrirPecheur(eau?: 'etang' | 'glace' | 'mer'): void; // carnet de pêche d'une eau (Papy : aussi le matériel)
   bandeau(texte: string | null): void; // petite ligne d'état en haut de l'écran (la marée…)
   ouvrirPanneau(p: string): void;      // un panneau du menu (« quetes »…)
+  ouvrirRunier(): void;                // Barnabé, le marchand de runes : acheter, revendre, fondre
   ouvrirMoulin(): void;                // Moulin des automates : stock, machines, améliorations
   quandDialoguesFinis(f: () => void): void; // `f` une fois tous les dialogues en attente lus
   finale(chiffres: [string, string][], surFin: () => void): void; // écran de fin de l'histoire principale

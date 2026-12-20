@@ -1,4 +1,4 @@
-"""Habitants humains (v1.0) : Anselme, Ysolde et Élise, repeints depuis les héros Charlie et Zoé.
+"""Habitants humains (v1.0, v1.2) : Anselme, Ysolde, Élise et Barnabé, repeints depuis les héros Charlie et Zoé.
 
 On garde les six images de l'attente face à nous (ligne 0, colonnes 0 à 5) et on change la palette :
 cheveux, vêtements, parfois la peau. Écrit public/assets/habitants/<id>.png (6 images de 48 × 48 côte à côte).
@@ -38,6 +38,11 @@ HABITANTS = {
     "elise": ("charlie.png", {
         **dict(zip(CHARLIE["cheveux"], map(hexa, ["#9a6a45", "#7a4e31", "#5a3622"]))),
         **dict(zip(CHARLIE["habit"], map(hexa, ["#5fae6e", "#3f7f52", "#2c5a3b", "#d9b77a", "#7a4e31", "#3a2a20"]))),
+    }),
+    # Le marchand de runes (v1.2) : cheveux gris sel, manteau prune aux bretelles dorées.
+    "barnabe": ("charlie.png", {
+        **dict(zip(CHARLIE["cheveux"], map(hexa, ["#c9c3bb", "#9d958d", "#6f6862"]))),
+        **dict(zip(CHARLIE["habit"], map(hexa, ["#9a4f8c", "#7a3a70", "#552755", "#e8b84a", "#b0802c", "#3a2138"]))),
     }),
 }
 

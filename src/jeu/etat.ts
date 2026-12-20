@@ -48,6 +48,10 @@ export interface EtatSonges {
   choisi: SongeId;                           // dernier songe choisi dans le panneau
   /** Bâton runique : la suite de runes composée dans le grimoire (null = emplacement vide). */
   runes: (string | null)[];
+  /** v1.2 : la suite gardée pour chaque bâton (« branche » sans bâton), reprise quand on le rééquipe. */
+  suites: Record<string, (string | null)[]>;
+  /** v1.2 : suites enregistrées dans l'atelier (4 au plus). */
+  presets: ({ nom: string; suite: (string | null)[] } | null)[];
   /** Veille choisie pour chaque songe (0 = normale, jusqu'à 10 : plus dur, plus de butin). */
   veille: Partial<Record<SongeId, number>>;
 }
@@ -185,7 +189,7 @@ export function etatInitial(): Etat {
       constellation: [],
       depense: {},
       savoirs: {},
-      runes: [], veille: {},
+      runes: [], suites: {}, presets: [null, null, null, null], veille: {},
       stats: { songes: 0, ombres: 0, victoires: 0, majeures: 0, meilleurTemps: 0, meilleurNiveau: 0 },
       parSonge: {},
       choisi: 'jardin',

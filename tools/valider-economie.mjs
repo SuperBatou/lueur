@@ -3,7 +3,9 @@
 // 2. Chaque ressource a au moins une source et au moins un usage (sauf tisanes, clés, reliques, collections).
 // 3. Simulation de progression : depuis le Bourg, tout le contenu doit être atteignable, sans cercle vicieux.
 //    Un gisement ne donne rien tant que l'outil de son palier n'est pas fabricable (ex. pas de fer sans pioche de cuivre).
-import { RUNES, BATONS } from '../src/data/runes.ts';
+import { RUNES, BATONS, RANG_MAX, idRang, runeDe } from '../src/data/runes.ts';
+import { RARETES, coutFusion, prixRune, produitFusion, rachatRune } from '../src/data/runier.ts';
+import { PNJ as PNJ_PAR_ID } from '../src/data/pnj.ts';
 import { RESSOURCES, RESSOURCE } from '../src/data/ressources.ts';
 import { RECETTES, STATIONS } from '../src/data/recettes.ts';
 import { ROYAUMES, GISEMENTS, CREATURES, RELIQUES, GISEMENT, DECORS } from '../src/data/monde.ts';
@@ -16,7 +18,7 @@ import { PALIERS_MINES, NB_ETAGES_MINES, palierDeLEtage } from '../src/data/mine
 import { genererCarte } from '../src/monde/carte.ts';
 import { MEUBLES, MEUBLE, CHARME_MAX_EXEMPLAIRES } from '../src/data/meubles.ts';
 import { PNJS, PNJ, QUETES_SECONDAIRES, QUETE_SECONDAIRE, EPINGLES_MAX } from '../src/data/pnj.ts';
-import { EQUIPEMENTS, SORT, SAVOIR, SAVOIRS, OMBRES, OMBRE, SONGES, plancheOmbre } from '../src/data/songes.ts';
+import { EQUIPEMENTS, SAVOIR, SAVOIRS, OMBRES, OMBRE, SONGES, plancheOmbre } from '../src/data/songes.ts';
 import { ANNEAUX, ETOILES, ETOILE, FIGURES, LIENS, VOISINS, coutEtoile } from '../src/data/constellation.ts';
 import { readFileSync } from 'node:fs';
 import { ACHATS, TROCS, VITRINE } from '../src/data/echoppe.ts';
@@ -194,7 +196,7 @@ for (const f of ['public/assets/sprout/meubles.png', 'public/assets/icones/meubl
 for (const [id, e] of Object.entries(EQUIPEMENTS)) {
   existe(id, 'équipement des Songes');
   if (RESSOURCE[id] && RESSOURCE[id].categorie !== 'arcane') err(`${id} : un équipement des Songes doit avoir la catégorie « arcane »`);
-  if (e.sort && !SORT[e.sort]) err(`${id} : sort inconnu ${e.sort}`);
+  if (e.rune && !runeDe(e.rune)) err(`${id} : rune inconnue ${e.rune}`);
 }
 const objetsDuCiel = new Set(ANNEAUX.map((a) => a.objet).filter(Boolean));
 for (const r of RESSOURCES) if (r.categorie === 'arcane' && !EQUIPEMENTS[r.id] && !objetsDuCiel.has(r.id)) err(`${r.id} : objet « arcane » qui ne s'équipe nulle part et n'ouvre aucun anneau du ciel`);
@@ -233,13 +235,12 @@ SONGES.forEach((s, i) => {
 
 // La Constellation : un seul ciel d'un seul tenant, des effets connus, une clé par figure, des anneaux qui s'ouvrent.
 const EFFETS_CONNUS = new Set(['pv', 'pvPct', 'regen', 'protection', 'vitesse', 'esquive', 'degats', 'recharge', 'critique', 'zone', 'perce', 'projectiles', 'epines',
-  'aimant', 'xp', 'poussiere', 'chance', 'soin', 'choix', 'relances', 'sortsMax', 'passifsMax', 'niveauDepart', 'sorts', 'egide', 'secondeChance', 'moisson']);
+  'aimant', 'xp', 'poussiere', 'chance', 'soin', 'choix', 'relances', 'emplacements', 'passifsMax', 'niveauDepart', 'elements', 'egide', 'secondeChance', 'moisson']);
 const idsEtoiles = new Set();
 for (const e of ETOILES) {
   if (idsEtoiles.has(e.id)) err(`étoile en double : ${e.id}`);
   idsEtoiles.add(e.id);
   for (const k of Object.keys(e.effet)) if (!EFFETS_CONNUS.has(k)) err(`étoile ${e.id} : effet inconnu « ${k} »`);
-  for (const s of Object.keys(e.effet.sorts ?? {})) if (!SORT[s]) err(`étoile ${e.id} : sort inconnu ${s}`);
   if (e.type !== 'origine' && !Object.keys(e.effet).length) err(`étoile ${e.id} : aucun effet`);
   if (e.type !== 'origine' && !(VOISINS[e.id] ?? []).length) err(`étoile ${e.id} : isolée`);
 }
@@ -345,6 +346,26 @@ for (const m of MEUBLES) {
 }
 for (const id of Object.keys(EQUIPEMENTS)) ajoute(usages, id, 'équipé dans les Songes');
 for (const r of RUNES) ajoute(usages, r.id, 'bâton runique');
+// Barnabé (v1.2) : il vend ses raretés (et les runes connues), rachète tout, fond trois runes en une du rang au-dessus.
+if (!PNJ_PAR_ID.barnabe?.actif) err('Barnabé, le marchand de runes, doit être un habitant actif');
+for (const id of RARETES) {
+  if (!runeDe(id)) err(`rareté de Barnabé inconnue : ${id}`);
+  ajoute(sources, id, 'Barnabé (raretés)');
+  for (const x of Object.keys(prixRune(id))) { existe(x, `prix de ${id}`); ajoute(usages, x, 'Barnabé (achat de runes)'); }
+}
+for (const r of RUNES) {
+  if (r.exclusive && !RARETES.includes(r.id)) err(`rune exclusive ${r.id} : ni recette ni Barnabé`);
+  if (!r.exclusive && !RECETTES.some((x) => x.produit === r.id)) err(`rune ${r.id} : aucune recette de gravure`);
+  for (let k = 1; k <= RANG_MAX; k++) {
+    const id = idRang(r.id, k);
+    existe(id, 'rune de rang');
+    for (const x of Object.keys(rachatRune(id))) ajoute(sources, x, 'Barnabé (rachat de runes)');
+    if (k > 1) { ajoute(sources, id, 'Barnabé (fusion)'); ajoute(usages, id, 'bâton runique'); }
+    const cout = coutFusion(id);
+    if (k < RANG_MAX && !cout) err(`${id} : pas de coût de fusion`);
+    if (cout) { ajoute(usages, id, 'Barnabé (fusion)'); for (const x of Object.keys(cout)) ajoute(usages, x, 'Barnabé (fusion)'); if (produitFusion(id) !== idRang(r.id, k + 1)) err(`${id} : la fusion ne donne pas le rang suivant`); }
+  }
+}
 for (const id of Object.keys(BATONS)) if (!EQUIPEMENTS[id]) err(`bâton runique ${id} : pas d’équipement « baton » dans songes.ts`);
 // Les Songes donnent poussière (Ombres), larmes (Ombres majeures) et cristal (Grand Cauchemar).
 for (const r of RESSOURCES) if (r.categorie === 'songe') ajoute(sources, r.id, 'les Songes');
@@ -444,6 +465,8 @@ while (change) {
   for (const rc of RECETTES) if (stations.has(rc.station) && (!rc.savoir || dispo.has('pierre_songes')) && Object.keys(rc.entrees).every((e) => dispo.has(e))) gagne(rc.produit);
   if (dispo.has('pierre_songes')) {
     for (const r of RESSOURCES) if (r.categorie === 'songe') gagne(r.id);
+    for (const id of RARETES) if (Object.keys(prixRune(id)).every((x) => dispo.has(x))) gagne(id);
+    for (const r of RUNES) for (let k = 1; k < RANG_MAX; k++) { const id = idRang(r.id, k), c = coutFusion(id); if (c && dispo.has(id) && Object.keys(c).every((x) => dispo.has(x))) gagne(produitFusion(id)); }
   }
   for (const m of MEUBLES) if (m.usage?.type === 'production' && dispo.has(m.id)) gagne(m.usage.ressource);
   // Échoppe : la vitrine (étape 3) vend les meubles du catalogue ; les trocs (étape 2) échangent des matières connues.

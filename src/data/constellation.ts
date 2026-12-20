@@ -5,7 +5,7 @@
 // Les positions sont tirées d'une graine fixe : une même version du jeu donne toujours le même ciel.
 // Les étoiles mineures donnent un petit bonus, les notables un gros, les étoiles-clés changent la façon de jouer
 // (un grand avantage, un petit prix). Tout se rembourse gratuitement à la Lunette.
-import { SORT, type SortId } from './songes.ts';
+import { NOM_ELEMENT, type Element } from './runes.ts';
 
 /** Ce qu'une étoile ajoute au profil de songe (pourcentages en points, sauf mention). */
 export interface EffetEtoile {
@@ -29,10 +29,10 @@ export interface EffetEtoile {
   soin?: number;        // % de cœurs lâchés (−100 : plus aucun)
   choix?: number;       // choix en plus à chaque niveau
   relances?: number;    // relances par songe
-  sortsMax?: number;    // emplacements de sort
+  emplacements?: number; // emplacements de songe (runes ramassées pendant une nuit)
   passifsMax?: number;  // emplacements de passif
   niveauDepart?: number; // niveaux offerts au réveil dans le songe
-  sorts?: Partial<Record<SortId, number>>; // % de dégâts d'un sort précis
+  elements?: Partial<Record<Element, number>>; // % de dégâts des sorts d'un élément
   egide?: boolean; secondeChance?: boolean; moisson?: boolean;
 }
 
@@ -105,7 +105,7 @@ export const FIGURES: Figure[] = [
       { nom: 'Grand savoir', effet: { choix: 1 } },
       { nom: 'Vol silencieux', effet: { recharge: 5, vitesse: 4 } },
     ],
-    cle: { nom: 'Sagesse de la Chouette', effet: { choix: 1, relances: 2, sortsMax: -1 } },
+    cle: { nom: 'Sagesse de la Chouette', effet: { choix: 1, relances: 2, emplacements: -1 } },
   },
   {
     id: 'baleine', nom: 'La Baleine', couleur: '#6fb4ff', forme: { amplitude: 100, phase: 1.2, graine: 41 },
@@ -150,8 +150,8 @@ export const FIGURES: Figure[] = [
     id: 'couronne', nom: 'La Couronne', couleur: '#ffb3d9', forme: { amplitude: 85, phase: 0.9, graine: 79 },
     desc: 'Puissance pure et maîtrise des sorts.',
     mineurs: [
-      { degats: 3 }, { sorts: { etincelle: 12 } }, { zone: 3 }, { sorts: { onde: 12 } }, { degats: 3 }, { sorts: { orbes: 12 } },
-      { sorts: { petales: 12 } }, { sorts: { brume: 12 } }, { degats: 3 }, { sorts: { cristaux: 12 } }, { sorts: { lucioles: 12 } }, { sorts: { etoile: 12 } },
+      { degats: 3 }, { elements: { lumiere: 12 } }, { zone: 3 }, { elements: { foudre: 12 } }, { degats: 3 }, { elements: { givre: 12 } },
+      { elements: { nature: 12 } }, { elements: { braise: 12 } }, { degats: 3 }, { elements: { lumiere: 12 } }, { elements: { givre: 12 } }, { elements: { braise: 12 } },
     ],
     notables: [
       { nom: 'Diadème', effet: { degats: 10 } },
@@ -359,10 +359,10 @@ export function decrireEffet(f: EffetEtoile): string {
   else if (f.soin) pct(f.soin, 'de cœurs');
   if (f.choix) parts.push(`${signe(f.choix)} choix à chaque niveau`);
   if (f.relances) parts.push(`${signe(f.relances)} relance par songe`);
-  if (f.sortsMax) parts.push(`${signe(f.sortsMax)} emplacement de sort`);
+  if (f.emplacements) parts.push(`${signe(f.emplacements)} emplacement de songe`);
   if (f.passifsMax) parts.push(`${signe(f.passifsMax)} emplacement de passif`);
   if (f.niveauDepart) parts.push(`commence le songe avec ${f.niveauDepart} niveau d’avance`);
-  for (const [s, v] of Object.entries(f.sorts ?? {})) pct(v!, `de dégâts : ${SORT[s as SortId].nom}`);
+  for (const [el, v] of Object.entries(f.elements ?? {})) pct(v!, `de dégâts de ${NOM_ELEMENT[el as Element].toLowerCase()}`);
   if (f.egide) parts.push('un bouclier arrête un coup toutes les 20 s');
   if (f.secondeChance) parts.push('la première chute te relève avec la moitié de tes PV');
   if (f.moisson) parts.push('les Ombres majeures lâchent une essence de royaume');

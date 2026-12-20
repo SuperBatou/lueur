@@ -3,8 +3,8 @@
 // ses délais, et tous les effets qu'il fait naître (projectiles, ondes, brumes, foudre, ronces…).
 import Phaser from 'phaser';
 import {
-  COULEUR_ELEMENT, DUREE_MARQUE, ELEMENTS_PRISME, MODS_VIDES, RUNE, fusionner, lireTir, reactionEntre,
-  type Element, type Mods, type Noeud, type Reaction, type SortRunique, type StatsBaton,
+  COULEUR_ELEMENT, DUREE_MARQUE, ELEMENTS_PRISME, MODS_VIDES, RUNE, fusionner, lireTir, passifsDe, reactionEntre, runeDe,
+  type EffetPassif, type Element, type Mods, type Noeud, type Reaction, type SortRunique, type StatsBaton,
 } from '../data/runes.ts';
 import { StatutsFx, imageFx, jouerFx, type FxId } from './fx.ts';
 
@@ -34,8 +34,8 @@ export interface HoteBaguette {
   ennemis(): CibleRune[];
   blesser(e: CibleRune, degats: number, coup: CoupRune): void;
   soigner(pv: number): void;
-  /** Multiplicateurs du profil et des passifs : dégâts, délais (recharge), zone, mana. */
-  bonusDegats(): number;
+  /** Multiplicateurs du profil et des passifs : dégâts (selon l'élément), délais (recharge), zone, mana. */
+  bonusDegats(element: Element): number;
   facteurDelai(): number;
   facteurZone(): number;
   bonusMana(): number;
@@ -45,6 +45,11 @@ export interface HoteBaguette {
   facteurRegen?(): number;
   forceRune?(id: string): number;
   coutRune?(id: string): number;
+  /** Pacte de sang : le lapin paie des PV pour lancer. */
+  payerPv?(pv: number): void;
+  /** Constellation et équipement : projectiles et Ombres traversées en plus pour les sorts en forme de projectile. */
+  projectilesEnPlus?(): number;
+  perceEnPlus?(): number;
 }
 
 interface Proj {
@@ -65,6 +70,9 @@ interface Proj {
   chargeFaite: boolean;
   profondeur: number;
   eclats: boolean;                  // éclats de fission : ils ne se brisent plus
+  prochainZap: number;              // Boule d'orage : prochain éclair
+  prochainTir: number;              // Feu follet : prochain tir
+  familier: boolean;
 }
 
 interface Zone {
@@ -110,19 +118,30 @@ export class Baguette {
   /** Flammes sur les Ombres qui brûlent, éclairs sur celles dont l'armure est brisée. */
   private flammes: StatutsFx;
   private auras: StatutsFx;
+  /** Ce que donnent les runes passives du bâton. */
+  bonus: Required<EffetPassif>;
 
   constructor(private h: HoteBaguette, public stats: StatsBaton, suite: (string | null)[]) {
     this.suite = [...suite];
     while (this.suite.length < stats.emplacements) this.suite.push(null);
+    this.bonus = passifsDe(this.suite);
     this.mana = this.manaMax();
     if (stats.melange) Phaser.Utils.Array.Shuffle(this.suite);
     this.flammes = new StatutsFx(h.scene, 'flamme', { taille: 13, dy: -9, alpha: 0.95, important: true });
     this.auras = new StatutsFx(h.scene, 'aura', { taille: 30, dy: -8, ajout: true, alpha: 0.9, important: true });
   }
 
-  manaMax() { return Math.round(this.stats.mana * this.h.bonusMana()); }
-  regen() { return this.stats.regen * this.h.bonusMana() * (this.h.facteurRegen?.() ?? 1); }
-  aDesSorts() { return this.suite.some((id) => id && RUNE[id]?.type === 'sort'); }
+  manaMax() { return Math.round((this.stats.mana + this.bonus.mana) * this.h.bonusMana()); }
+  regen() { return (this.stats.regen + this.bonus.regen) * this.h.bonusMana() * (this.h.facteurRegen?.() ?? 1); }
+  aDesSorts() { return this.suite.some((id) => runeDe(id)?.type === 'sort'); }
+
+  /** L'atelier a changé la suite pendant la nuit : on reprend la lecture au début. */
+  majSuite(suite: (string | null)[]) {
+    this.suite = [...suite];
+    this.index = 0;
+    this.bonus = passifsDe(this.suite);
+    this.mana = Math.min(this.mana, this.manaMax());
+  }
 
   /** Ajoute une rune de songe : dans un emplacement libre, sinon dans un emplacement de plus. */
   ajouterRune(id: string, emplacementsEnPlus: number) {
@@ -138,7 +157,7 @@ export class Baguette {
     this.mana = Math.min(this.manaMax(), this.mana + this.regen() * dt / 1000);
     if (t >= this.prochain) this.tirer(t);
     this.majProjs(dt, t);
-    this.majZones(t);
+    this.majZones(t, dt);
     this.majBrulures(t);
     this.majPastilles(t);
     this.majStatuts(t);
@@ -180,9 +199,10 @@ export class Baguette {
     if (Math.random() < this.h.resonance()) this.h.scene.time.delayedCall(110, () => { for (const n of l.noeuds) this.lancer(n, j.x, j.y - 6, angle, 0, 1); });
     this.tirs++;
     const f = this.h.facteurDelai();
-    let attente = Math.max(35, (this.stats.delai + l.delai) * f);
+    const cadence = 1 - this.bonus.cadence;
+    let attente = Math.max(35, (this.stats.delai + l.delai) * f * cadence);
     if (l.boucle) {
-      attente += Math.max(0, (this.stats.recharge + l.recharge) * f);
+      attente += Math.max(0, (this.stats.recharge + l.recharge) * f * cadence);
       this.index = 0;
       if (this.stats.melange) Phaser.Utils.Array.Shuffle(this.suite);
     }
@@ -220,6 +240,7 @@ export class Baguette {
       return;
     }
     const m = n.mods;
+    if (m.sang > 0 && profondeur === 0) this.h.payerPv?.(m.sang);
     const fois = 1 + m.echo;
     for (let e = 0; e < fois; e++) {
       const tir = () => this.lancerUnSort(n, x, y, angle, profondeur, mult * (e > 0 ? 0.7 : 1));
@@ -228,23 +249,32 @@ export class Baguette {
   }
 
   private lancerUnSort(n: Noeud, x: number, y: number, angle: number, profondeur: number, mult: number) {
-    const m = n.mods, s = n.sort!.sort!;
+    const s = n.sort!.sort!;
+    const projectile = s.forme === 'projectile' || s.forme === 'orbite';
+    // Passives du bâton et Constellation : coups doubles, projectiles et Ombres traversées en plus.
+    const m = { ...n.mods, critique: n.mods.critique + this.bonus.critique, perce: n.mods.perce + (projectile ? this.h.perceEnPlus?.() ?? 0 : 0) };
+    const copies = (s.copies ?? 0) + (projectile ? this.h.projectilesEnPlus?.() ?? 0 : 0);
     const angles: number[] = [];
     if (m.anneau > 0) {
-      const total = m.anneau + 1;
+      const total = m.anneau + 1 + copies;
       for (let k = 0; k < total; k++) angles.push(angle + k / total * Math.PI * 2);
     } else {
-      const total = m.eventail + 1;
-      const pas = 0.24;
+      const total = m.eventail + 1 + copies;
+      const pas = s.copies ? 0.16 : 0.24;
       for (let k = 0; k < total; k++) angles.push(angle + (k - (total - 1) / 2) * pas);
     }
+    if (m.miroir) for (const a of [...angles]) angles.push(a + Math.PI);
+    // Trop-plein : plus le bâton est plein, plus le sort frappe fort.
+    const plein = m.surcharge ? 1 + Math.max(0, this.mana) / Math.max(1, this.manaMax()) : 1;
+    const base = n.sort ? this.h.forceRune?.(n.sort.base ?? n.sort.id) ?? 1 : 1;
     angles.forEach((a0, k) => {
       const a = m.chaos ? Math.random() * Math.PI * 2 : a0;
-      const degats = (s.degats + m.degats) * m.multDegats * mult * this.h.bonusDegats() * (n.sort ? this.h.forceRune?.(n.sort.id) ?? 1 : 1);
       const element = m.prisme ? ELEMENTS_PRISME[(this.tirs + k) % ELEMENTS_PRISME.length] : m.element ?? s.element;
-      const forme = m.orbite && (s.forme === 'projectile' || s.forme === 'orbite') ? 'orbite' : s.forme;
+      const degats = (s.degats + m.degats) * m.multDegats * mult * plein * base * this.h.bonusDegats(element) * (1 + this.bonus.degats);
+      const forme = m.orbite && projectile ? 'orbite' : s.forme;
       switch (forme) {
         case 'projectile': case 'orbite': this.creerProj(n, s, m, x, y, a, degats, element, profondeur, forme === 'orbite'); break;
+        case 'familier': this.creerProj(n, s, m, x, y, a, degats, element, profondeur, true, false, true); break;
         case 'onde': this.onde(n, s, m, x, y, degats, element, profondeur); break;
         case 'chute': this.chute(n, s, m, x, y, a, degats, element, profondeur); break;
         case 'zone': case 'piege': this.creerZone(n, s, m, x, y, a, degats, element, profondeur, forme === 'piege'); break;
@@ -272,8 +302,9 @@ export class Baguette {
     if (reaction) this.reagir(reaction, e, degats, force, t);
     const lent = (s.ralentit ?? 0) + m.ralentit;
     if (lent > 0) e.lent = Math.max(e.lent, t + lent);
-    if (m.brulure > 0 && !e.mort) {
-      const dps = degats * m.brulure / 2;
+    const brulure = m.brulure + (s.brulure ?? 0);
+    if (brulure > 0 && !e.mort) {
+      const dps = degats * brulure / 2;
       e.brule = { fin: t + 2000, dps: Math.max(dps, e.brule && e.brule.fin > t ? e.brule.dps : 0), prochain: t + 250 };
       this.brules.add(e);
     }
@@ -370,14 +401,15 @@ export class Baguette {
 
   // ─── Projectiles (et orbes) ─────────────────────────────────────────
   private creerProj(n: Noeud | null, s: SortRunique, m: Mods, x: number, y: number, a: number, degats: number, element: Element,
-    profondeur: number, orbite: boolean, eclats = false) {
+    profondeur: number, orbite: boolean, eclats = false, familier = false) {
     const taille = m.taille;
     const rayon = s.rayon * taille;
     const vitesse = (s.vitesse ?? 200) * m.vitesse;
-    const id = n?.sort?.id ?? 'rune_etincelle';
+    const id = n?.sort?.base ?? n?.sort?.id ?? 'rune_etincelle';
     const img = this.imageSort(id, element, rayon, x, y);
+    if (id === 'rune_lame') img.setRotation(a);
     let coeur: Phaser.GameObjects.Image | undefined;
-    if (!['rune_petale', 'rune_cristal', 'rune_orbe', 'rune_bulle'].includes(id)) {
+    if (!['rune_petale', 'rune_cristal', 'rune_orbe', 'rune_bulle', 'rune_lame'].includes(id)) {
       const [fx, k] = COEUR[element];
       coeur = this.h.scene.add.image(x, y, `fx_${fx}`, imageFx(fx, element, k)).setDisplaySize(rayon * 4.6, rayon * 4.6)
         .setBlendMode(Phaser.BlendModes.ADD).setDepth(70001).setRotation(Math.random() * Math.PI);
@@ -387,9 +419,9 @@ export class Baguette {
     this.projs.push({
       img, coeur, x, y, vx: Math.cos(a) * vitesse, vy: Math.sin(a) * vitesse, vitesse, age: 0, vie: (s.vie ?? 1000) * m.vie,
       rayon, perce, rebonds: (s.rebonds ?? 0) + m.rebonds, degats, s, m, noeud: n, element, touches: new Map(),
-      cooldown: perce >= 50 || orbite ? 450 : 0,
-      angleOrbite: Math.atan2(y - j.y, x - j.x) || a, rayonOrbite: orbite ? 30 * Math.sqrt(taille) + 6 : 0,
-      chargeFaite: false, profondeur, eclats,
+      cooldown: familier ? 99999 : perce >= 50 || orbite ? 450 : 0,
+      angleOrbite: Math.atan2(y - j.y, x - j.x) || a, rayonOrbite: familier ? 34 : orbite ? 30 * Math.sqrt(taille) + 6 : 0,
+      chargeFaite: false, profondeur, eclats, prochainZap: 0, prochainTir: 300, familier,
     });
   }
 
@@ -401,6 +433,8 @@ export class Baguette {
     else if (id === 'rune_cristal') img = sc.add.image(x, y, 'icone:sort:cristaux').setDisplaySize(rayon * 2.8, rayon * 2.8);
     else if (id === 'rune_orbe') img = sc.add.image(x, y, 'icone:sort:orbes').setDisplaySize(rayon * 2.6, rayon * 2.6);
     else if (id === 'rune_bulle') img = sc.add.image(x, y, 'halo_doux').setTint(couleur).setDisplaySize(rayon * 2.6, rayon * 2.6).setAlpha(0.7);
+    else if (id === 'rune_lame') img = sc.add.image(x, y, 'halo_doux').setTint(couleur).setDisplaySize(rayon * 1.2, rayon * 4).setBlendMode(Phaser.BlendModes.ADD);
+    else if (id === 'rune_boule_orage') img = sc.add.image(x, y, `fx_aura`, 0).setTint(couleur).setDisplaySize(rayon * 4, rayon * 4).setBlendMode(Phaser.BlendModes.ADD);
     else img = sc.add.image(x, y, 'halo_doux').setTint(couleur).setDisplaySize(rayon * 2.8, rayon * 2.8).setBlendMode(Phaser.BlendModes.ADD);
     if (id === 'rune_petale' || id === 'rune_cristal') img.setTint(couleur === 0xffe08a ? 0xffffff : couleur);
     return img.setDepth(70000);
@@ -415,7 +449,7 @@ export class Baguette {
       p.age += dt;
       p.vie -= dt;
       if (p.rayonOrbite) {
-        p.angleOrbite += ((p.s.forme === 'orbite' ? p.s.vitesse ?? 3 : 3.2) * p.m.vitesse) * dt / 1000;
+        p.angleOrbite += (p.familier ? 1.6 : (p.s.forme === 'orbite' ? p.s.vitesse ?? 3 : 3.2) * p.m.vitesse) * dt / 1000;
         p.x = j.x + Math.cos(p.angleOrbite) * p.rayonOrbite;
         p.y = j.y - 6 + Math.sin(p.angleOrbite) * p.rayonOrbite * 0.85;
       } else {
@@ -435,15 +469,46 @@ export class Baguette {
           p.vy += (dy / d * p.vitesse - p.vy) * k;
           if (d < 8) p.vie = 0;
         }
+        if (p.m.spirale) {
+          const r = p.m.spirale * dt / 1000, c = Math.cos(r), sn = Math.sin(r);
+          [p.vx, p.vy] = [p.vx * c - p.vy * sn, p.vx * sn + p.vy * c];
+        }
         p.x += p.vx * dt / 1000;
         p.y += p.vy * dt / 1000;
       }
+      // Boule d'orage : un éclair vers l'Ombre la plus proche, à intervalles réguliers.
+      if (p.s.zap && p.age >= p.prochainZap) {
+        p.prochainZap = p.age + p.s.zap.toutes;
+        const c = this.plusProche(p.x, p.y, p.s.zap.portee);
+        if (c) {
+          const g = this.h.scene.add.graphics().setDepth(75000).setBlendMode(Phaser.BlendModes.ADD);
+          g.lineStyle(1.5, COULEUR_ELEMENT[p.element], 0.95);
+          g.lineBetween(p.x, p.y, c.s.x, c.s.y - 6);
+          this.h.scene.tweens.add({ targets: g, alpha: 0, duration: 160, onComplete: () => g.destroy() });
+          this.toucher(c, p.s.zap.degats * p.degats / Math.max(0.1, p.s.degats), p.element, p.m, p.s);
+        }
+      }
+      // Feu follet : il tire vers les Ombres, avec les modifications de son sort.
+      if (p.familier && p.s.tir && p.age >= p.prochainTir) {
+        p.prochainTir = p.age + p.s.tir.toutes;
+        const c = this.plusProche(p.x, p.y, 220);
+        if (c) {
+          const a = Math.atan2(c.s.y - 6 - p.y, c.s.x - p.x);
+          const tir: SortRunique = { forme: 'projectile', degats: p.s.tir.degats, element: p.element, rayon: 3.5, vitesse: p.s.tir.vitesse, vie: 900, perce: 1 };
+          const m = { ...p.m, orbite: false, retour: false, echo: 0, sang: 0 };
+          const k0 = m.eventail / 2;
+          for (let k = 0; k <= m.eventail; k++) {
+            this.creerProj(null, tir, m, p.x, p.y, a + (k - k0) * 0.2, p.degats * p.s.tir.degats / 6, p.element, p.profondeur + 1, false, true);
+          }
+        }
+      }
       p.img.setPosition(p.x, p.y);
       if (p.coeur) { p.coeur.setPosition(p.x, p.y); p.coeur.rotation += 7 * dt / 1000; }
+      if (p.familier) p.img.setAlpha(0.75 + 0.25 * Math.sin(p.age / 120));
       if (p.noeud?.sort?.id === 'rune_petale' || p.noeud?.sort?.id === 'rune_cristal') p.img.rotation += 8 * dt / 1000;
       if (p.age >= 500) this.declencher(p, 'minuteur', p.x, p.y);
-      // Contacts
-      for (const e of this.h.ennemis()) {
+      // Contacts (un feu follet ne touche pas : il tire)
+      for (const e of p.familier ? [] : this.h.ennemis()) {
         if (p.perce <= 0 || p.vie <= 0) break;
         if (e.mort) continue;
         const prochain = p.touches.get(e);
@@ -472,7 +537,8 @@ export class Baguette {
   private finProj(p: Proj) {
     p.img.destroy();
     p.coeur?.destroy();
-    if (p.s.explosion) this.explosion(p.x, p.y, p.s.explosion * p.m.taille * this.h.facteurZone(), p.degats * 0.8, p.element, p.m, p.s);
+    const boum = (p.s.explosion ?? 0) + p.m.explosion;
+    if (boum > 0 && !p.familier) this.explosion(p.x, p.y, boum * p.m.taille * this.h.facteurZone(), p.degats * 0.8, p.element, p.m, p.s);
     if (p.m.fission > 0 && !p.eclats) {
       const base = RUNE.rune_etincelle.sort!;
       const decal = Math.random() * Math.PI * 2;
@@ -519,7 +585,7 @@ export class Baguette {
     const sc = this.h.scene;
     const cible = m.chaos ? null : this.plusProche(x, y, 220);
     const tx = cible ? cible.s.x : x + Math.cos(a) * 70, ty = cible ? cible.s.y - 4 : y + Math.sin(a) * 70;
-    const rayon = s.rayon * m.taille * this.h.facteurZone();
+    const rayon = (s.rayon + m.explosion * 0.6) * m.taille * this.h.facteurZone();
     const etoile = sc.add.image(tx + 40, ty - 140, 'icone:sort:etoile').setScale(0.4).setDepth(80000);
     if (element !== 'lumiere') etoile.setTint(COULEUR_ELEMENT[element]);
     sc.tweens.add({
@@ -595,11 +661,17 @@ export class Baguette {
     }
     const rayon = s.rayon * m.taille * this.h.facteurZone();
     const couleur = COULEUR_ELEMENT[element];
-    const img = piege
+    const mine = piege && !!s.explosion;
+    const img = mine
+      ? sc.add.image(zx, zy, 'halo_doux').setTint(couleur).setDisplaySize(rayon * 1.6, rayon * 1.6).setBlendMode(Phaser.BlendModes.ADD).setDepth(zy - 20)
+      : piege
       ? jouerFx(sc, 'vrilles', zx, zy - rayon * 0.4, { teinte: element, taille: rayon * 3.4, garder: true, important: true, profondeur: zy - 20 })!
       : sc.add.image(zx, zy, 'halo_doux').setTint(couleur).setDisplaySize(rayon * 2.4, rayon * 2.4).setAlpha(0).setDepth(zy - 30).setBlendMode(Phaser.BlendModes.ADD);
     const brume = piege ? null : jouerFx(sc, 'vapeur', zx, zy, { teinte: element === 'lumiere' ? 'blanc' : element, taille: rayon * 2.7, boucle: true, yoyo: true, vitesse: 0.6, alpha: 0, ajout: true, profondeur: zy - 25 });
     if (!piege) sc.tweens.add({ targets: brume ? [img, brume] : img, alpha: { getEnd: (o: unknown) => (o === img ? 0.4 : 0.5) }, duration: 220 });
+    if (mine) sc.tweens.add({ targets: img, alpha: 0.35, duration: 380, yoyo: true, repeat: -1 });
+    // Tourbillon : la brume tourne sur elle-même.
+    if (s.attire && brume) sc.tweens.add({ targets: brume, angle: -360, duration: 1100, repeat: -1 });
     const t = this.h.tms();
     this.zones.push({
       img, fx: brume, x: zx, y: zy, rayon, fin: t + (s.vie ?? 3000) * m.vie, prochain: t, degats, s, m, noeud: n, element, piege,
@@ -607,15 +679,24 @@ export class Baguette {
     });
   }
 
-  private majZones(t: number) {
+  private majZones(t: number, dt: number) {
     const avant = this.zones;
     this.zones = [];
     const garder = avant.filter((z) => {
+      // Tourbillon : les Ombres glissent vers son cœur.
+      if (z.s.attire && !z.piege) {
+        for (const e of this.h.ennemis()) {
+          if (e.mort || e.def?.boss) continue;
+          const dx = z.x - e.s.x, dy = z.y - e.s.y, d = Math.hypot(dx, dy);
+          if (d < z.rayon * 1.6 && d > 4) { e.s.x += dx / d * z.s.attire * dt / 1000; e.s.y += dy / d * z.s.attire * dt / 1000; }
+        }
+      }
       if (t - z.debut >= 500) this.declencher(z, 'minuteur', z.x, z.y);
       if (t >= z.fin) {
         this.declencher(z, 'fin', z.x, z.y);
         this.declencher(z, 'impact', z.x, z.y);
         const img = z.img, fx = z.fx;
+        this.h.scene.tweens.killTweensOf(fx ? [img, fx] : img);
         this.h.scene.tweens.add({ targets: fx ? [img, fx] : img, alpha: 0, duration: 250, onComplete: () => { img.destroy(); fx?.destroy(); } });
         return false;
       }
@@ -624,6 +705,13 @@ export class Baguette {
           if (e.mort || (z.touches.get(e) ?? 0) > t) continue;
           if (Math.hypot(e.s.x - z.x, e.s.y - z.y) < z.rayon + e.rayon) {
             z.touches.set(e, t + 600);
+            if (z.s.explosion) {
+              // Mine : elle saute au premier pas, et la ronce s'efface.
+              this.explosion(z.x, z.y, (z.s.explosion + z.m.explosion) * z.m.taille * this.h.facteurZone(), z.degats, z.element, z.m, z.s);
+              this.declencher(z, 'impact', z.x, z.y, e);
+              z.fin = t;
+              break;
+            }
             jouerFx(this.h.scene, 'pointes', e.s.x, e.s.y - 6, { teinte: z.element, taille: 40, ajout: true, important: true });
             this.toucher(e, z.degats, z.element, z.m, z.s);
             this.declencher(z, 'impact', z.x, z.y, e);

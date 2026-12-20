@@ -676,3 +676,141 @@ table.records td { padding: 2px 4px; border-top: 1px solid rgba(122, 85, 65, 0.1
 .songe-temps em.veille.profondeur { color: #5fd0ff; font-size: 13px; font-weight: 700; }
 .songe-temps small.alterations { display: block; margin-top: 3px; color: #ffb38a; max-width: 240px; }
 b.record { color: #5fd0ff; }
+
+/* ─── Atelier du bâton (v1.2) : le même atelier dans le Bourg (panneau large) et pendant une nuit (modale). ─── */
+#panneau.large { width: min(1080px, 97vw); max-height: min(860px, 92vh); }
+.atelier { display: flex; flex-direction: column; gap: 8px; text-align: left; --fond: #2b2346; --fond2: #3a3060; --texte: #f4efff; --trait: #6f58b8; }
+.atelier-bourg .atelier { background: var(--fond); color: var(--texte); border-radius: 10px; padding: 10px 12px; }
+.atelier .petit { opacity: 0.75; }
+.at-stats { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; }
+.at-stats b { color: #ffe08a; font-size: 15px; }
+.at-suite { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; background: rgba(0, 0, 0, 0.25); border-radius: 10px; border: 2px solid var(--trait); }
+.at-case {
+  position: relative; width: 52px; height: 52px; padding: 0; border-radius: 9px; border: 2px solid var(--c, var(--trait)); background: #1d1733;
+  display: inline-flex; align-items: center; justify-content: center; box-shadow: inset 0 0 12px color-mix(in srgb, var(--c, transparent) 35%, transparent); cursor: grab;
+}
+.at-case .ic { width: 40px; height: 40px; pointer-events: none; }
+.at-case .num { position: absolute; left: 3px; top: 1px; font-style: normal; font-size: 10px; opacity: 0.55; color: var(--texte, #f4efff); pointer-events: none; }
+.at-case.vide { border-style: dashed; opacity: 0.6; cursor: pointer; }
+.at-case.choisie { box-shadow: 0 0 0 3px #ffcf5a, 0 0 14px #ffcf5a; transform: translateY(-3px); }
+.at-case.survol { box-shadow: 0 0 0 3px #8fe3ff, 0 0 14px #8fe3ff; opacity: 1; }
+.at-case.mini { width: 34px; height: 34px; cursor: default; }
+.at-case.mini .ic { width: 26px; height: 26px; }
+.at-suite.mini { padding: 4px; gap: 3px; background: #2b2346; }
+.at-milieu { display: grid; grid-template-columns: 1fr minmax(250px, 340px); gap: 10px; align-items: start; }
+.at-apercu, .at-fiche { background: var(--fond2); border-radius: 10px; padding: 8px 10px; font-size: 14px; }
+.at-resume { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.at-resume b { color: #ffe08a; }
+.at-passifs { margin: 4px 0; color: #cbb8ff; font-size: 13px; }
+.at-alertes { margin: 6px 0; padding: 0; list-style: none; }
+.at-alertes li { background: rgba(160, 40, 60, 0.45); border-left: 3px solid #ff8a8a; border-radius: 4px; padding: 2px 6px; margin: 2px 0; font-size: 13px; }
+.at-tirs { margin: 6px 0 4px; padding-left: 22px; font-size: 13px; max-height: 190px; overflow-y: auto; }
+.at-tirs li { margin: 2px 0; }
+.at-tirs small { opacity: 0.6; }
+.at-fiche { border: 2px solid var(--c, var(--trait)); }
+.at-fiche.vide { border-style: dashed; }
+.at-fiche p { margin: 4px 0; }
+.at-fiche ul { margin: 4px 0; padding-left: 18px; font-size: 13px; }
+.at-fiche h4 { margin: 8px 0 2px; color: #ffe08a; }
+.at-fiche-tete { display: flex; align-items: center; gap: 8px; }
+.at-fiche-tete .ic { width: 44px; height: 44px; }
+.at-fiche-tete small { display: block; opacity: 0.8; }
+.at-fiche .rarete { color: #ffe08a; }
+.at-chiffres { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+.at-chiffres span { background: rgba(0, 0, 0, 0.3); border-radius: 6px; padding: 1px 7px; font-size: 13px; }
+.at-chiffres b { color: #ffe08a; }
+.at-boutons { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.at-boutons small { opacity: 0.7; }
+.atelier button { background: #3d3360; color: var(--texte); border-color: #c9b6ff; box-shadow: 0 2px 0 #1b1630; }
+.atelier button.grand, .atelier button.actif { background: #ffe08a; color: #2b2346; border-color: #fff6dc; }
+.at-fiche .ingrs { display: flex; flex-wrap: wrap; gap: 4px; }
+.at-reserve { background: rgba(0, 0, 0, 0.2); border-radius: 10px; padding: 8px; }
+.at-reserve-tete { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.at-reserve-tete input { flex: 1; min-width: 140px; font: inherit; padding: 3px 8px; border-radius: 6px; border: 2px solid var(--trait); background: #1d1733; color: var(--texte); }
+.at-filtres { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.at-filtres button { font-size: 13px; padding: 2px 8px; border-color: var(--c, #c9b6ff); }
+.at-filtres button small { opacity: 0.7; }
+.at-tuiles { display: flex; flex-wrap: wrap; gap: 5px; max-height: 210px; overflow-y: auto; padding: 4px; }
+.at-rune {
+  position: relative; width: 46px; height: 46px; padding: 0; border-radius: 8px; border: 2px solid var(--c, var(--trait)); background: #1d1733;
+  display: inline-flex; align-items: center; justify-content: center; cursor: grab;
+}
+.at-rune .ic { width: 36px; height: 36px; pointer-events: none; }
+.at-rune small { position: absolute; right: -5px; bottom: -6px; background: #ffe08a; color: #2b2346; border-radius: 6px; font-size: 11px; font-weight: 700; padding: 0 4px; pointer-events: none; }
+.at-rune.vue { box-shadow: 0 0 0 3px #ffcf5a; }
+.at-rune .marque { position: absolute; right: -4px; top: -6px; font-style: normal; font-size: 12px; pointer-events: none; }
+.at-rune.cat { cursor: pointer; }
+.at-rune.cat.verrou { opacity: 0.45; filter: grayscale(0.8); border-style: dashed; }
+.at-rune.cat.gravable { border-style: dashed; box-shadow: inset 0 0 10px rgba(143, 196, 106, 0.5); }
+.at-rune.cat.gravable .marque { color: #8fc46a; }
+.at-message { background: rgba(255, 224, 138, 0.15); border-radius: 6px; padding: 4px 8px; margin: 0; color: #ffe08a; }
+.at-entete { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 10px; }
+.at-entete label { display: block; font-size: 13px; color: #c9b6ff; margin-bottom: 3px; }
+.at-entete label small { opacity: 0.7; }
+.at-batons > div { display: flex; flex-wrap: wrap; gap: 4px; }
+.at-choix-baton { display: flex; align-items: center; gap: 4px; padding: 2px 8px 2px 4px; font-size: 13px; text-align: left; }
+.at-choix-baton .ic { width: 26px; height: 26px; }
+.at-choix-baton small { display: block; font-size: 11px; opacity: 0.7; }
+.at-presets > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.at-preset { display: flex; flex-direction: column; gap: 2px; background: var(--fond2); border-radius: 8px; padding: 4px 6px; font-size: 13px; }
+.at-preset.vide { opacity: 0.75; }
+.at-preset b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.at-mini { display: flex; gap: 1px; min-height: 20px; align-items: center; }
+.at-mini .ic { width: 18px; height: 18px; }
+.at-preset-boutons { display: flex; gap: 4px; }
+.at-preset-boutons button { font-size: 12px; padding: 1px 6px; }
+
+/* Graver des runes, catalogue, Barnabé : sur le fond crème du panneau. */
+.atelier-bourg .recette.at-gravure, .runier .recette.at-offre { border-left: 4px solid var(--c, var(--brun)); margin: 3px 0; grid-template-columns: 250px 1fr auto; }
+.atelier-bourg .recette .produit small, .runier .recette .produit small { display: block; font-weight: 400; font-size: 12px; opacity: 0.75; }
+.runier .recette .ingrs { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.runier .fleche { font-size: 18px; margin: 0 4px; }
+.runier .recette .actions { align-items: center; }
+.at-catalogue-tete { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; font-size: 14px; margin-bottom: 6px; }
+.at-catalogue-tete .legende { display: flex; align-items: center; gap: 4px; font-size: 12px; opacity: 0.85; }
+.at-catalogue-tete .legende i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 2px solid #6f58b8; background: #1d1733; margin-left: 8px; }
+.at-catalogue-tete .legende i.l-gravable { border-style: dashed; border-color: #8fc46a; }
+.at-catalogue-tete .legende i.l-verrou { opacity: 0.45; border-style: dashed; }
+.at-catalogue { display: grid; grid-template-columns: 1fr minmax(260px, 340px); gap: 10px; align-items: start; }
+.at-catalogue .at-fiche { background: #2b2346; color: #f4efff; position: sticky; top: 0; }
+.at-catalogue .at-fiche .ingr { color: #f4efff; }
+.at-catalogue .at-fiche button { background: #ffe08a; color: #2b2346; }
+.at-groupe h4 { margin: 6px 0 3px; }
+.at-groupes .at-tuiles { max-height: none; background: #2b2346; border-radius: 8px; }
+.resume-baton { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: #2b2346; color: #f4efff; border-radius: 10px; padding: 8px 10px; margin: 8px 0; }
+.resume-baton .nom small { display: block; font-size: 12px; opacity: 0.75; }
+.resume-baton .at-suite { border: none; }
+.resume-baton button.grand { margin-left: auto; }
+.resume-baton kbd { font-family: inherit; font-size: 11px; opacity: 0.7; }
+
+/* Pendant une nuit : la modale large et le bouton du HUD. */
+.songe-boite.atelier-songe { width: min(1000px, 97vw); max-height: 92vh; text-align: left; }
+.songe-boite.atelier-songe h2 { text-align: center; }
+.songe-boite.atelier-songe .atelier { --fond2: #3a3060; }
+.ouvrir-atelier { position: relative; font-size: 12px; padding: 2px 8px; background: rgba(43, 35, 64, 0.9); color: #f4efff; border-color: #c9b6ff; }
+.ouvrir-atelier kbd { font-family: inherit; font-size: 10px; opacity: 0.7; }
+.ouvrir-atelier i { position: absolute; right: -7px; top: -8px; font-style: normal; background: #ffe08a; color: #2b2346; border-radius: 8px; padding: 0 5px; font-size: 11px; font-weight: 700; }
+.carte-choix.rune { border-color: var(--c, #c9b6ff); }
+.carte-choix.baton { border-color: #8fe3ff; }
+@media (max-width: 760px) {
+  .at-milieu, .at-catalogue, .at-entete { grid-template-columns: 1fr; }
+  .atelier-bourg .recette.at-gravure, .runier .recette.at-offre { grid-template-columns: 1fr; }
+}
+/* Le survol général éclaircit les boutons en crème : dans l'atelier (texte clair), on garde un fond sombre. */
+.atelier button:hover:not(:disabled), .resume-baton button:hover:not(:disabled):not(.grand) { background: #54487f; }
+.atelier button.grand:hover:not(:disabled), .atelier button.actif:hover:not(:disabled), .resume-baton button.grand:hover:not(:disabled) { background: #fff0b8; }
+.atelier .at-case:hover:not(:disabled), .atelier .at-rune:hover:not(:disabled), .at-groupes .at-rune:hover:not(:disabled) { background: #2f2552; }
+.at-groupes .at-rune { background: #1d1733; }
+.ouvrir-atelier:hover:not(:disabled) { background: #54487f; }
+/* Mise en page : à gauche le bâton et la réserve (comme une baguette au-dessus d'un inventaire), à droite la fiche et l'aperçu. */
+.at-corps { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 330px); gap: 10px; align-items: start; }
+.at-gauche, .at-droite { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.at-tuiles { max-height: 260px; }
+.at-tirs { max-height: 150px; }
+.at-entete { grid-template-columns: auto minmax(0, 1fr); }
+.at-batons > div { flex-wrap: wrap; max-width: 330px; }
+.at-presets > div { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.songe-boite button:hover:not(:disabled) { background: #4b3f78; }
+.songe-boite button.grand:hover:not(:disabled) { background: #fff0b8; }
+@media (max-width: 760px) { .at-corps { grid-template-columns: 1fr; } .at-presets > div { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.at-rune .marque { right: -5px; top: -6px; width: 15px; height: 15px; line-height: 15px; text-align: center; border-radius: 50%; background: #8fc46a; color: #1d1733; font-weight: 700; font-size: 11px; }

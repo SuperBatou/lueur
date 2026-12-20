@@ -2,7 +2,8 @@
 // Le monde (Phaser) et l'interface (DOM) appellent ces méthodes et écoutent le bus.
 import { RESSOURCE, RESSOURCES } from '../data/ressources.ts';
 import { APTITUDE, PRIX_OUBLI, SEUILS_PALIER, TALENT, TALENTS, pratiquePourNiveau, type AptitudeId } from '../data/talents.ts';
-import { BATONS, BATON_DE_BASE, RUNE, type StatsBaton } from '../data/runes.ts';
+import { BATONS, BATON_DE_BASE, RUNE, RUNES, baseRune, rangRune, runeDe, tousLesIdsRunes, type Element, type StatsBaton } from '../data/runes.ts';
+import { PNJ_RUNIER, RARETES, REMISE_ETAL, RUNES_PAR_FUSION, coutFusion, etalDuJour, prixRune, produitFusion, rachatRune } from '../data/runier.ts';
 import { RECETTE, RECETTES, STATIONS } from '../data/recettes.ts';
 import { CHANTIER, CHANTIERS, NB_ETAPES_TOTAL } from '../data/chantiers.ts';
 import { CREATURES, GISEMENTS, RELIQUES, ROYAUME, ROYAUMES } from '../data/monde.ts';
@@ -13,7 +14,7 @@ import { CHARME_MAX_EXEMPLAIRES, MEUBLE, PALIERS_CHARME } from '../data/meubles.
 import { EPINGLES_MAX, PNJ, QUETES_SECONDAIRES, type ObjectifSecondaire, type QueteSecondaire } from '../data/pnj.ts';
 import {
   EQUIPEMENTS, OMBRES_PAR_XP_ARCANES, PASSIFS_MAX, POUSSIERE_PAR_MINUTE, POUSSIERE_VICTOIRE, SAVOIR, SAVOIRS, SONGE, SONGES,
-  SORTS_DE_BASE, SORTS_MAX, type Emplacement, type SongeId, type SortId,
+  type Emplacement, type SongeId,
 } from '../data/songes.ts';
 import { ANNEAUX, ETOILE, VOISINS, coutEtoile, type Anneau, type EffetEtoile } from '../data/constellation.ts';
 import {
@@ -48,7 +49,7 @@ export interface ResultatSonge {
   songe: SongeId;
   victoire: boolean;      // boss du songe vaincu
   butin: Record<string, number>; // ramassé pendant le songe (poussière, larmes, cristaux, essences)
-  sortsMax: number;       // plus grand nombre de sorts tenus en même temps
+  sortsMax: number;       // plus grand nombre de runes de sort dans le bâton pendant le songe
   intactMax: number;      // plus longue durée sans être touché (secondes)
   /** Songe sans fond : profondeur atteinte, profondeur de départ, Échos remontés (avant multiplicateurs), gardiens vaincus. */
   profondeur?: number; depart?: number; echos?: number; gardiens?: number;
@@ -60,17 +61,20 @@ export interface BilanAbysse { echos: number; profondeur: number; record: number
 /** Tout ce que l'équipement et la Constellation changent pour un songe. Pourcentages en points. */
 export interface ProfilSonge {
   pv: number; pvPct: number; vitesse: number; degats: number; recharge: number; regen: number; protection: number; projectiles: number;
-  choix: number; relances: number; aimant: number; poussiere: number; moisson: boolean; sortsMax: number; passifsMax: number; xp: number;
+  choix: number; relances: number; aimant: number; poussiere: number; moisson: boolean; emplacements: number; passifsMax: number; xp: number;
   perce: number; zone: number; critique: number; esquive: number; epines: number; chance: number; soin: number; niveauDepart: number;
-  sorts: Partial<Record<SortId, number>>;
-  egide: boolean; secondeChance: boolean; depart: SortId[]; pool: SortId[];
+  /** % de dégâts des sorts d'un élément (Constellation). */
+  elements: Partial<Record<Element, number>>;
+  /** Runes de songe offertes au début de la nuit (grimoire équipé). */
+  runesDepart: string[];
+  egide: boolean; secondeChance: boolean;
   /** Bâton runique : % de mana et de régénération, % de délai en moins, chance qu'un tir parte deux fois. Élan (ruée) : niveau de Course. */
   mana: number; rythme: number; resonance: number; course: number;
 }
 /** Effets chiffrés des étoiles qui s'additionnent tels quels au profil. */
 const EFFETS_CHIFFRES = [
   'pv', 'pvPct', 'regen', 'protection', 'vitesse', 'esquive', 'degats', 'recharge', 'critique', 'zone', 'perce', 'projectiles', 'epines',
-  'aimant', 'xp', 'poussiere', 'chance', 'soin', 'choix', 'relances', 'sortsMax', 'passifsMax', 'niveauDepart',
+  'aimant', 'xp', 'poussiere', 'chance', 'soin', 'choix', 'relances', 'emplacements', 'passifsMax', 'niveauDepart',
 ] as const satisfies readonly (keyof EffetEtoile & keyof ProfilSonge)[];
 export type EtatEtoile = 'allumee' | 'possible' | 'trop_cher' | 'loin' | 'cache';
 export const TYPES_OFFRANDE = ['tache', 'focus', 'habitude', 'sommeil', 'sport', 'agenda', 'autre'] as const;
@@ -1295,10 +1299,17 @@ export class Jeu {
   equiper(id: string) {
     const e = EQUIPEMENTS[id];
     if (!e || this.a(id) < 1) return;
-    this.etat.songes.equipe[e.emplacement] = this.etat.songes.equipe[e.emplacement] === id ? null : id;
+    const s = this.etat.songes;
+    // Chaque bâton garde sa suite : on la range en le quittant, on la reprend en le rééquipant.
+    if (e.emplacement === 'baton') s.suites[this.equipe('baton') ?? 'branche'] = [...this.suiteRunes()];
+    s.equipe[e.emplacement] = s.equipe[e.emplacement] === id ? null : id;
+    if (e.emplacement === 'baton') s.runes = [...(s.suites[this.equipe('baton') ?? 'branche'] ?? [])];
     this.bus.emit('son', 'cloth1');
     this.changer();
   }
+
+  /** Bâtons runiques qu'on possède (la Branche de rêve est toujours là). */
+  batonsPossedes(): string[] { return Object.keys(BATONS).filter((id) => this.a(id) > 0); }
 
   equipe(emplacement: Emplacement): string | null {
     const id = this.etat.songes.equipe[emplacement];
@@ -1320,7 +1331,7 @@ export class Jeu {
     const suite: (string | null)[] = [];
     for (let k = 0; k < n; k++) {
       const id = brute[k] ?? null;
-      if (id && RUNE[id] && (comptes[id] ?? 0) < this.a(id)) { comptes[id] = (comptes[id] ?? 0) + 1; suite.push(id); }
+      if (id && runeDe(id) && (comptes[id] ?? 0) < this.a(id)) { comptes[id] = (comptes[id] ?? 0) + 1; suite.push(id); }
       else suite.push(null);
     }
     return suite;
@@ -1329,10 +1340,11 @@ export class Jeu {
   /** Exemplaires d'une rune encore libres (pas déjà dans le bâton). */
   runesLibres(id: string) { return this.a(id) - this.suiteRunes().filter((x) => x === id).length; }
 
-  batonArme() { return this.suiteRunes().some((id) => id && RUNE[id]?.type === 'sort'); }
+  batonArme() { return this.suiteRunes().some((id) => runeDe(id)?.type === 'sort'); }
 
+  /** Pose une rune de la réserve (dans la case donnée, sinon la première libre). Celle qui était là retourne dans la réserve. */
   placerRune(id: string, emplacement?: number) {
-    if (!RUNE[id] || this.runesLibres(id) < 1) return false;
+    if (!runeDe(id) || this.runesLibres(id) < 1) return false;
     const suite = this.suiteRunes();
     const k = emplacement ?? suite.indexOf(null);
     if (k < 0 || k >= suite.length) return false;
@@ -1341,6 +1353,118 @@ export class Jeu {
     this.changer();
     return true;
   }
+
+  /** Toutes les runes possédées (rangs compris), avec ce qui en reste hors du bâton. */
+  reserveRunes(): { id: string; n: number; libres: number }[] {
+    return tousLesIdsRunes().filter((id) => this.a(id) > 0).map((id) => ({ id, n: this.a(id), libres: this.runesLibres(id) }));
+  }
+
+  /** Suites enregistrées : on garde la suite du bâton, on la remet plus tard (avec les runes qu'on a encore). */
+  enregistrerSuite(k: number, nom?: string) {
+    const s = this.etat.songes;
+    while (s.presets.length < 4) s.presets.push(null);
+    if (k < 0 || k >= 4) return;
+    const suite = this.suiteRunes();
+    if (!suite.some(Boolean)) { s.presets[k] = null; this.changer(); return; }
+    const premier = suite.map((id) => runeDe(id)).find((r) => r?.type === 'sort');
+    s.presets[k] = { nom: nom || `${this.statsBaton().nom}${premier ? ` · ${premier.nom}` : ''}`, suite };
+    this.bus.emit('toast', { texte: `Suite enregistrée : ${s.presets[k]!.nom}`, icone: 'rune_etincelle', type: 'info' });
+    this.changer();
+  }
+  chargerSuite(k: number): number {
+    const p = this.etat.songes.presets[k];
+    if (!p) return 0;
+    const n = this.statsBaton().emplacements;
+    const comptes: Record<string, number> = {};
+    const suite: (string | null)[] = [];
+    let manque = 0;
+    for (let i = 0; i < n; i++) {
+      const id = p.suite[i] ?? null;
+      if (id && (comptes[id] ?? 0) < this.a(id)) { comptes[id] = (comptes[id] ?? 0) + 1; suite.push(id); }
+      else { if (id) manque++; suite.push(null); }
+    }
+    manque += p.suite.slice(n).filter(Boolean).length;
+    this.etat.songes.runes = suite;
+    if (manque) this.bus.emit('toast', { texte: `${manque} rune${manque > 1 ? 's' : ''} de cette suite ne ${manque > 1 ? 'sont' : 'est'} plus là (ou le bâton est trop court).`, icone: 'rune_etincelle', type: 'info' });
+    this.changer();
+    return manque;
+  }
+
+  /**
+   * Où en est une rune : combien on en a (tous rangs), si on sait la graver, et sinon pourquoi.
+   * `source` : « recette » (gravure), « barnabe » (rareté du marchand).
+   */
+  etatRune(base: string): { possedees: number; rangs: number[]; recette: Recette | null; ok: boolean; raison: string; source: 'recette' | 'barnabe' } {
+    const r = RUNE[base];
+    const rangs = [1, 2, 3].map((k) => this.a(k === 1 ? base : `${base}@${k}`));
+    const possedees = rangs.reduce((a, b) => a + b, 0);
+    const recette = RECETTES.find((x) => x.produit === base) ?? null;
+    if (!recette || r.exclusive) {
+      const ici = this.pnjPresent(PNJ_RUNIER);
+      return { possedees, rangs, recette: null, ok: false, source: 'barnabe', raison: ici ? 'Vendue par Barnabé, le marchand de runes' : 'Une rareté de Barnabé, le marchand de runes (il arrive après ton premier songe)' };
+    }
+    const e = this.etatRecette(recette);
+    return { possedees, rangs, recette, ok: e.ok, source: 'recette', raison: e.ok ? 'Tu peux la graver' : e.raison ?? '' };
+  }
+
+  /** Runes dont on connaît la recette (station restaurée et niveau d'Arcanes atteint). */
+  runesConnues(): string[] {
+    return RUNES.filter((r) => {
+      const rc = RECETTES.find((x) => x.produit === r.id);
+      return rc && !r.exclusive && this.etat.stations.includes(rc.station) && this.etat.metiers[rc.metier].niveau >= rc.niveau;
+    }).map((r) => r.id);
+  }
+
+  // ─── Barnabé, le marchand de runes (v1.2) ───────────────────────────
+  etalRunier(): { id: string; prix: Record<string, number>; rarete: boolean }[] {
+    const etal = etalDuJour(jourLocal(), this.runesConnues());
+    return [
+      ...RARETES.map((id) => ({ id, prix: prixRune(id), rarete: true })),
+      ...etal.map((id) => ({ id, prix: prixRune(id, REMISE_ETAL), rarete: false })),
+    ];
+  }
+  acheterRune(id: string): boolean {
+    const offre = this.etalRunier().find((o) => o.id === id);
+    if (!offre || !this.possede(offre.prix)) return false;
+    for (const [r, n] of Object.entries(offre.prix)) this.retirer(r, n);
+    this.ajouter(id, 1, 'autre');
+    this.bus.emit('toast', { texte: `Barnabé te vend : ${runeDe(id)!.nom}`, icone: id, type: 'rare' });
+    this.bus.emit('son', 'handleCoins');
+    this.changer();
+    return true;
+  }
+  /** Revendre une rune libre (pas dans le bâton). */
+  vendreRune(id: string): boolean {
+    if (!runeDe(id) || this.runesLibres(id) < 1) return false;
+    this.retirer(id, 1);
+    this.donner(rachatRune(id), 'autre');
+    this.bus.emit('son', 'handleCoins');
+    this.changer();
+    return true;
+  }
+  /** Fondre trois runes pareilles (libres) en une rune d'un rang plus haut. */
+  peutFondre(id: string): { ok: boolean; raison?: string; cout?: Record<string, number> } {
+    const cout = coutFusion(id);
+    if (!cout) return { ok: false, raison: 'Rang le plus haut' };
+    if (this.runesLibres(id) < RUNES_PAR_FUSION) return { ok: false, raison: `Il faut ${RUNES_PAR_FUSION} runes libres`, cout };
+    if (!this.possede(cout)) return { ok: false, raison: 'Il manque des éclats ou de la poussière', cout };
+    return { ok: true, cout };
+  }
+  fondreRunes(id: string): string | null {
+    const p = this.peutFondre(id);
+    if (!p.ok) return null;
+    this.retirer(id, RUNES_PAR_FUSION);
+    for (const [r, n] of Object.entries(p.cout!)) this.retirer(r, n);
+    const produit = produitFusion(id);
+    this.ajouter(produit, 1, 'fabrication');
+    this.etat.stats.fabriques[`fusion:${baseRune(id)}`] = (this.etat.stats.fabriques[`fusion:${baseRune(id)}`] ?? 0) + 1;
+    this.bus.emit('toast', { texte: `Barnabé fond trois runes : ${runeDe(produit)!.nom} !`, icone: produit, type: 'rare' });
+    this.bus.emit('son', 'flute_4');
+    this.changer();
+    return produit;
+  }
+  /** Rang le plus haut atteint pour une rune (pour l'affichage). */
+  rangMaxRune(base: string) { return [3, 2, 1].find((k) => this.a(k === 1 ? base : `${base}@${k}`) > 0) ?? 0; }
 
   retirerRune(emplacement: number) {
     const suite = this.suiteRunes();
@@ -1370,13 +1494,6 @@ export class Jeu {
   choisirVeille(id: SongeId, v: number) {
     this.etat.songes.veille[id] = Math.max(0, Math.min(this.veilleMaxPermise(id), v));
     this.changer();
-  }
-
-  /** Sorts qui peuvent sortir au tirage : ceux de base et ceux des grimoires possédés. */
-  sortsConnus(): SortId[] {
-    const s = new Set<SortId>(SORTS_DE_BASE);
-    for (const [id, e] of Object.entries(EQUIPEMENTS)) if (e.sort && this.a(id) > 0) s.add(e.sort);
-    return [...s];
   }
 
   /** Songes dont la pierre est posée dans le Bourg. */
@@ -1436,9 +1553,9 @@ export class Jeu {
   profilSonge(): ProfilSonge {
     const p: ProfilSonge = {
       pv: 60, pvPct: 0, vitesse: 0, degats: 0, recharge: 0, regen: 0, protection: 0, projectiles: 0, choix: 3, relances: 0, aimant: 0,
-      poussiere: this.palierCharme() >= 3 ? 20 : 0, moisson: false, sortsMax: SORTS_MAX, passifsMax: PASSIFS_MAX, xp: 0,
-      perce: 0, zone: 0, critique: 0, esquive: 0, epines: 0, chance: 0, soin: 0, niveauDepart: 0, sorts: {},
-      egide: false, secondeChance: false, depart: [], pool: this.sortsConnus(),
+      poussiere: this.palierCharme() >= 3 ? 20 : 0, moisson: false, emplacements: 0, passifsMax: PASSIFS_MAX, xp: 0,
+      perce: 0, zone: 0, critique: 0, esquive: 0, epines: 0, chance: 0, soin: 0, niveauDepart: 0, elements: {}, runesDepart: [],
+      egide: false, secondeChance: false,
       mana: 6 * this.talent('r_mana') + 3 * this.niveauAptitude('concentration'), rythme: 4 * this.talent('r_rythme'),
       resonance: this.talent('r_resonance') ? 0.12 : 0, course: this.niveauAptitude('course'),
     };
@@ -1449,23 +1566,22 @@ export class Jeu {
       if (!e) continue;
       p.pv += e.pv ?? 0; p.vitesse += e.vitesse ?? 0; p.degats += e.degats ?? 0; p.recharge += e.recharge ?? 0;
       p.regen += e.regen ?? 0; p.protection += e.protection ?? 0; p.projectiles += e.projectiles ?? 0;
-      if (e.sort) p.depart.push(e.sort);
+      if (e.rune) p.runesDepart.push(e.rune);
     }
     const ajouter = (f: EffetEtoile) => {
       for (const k of EFFETS_CHIFFRES) p[k] += f[k] ?? 0;
-      for (const [s, v] of Object.entries(f.sorts ?? {}) as [SortId, number][]) p.sorts[s] = (p.sorts[s] ?? 0) + v;
+      for (const [el, v] of Object.entries(f.elements ?? {}) as [Element, number][]) p.elements[el] = (p.elements[el] ?? 0) + v;
       if (f.egide) p.egide = true;
       if (f.secondeChance) p.secondeChance = true;
       if (f.moisson) p.moisson = true;
     };
     for (const id of this.etat.songes.constellation) if (ETOILE[id]) ajouter(ETOILE[id].effet);
     p.pv = Math.max(10, Math.round(p.pv * (1 + p.pvPct / 100)));
-    p.sortsMax = Math.max(1, p.sortsMax);
     p.choix = Math.max(1, p.choix);
     p.protection = Math.min(60, p.protection);
     p.esquive = Math.min(45, p.esquive);
-    if (!p.depart.includes('etincelle') && !this.batonArme()) p.depart.unshift('etincelle');
-    p.depart = p.depart.slice(0, p.sortsMax);
+    // Un bâton sans rune de sort : l'Étincelle vient d'elle-même, le temps de la nuit.
+    if (!this.batonArme() && !p.runesDepart.some((id) => runeDe(id)?.type === 'sort')) p.runesDepart.unshift('rune_etincelle');
     return p;
   }
 

@@ -7,6 +7,7 @@ import { creerPlaine, creerRivage, creerToundra, dessinerLac, dessinerSolRivage,
 import { CHANTIER } from '../data/chantiers.ts';
 import { CREATURE, ROYAUME } from '../data/monde.ts';
 import { PNJ } from '../data/pnj.ts';
+import { PNJ_RUNIER } from '../data/runier.ts';
 import { MEUBLE, plancheMeuble } from '../data/meubles.ts';
 import { RESSOURCE, RESSOURCES } from '../data/ressources.ts';
 import { MOTS_FINALE, MOT_ETENDU } from '../data/astral.ts';
@@ -958,10 +959,13 @@ export class Monde extends Phaser.Scene {
       x, y: y - 4, rayon: 22,
       libelle: () => {
         const etat = jeu.etatPnj(p.id);
+        if (p.id === PNJ_RUNIER && etat === 'rien') return `E : les runes de ${p.nom} (acheter, revendre, fondre)`;
         return etat === 'prete' ? `E : rendre la quête à ${p.nom}` : etat === 'nouvelle' ? `E : parler à ${p.nom} (une demande pour toi)` : `E : parler à ${p.nom}`;
       },
       agir: () => {
         s.setFlipX(this.joueur.x < s.x !== (p.visuel!.l > 16));
+        // Le marchand de runes : son étal, sauf s'il a une quête à confier ou à reprendre.
+        if (p.id === PNJ_RUNIER && jeu.etatPnj(p.id) === 'rien') { ctx.ui.ouvrirRunier(); return; }
         const r = jeu.parlerPnj(p.id);
         ctx.ui.dialogue(r.titre, r.texte, p.id);
       },

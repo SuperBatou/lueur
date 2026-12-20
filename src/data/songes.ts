@@ -1,61 +1,28 @@
-// Les Songes : le second jeu de Lueur, un roguelite d'arène (survivre aux vagues d'Ombres avec des sorts automatiques).
+// Les Songes : le second jeu de Lueur, un roguelite d'arène (survivre aux vagues d'Ombres avec son bâton runique).
 // Quatre songes, du plus doux au plus rude, chacun avec sa Pierre à poser dans le Bourg, sa salle, ses Ombres et son boss.
 // Ce qu'on y gagne (poussière, larmes, cristaux, savoirs) sert à l'équipement des arcanes et à la Constellation
 // (src/data/constellation.ts). Les nombres sont réglables ici ; la scène est dans src/monde/Songe.ts.
 
-export type SortId = 'etincelle' | 'onde' | 'orbes' | 'petales' | 'brume' | 'cristaux' | 'lucioles' | 'etoile';
 export type PassifId = 'bottes' | 'coeur' | 'aimant' | 'sablier' | 'prisme' | 'trefle' | 'puits' | 'celerite';
 import type { Element } from './runes.ts';
 export type Emplacement = 'baton' | 'tenue' | 'grimoire';
 
-export const NIVEAU_MAX_SORT = 5;
 export const NIVEAU_MAX_PASSIF = 5;
-export const SORTS_MAX = 4;    // +1 avec le nœud « Rêveur lucide »
 export const PASSIFS_MAX = 4;
 
 interface Icone { icone: number; couleur?: string }
 
-export interface Sort extends Icone {
-  id: SortId;
-  nom: string;
-  desc: string;
-  degats: number[];      // par niveau (1 à 5)
-  recharge: number[];    // millisecondes par niveau
-  nombre?: number[];     // projectiles, orbes, directions…
-  rayon?: number[];
-  perce?: number[];      // ombres traversées
-  vitesse?: number;
-}
-
-export const SORTS: Sort[] = [
-  { id: 'etincelle', nom: 'Étincelle', desc: 'Lance une étincelle vers l’Ombre la plus proche.', icone: 5, couleur: '#ffe08a',
-    degats: [8, 10, 12, 14, 17], recharge: [900, 820, 740, 660, 560], nombre: [1, 1, 2, 2, 3], perce: [1, 1, 1, 2, 2], vitesse: 230 },
-  { id: 'onde', nom: 'Onde de lueur', desc: 'Une vague de lumière part de toi et touche tout ce qui t’entoure.', icone: 344,
-    degats: [8, 10, 13, 16, 20], recharge: [3200, 3000, 2800, 2500, 2200], rayon: [40, 46, 52, 58, 66] },
-  { id: 'orbes', nom: 'Orbes gardiens', desc: 'Des orbes tournent autour de toi et repoussent les Ombres.', icone: 289,
-    degats: [5, 6, 8, 10, 12], recharge: [400, 400, 380, 360, 340], nombre: [1, 2, 2, 3, 4], rayon: [30, 32, 34, 36, 38] },
-  { id: 'petales', nom: 'Pétales tranchants', desc: 'Un éventail de pétales file droit devant toi.', icone: 193,
-    degats: [7, 9, 11, 13, 16], recharge: [1300, 1200, 1100, 1000, 900], nombre: [3, 3, 4, 5, 6], perce: [2, 2, 3, 3, 4], vitesse: 200 },
-  { id: 'brume', nom: 'Brume apaisante', desc: 'Pose une brume qui ralentit et dissipe les Ombres prises dedans.', icone: 292,
-    degats: [6, 8, 10, 12, 15], recharge: [4000, 3700, 3400, 3100, 2800], rayon: [26, 30, 34, 38, 44] },
-  { id: 'cristaux', nom: 'Éclats de cristal', desc: 'Des éclats partent dans toutes les directions et traversent les rangs.', icone: 206,
-    degats: [9, 11, 13, 16, 20], recharge: [1800, 1650, 1500, 1350, 1200], nombre: [4, 4, 6, 8, 8], perce: [3, 3, 4, 4, 5], vitesse: 180 },
-  { id: 'lucioles', nom: 'Lucioles', desc: 'Des lucioles cherchent les Ombres toutes seules.', icone: 290,
-    degats: [6, 7, 9, 11, 13], recharge: [1500, 1400, 1300, 1200, 1000], nombre: [2, 3, 3, 4, 5], vitesse: 120 },
-  { id: 'etoile', nom: 'Étoile filante', desc: 'Une étoile tombe sur une Ombre et éclate autour d’elle.', icone: 336,
-    degats: [20, 26, 32, 40, 50], recharge: [2600, 2400, 2200, 2000, 1700], nombre: [1, 1, 2, 2, 3], rayon: [24, 26, 28, 30, 34] },
+/** Images des sorts d'avant le bâton runique (v0.4 à v1.1), gardées pour dessiner certains projectiles. */
+export const ICONES_SORTS: { id: string; icone: number; couleur?: string }[] = [
+  { id: 'cristaux', icone: 206 }, { id: 'orbes', icone: 289 }, { id: 'etoile', icone: 336 },
 ];
-export const SORT: Record<SortId, Sort> = Object.fromEntries(SORTS.map((s) => [s.id, s])) as Record<SortId, Sort>;
-
-/** Sorts connus sans grimoire. Les autres entrent dans le tirage quand on possède leur grimoire. */
-export const SORTS_DE_BASE: SortId[] = ['etincelle', 'onde'];
 
 export interface Passif extends Icone { id: PassifId; nom: string; desc: string }
 export const PASSIFS: Passif[] = [
   { id: 'bottes', nom: 'Bottes de plume', desc: '+10 % de vitesse par niveau', icone: 130 },
   { id: 'coeur', nom: 'Cœur de lumière', desc: '+20 PV maximum par niveau', icone: 6 },
   { id: 'aimant', nom: 'Anneau-aimant', desc: '+35 % de portée de ramassage par niveau', icone: 133 },
-  { id: 'sablier', nom: 'Sablier', desc: '−7 % de recharge des sorts par niveau', icone: 175 },
+  { id: 'sablier', nom: 'Sablier', desc: 'Bâton runique : −4 % de délai et de recharge par niveau', icone: 175 },
   { id: 'prisme', nom: 'Prisme', desc: '+10 % de dégâts par niveau', icone: 207 },
   { id: 'trefle', nom: 'Trèfle', desc: '+15 % de butin par niveau', icone: 191 },
   { id: 'puits', nom: 'Puits de mana', desc: 'Bâton runique : +20 % de mana et de régénération par niveau', icone: 289 },
@@ -354,8 +321,8 @@ export interface Equipement {
   recharge?: number;     // % de recharge en moins
   regen?: number;        // PV par seconde
   protection?: number;   // % de dégâts reçus en moins
-  projectiles?: number;  // projectiles en plus (étincelle, pétales, cristaux, lucioles)
-  sort?: SortId;         // grimoire : sort qu'il enseigne (et sort de départ s'il est équipé)
+  projectiles?: number;  // projectiles en plus (sorts en forme de projectile du bâton)
+  rune?: string;         // grimoire : rune de songe offerte au début de chaque nuit
 }
 export const EQUIPEMENTS: Record<string, Equipement> = {
   baton_novice: { emplacement: 'baton', degats: 15 },
@@ -370,12 +337,12 @@ export const EQUIPEMENTS: Record<string, Equipement> = {
   robe_petales: { emplacement: 'tenue', pv: 30, vitesse: 8 },
   manteau_brume: { emplacement: 'tenue', pv: 50, vitesse: 12, regen: 0.3 },
   habit_etoile: { emplacement: 'tenue', pv: 80, vitesse: 15, protection: 15 },
-  grimoire_orbes: { emplacement: 'grimoire', sort: 'orbes' },
-  grimoire_petales: { emplacement: 'grimoire', sort: 'petales' },
-  grimoire_brumes: { emplacement: 'grimoire', sort: 'brume' },
-  grimoire_lucioles: { emplacement: 'grimoire', sort: 'lucioles' },
-  grimoire_cristaux: { emplacement: 'grimoire', sort: 'cristaux' },
-  grimoire_etoiles: { emplacement: 'grimoire', sort: 'etoile' },
+  grimoire_orbes: { emplacement: 'grimoire', rune: 'rune_orbe' },
+  grimoire_petales: { emplacement: 'grimoire', rune: 'rune_petale' },
+  grimoire_brumes: { emplacement: 'grimoire', rune: 'rune_brume' },
+  grimoire_lucioles: { emplacement: 'grimoire', rune: 'rune_luciole' },
+  grimoire_cristaux: { emplacement: 'grimoire', rune: 'rune_cristal' },
+  grimoire_etoiles: { emplacement: 'grimoire', rune: 'rune_etoile' },
 };
 
 /** Ce que les Songes apprennent : des pages de savoir, gagnées par des exploits. Certaines débloquent des recettes. */
@@ -386,7 +353,7 @@ export type ConditionSavoir =
   | { type: 'ombres'; n: number }         // Ombres dissipées au total
   | { type: 'majeure' }                   // dissiper une Ombre majeure
   | { type: 'boss'; songe: SongeId }      // vaincre le boss de ce songe
-  | { type: 'sorts'; n: number }          // avoir n sorts dans un même songe
+  | { type: 'sorts'; n: number }          // avoir n runes de sort dans son bâton pendant un songe
   | { type: 'intact'; s: number };        // tenir s secondes sans être touché
 export interface Savoir { id: string; titre: string; texte: string; condition: ConditionSavoir; indice: string }
 export const SAVOIRS: Savoir[] = [
@@ -402,7 +369,7 @@ export const SAVOIRS: Savoir[] = [
     texte: 'À force de les dissiper, tu reconnais leur tissu : de la brume serrée, comme un manteau. Tu sais coudre le Manteau de brume.' },
   { id: 'niveau_quinze', titre: 'L’esprit clair', indice: 'Atteins le niveau 15 dans un songe.', condition: { type: 'niveau', n: 15 },
     texte: 'Un esprit clair voit le cristal sous la pierre. Tu peux écrire le Grimoire des cristaux.' },
-  { id: 'quatre_sorts', titre: 'Les quatre lumières', indice: 'Aie quatre sorts dans un même songe.', condition: { type: 'sorts', n: 4 },
+  { id: 'quatre_sorts', titre: 'Les quatre lumières', indice: 'Aie quatre runes de sort dans ton bâton pendant un songe.', condition: { type: 'sorts', n: 4 },
     texte: 'Une lanterne qui brûle de plusieurs lumières à la fois éloigne les mauvais rêves du Bourg. Tu sais fabriquer la Lanterne onirique.' },
   { id: 'grand_cauchemar', titre: 'Le Grand Cauchemar', indice: 'Vaincs le Grand Cauchemar.', condition: { type: 'boss', songe: 'jardin' },
     texte: 'Le plus vieux des cauchemars s’est dissipé en un cristal clair comme un matin. Avec lui, tu peux écrire le Grimoire des étoiles et tailler le Bâton de cristal. Et sous la stèle, une autre pierre attend : celle des brumes.' },

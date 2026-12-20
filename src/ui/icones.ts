@@ -3,9 +3,9 @@
 // Les mêmes canvas servent à l'interface (data URL) et au monde Phaser (textures « icone:<id> »).
 import { RESSOURCES } from '../data/ressources.ts';
 import { METIERS } from '../data/quetes.ts';
-import { PASSIFS, SORTS } from '../data/songes.ts';
+import { ICONES_SORTS, PASSIFS } from '../data/songes.ts';
 import type { Recolor } from '../data/types.ts';
-import { COULEUR_TYPE, RUNE } from '../data/runes.ts';
+import { COULEUR_TYPE, runeDe } from '../data/runes.ts';
 import { APTITUDES, TALENTS } from '../data/talents.ts';
 
 const COLONNES = 16;
@@ -56,7 +56,7 @@ function decouper(source: [HTMLImageElement, number, number, number], recolor?: 
 
 /** Icône de rune : une pierre sombre cerclée de la couleur de son type, le symbole gravé au milieu. */
 function iconeRune(planche: HTMLImageElement, id: string) {
-  const r = RUNE[id];
+  const r = runeDe(id)!;
   const c = document.createElement('canvas');
   c.width = 32; c.height = 32;
   const g = c.getContext('2d')!;
@@ -70,6 +70,12 @@ function iconeRune(planche: HTMLImageElement, id: string) {
   g.globalAlpha = 0.25; g.fillStyle = couleur; g.fillRect(4, 4, 24, 3); g.globalAlpha = 1;
   g.imageSmoothingEnabled = true;
   g.drawImage(planche, (r.symbole % COLONNES) * 32, Math.floor(r.symbole / COLONNES) * 32, 32, 32, 5, 5, 22, 22);
+  // Rang II ou III : de petites étoiles dorées en bas à droite.
+  for (let k = 0; k < (r.rang ?? 1) - 1; k++) {
+    const x = 25 - k * 7, y = 25;
+    g.fillStyle = '#1b1630'; g.fillRect(x - 3, y - 3, 7, 7);
+    g.fillStyle = '#ffd34a'; g.fillRect(x - 2, y, 5, 1); g.fillRect(x, y - 2, 1, 5); g.fillRect(x - 1, y - 1, 3, 3);
+  }
   return { canvas: c, url: c.toDataURL() };
 }
 
@@ -85,7 +91,7 @@ export async function preparerIcones(urlPlanche: string, urlRetro: string, urlMe
   const S = (index: number): [HTMLImageElement, number, number, number] =>
     [shikashi, (index % COLONNES) * 32, Math.floor(index / COLONNES) * 32, 32];
   for (const r of RESSOURCES) {
-    if (r.categorie === 'rune' && RUNE[r.id]) { ICONES.set(r.id, iconeRune(shikashi, r.id)); continue; }
+    if (r.categorie === 'rune' && runeDe(r.id)) { ICONES.set(r.id, iconeRune(shikashi, r.id)); continue; }
     const source: [HTMLImageElement, number, number, number] = r.meuble !== undefined ? (r.meuble >= 100 ? [aube, (r.meuble - 100) * 32, 0, 32] : [meubles, r.meuble * 32, 0, 32])
       : r.ocean ? [ocean, r.ocean[1] * 16, r.ocean[0] * 16, 16]
       : r.retro ? [retro, r.retro[1] * 16, r.retro[0] * 16, 16] : S(r.icone);
@@ -109,7 +115,7 @@ export async function preparerIcones(urlPlanche: string, urlRetro: string, urlMe
   ICONES.set('options', decouper(S(38)));
   ICONES.set('songes', decouper(S(212)));
   ICONES.set('meuble', decouper([meubles, 3 * 32, 0, 32]));
-  for (const s of SORTS) ICONES.set(`sort:${s.id}`, decouper(S(s.icone), s.couleur ? { couleur: s.couleur, force: 0.7 } : undefined));
+  for (const s of ICONES_SORTS) ICONES.set(`sort:${s.id}`, decouper(S(s.icone), s.couleur ? { couleur: s.couleur, force: 0.7 } : undefined));
   for (const p of PASSIFS) ICONES.set(`passif:${p.id}`, decouper(S(p.icone)));
 }
 
