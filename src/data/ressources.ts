@@ -1,3 +1,4 @@
+import { RUNES } from './runes.ts';
 import type { Ressource } from './types.ts';
 
 // Icônes : Shikashi's Fantasy Icons Pack v2 (index = ligne × 16 + colonne).
@@ -324,6 +325,15 @@ export const RESSOURCES: Ressource[] = [
   { id: 'hache_lueur', nom: 'Hache de lueur', desc: 'Une lame qui brille : chênes dorés, cerisiers éternels et tout ce qui a poussé dans la lumière du phare.', icone: 161, recolor: { couleur: '#fff1a8', metal: true }, categorie: 'outil', palier: 4, outil: { type: 'hache', palier: 5 } },
   { id: 'pioche_lueur', nom: 'Pioche de lueur', desc: 'Elle fend la glace éternelle et les grands météores.', icone: 162, recolor: { couleur: '#fff1a8', metal: true }, categorie: 'outil', palier: 4, outil: { type: 'pioche', palier: 5 } },
   { id: 'faucille_lueur', nom: 'Faucille de lueur', desc: 'Pour les cocons de lune et les fleurs de nébuleuse, si fragiles qu’un souffle les abîme.', icone: 161, retro: [10, 20], recolor: { couleur: '#fff1a8', metal: true }, categorie: 'outil', palier: 4, outil: { type: 'faucille', palier: 5 } },
+  // ─── Bâton runique (v1.0) ───
+  { id: 'eclat_runique', nom: 'Éclat runique', desc: 'Une écharde de rune tombée d’une Ombre majeure ou d’un boss. Les runes rares en sont faites.', icone: 176, recolor: { couleur: '#ff9fe8', force: 0.85 }, categorie: 'songe', palier: 3 },
+  { id: 'rune_vierge', nom: 'Pierre runique vierge', desc: 'Une pierre taillée qui attend sa rune. On la grave à l’Autel ou à la Bibliothèque.', icone: 176, recolor: { couleur: '#cfc6e8', force: 0.7 }, categorie: 'composant', palier: 3 },
+  { id: 'baton_colibri', nom: 'Baguette du colibri', desc: 'Bâton runique : 4 emplacements, mais elle tire très vite et se recharge en un clin d’œil.', icone: 103, recolor: { couleur: '#7fe0c0', force: 0.5 }, categorie: 'arcane', palier: 3 },
+  { id: 'baton_jumeau', nom: 'Bâton jumeau', desc: 'Bâton runique : 7 emplacements, et il lance deux sorts à chaque tir.', icone: 103, recolor: { couleur: '#ffb36b', force: 0.5 }, categorie: 'arcane', palier: 4 },
+  { id: 'baton_fou', nom: 'Bâton du rêveur fou', desc: 'Bâton runique : 12 emplacements… mais il mélange ses runes à chaque recharge.', icone: 103, recolor: { couleur: '#ff6bd5', force: 0.55 }, categorie: 'arcane', palier: 4 },
+  { id: 'baton_lueur', nom: 'Bâton de lueur', desc: 'Bâton runique : 10 emplacements, 320 de mana, deux sorts par tir. Le meilleur bâton des Songes.', icone: 103, recolor: { couleur: '#9ff0ff', force: 0.6 }, categorie: 'arcane', palier: 4 },
+  { id: 'pierre_insomnie', nom: 'Pierre de l’insomnie', desc: 'Une stèle violette qui ne s’endort jamais. Elle ouvre le Puits de l’insomnie, le songe le plus dur.', icone: 0, meuble: 112, categorie: 'meuble', palier: 4 },
+  ...RUNES.map((r) => ({ id: r.id, nom: `Rune : ${r.nom}`, desc: r.desc, icone: r.symbole, categorie: 'rune' as const, palier: 3 as const })),
 ];
 
 export const RESSOURCE: Record<string, Ressource> = Object.fromEntries(RESSOURCES.map((r) => [r.id, r]));

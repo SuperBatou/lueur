@@ -3,6 +3,7 @@
 // 2. Chaque ressource a au moins une source et au moins un usage (sauf tisanes, clés, reliques, collections).
 // 3. Simulation de progression : depuis le Bourg, tout le contenu doit être atteignable, sans cercle vicieux.
 //    Un gisement ne donne rien tant que l'outil de son palier n'est pas fabricable (ex. pas de fer sans pioche de cuivre).
+import { RUNES, BATONS } from '../src/data/runes.ts';
 import { RESSOURCES, RESSOURCE } from '../src/data/ressources.ts';
 import { RECETTES, STATIONS } from '../src/data/recettes.ts';
 import { ROYAUMES, GISEMENTS, CREATURES, RELIQUES, GISEMENT, DECORS } from '../src/data/monde.ts';
@@ -341,6 +342,8 @@ for (const m of MEUBLES) {
   if (m.usage?.type === 'production') ajoute(sources, m.usage.ressource, `meuble ${m.id}`);
 }
 for (const id of Object.keys(EQUIPEMENTS)) ajoute(usages, id, 'équipé dans les Songes');
+for (const r of RUNES) ajoute(usages, r.id, 'bâton runique');
+for (const id of Object.keys(BATONS)) if (!EQUIPEMENTS[id]) err(`bâton runique ${id} : pas d’équipement « baton » dans songes.ts`);
 // Les Songes donnent poussière (Ombres), larmes (Ombres majeures) et cristal (Grand Cauchemar).
 for (const r of RESSOURCES) if (r.categorie === 'songe') ajoute(sources, r.id, 'les Songes');
 ajoute(usages, 'poussiere_songe', 'Constellation');

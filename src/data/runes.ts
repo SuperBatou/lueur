@@ -1,0 +1,324 @@
+// Le Bâton runique (v1.0) : on compose une suite de runes dans son bâton, comme une petite partition.
+// Le bâton la joue en boucle pendant un songe : les runes de modification changent le sort qui les suit,
+// les runes de multi-lancer tirent plusieurs sorts d'un coup, les déclencheurs font naître un sort d'un autre.
+// Chaque rune coûte du mana et ajoute du délai : un bâton trop chargé s'essouffle. Moteur : src/monde/baguette.ts.
+
+export type Element = 'lumiere' | 'givre' | 'braise' | 'foudre' | 'nature';
+export type FormeSort = 'projectile' | 'onde' | 'chute' | 'zone' | 'chaine' | 'rayon' | 'orbite' | 'piege';
+export type TypeRune = 'sort' | 'modif' | 'multi' | 'declencheur';
+export type Declenchement = 'impact' | 'fin' | 'minuteur';
+
+export const NOM_ELEMENT: Record<Element, string> = { lumiere: 'Lumière', givre: 'Givre', braise: 'Braise', foudre: 'Foudre', nature: 'Nature' };
+export const COULEUR_ELEMENT: Record<Element, number> = { lumiere: 0xffe08a, givre: 0x9fe0ff, braise: 0xff8a4a, foudre: 0xc9b0ff, nature: 0x9fe87a };
+
+/** Ce qu'une rune de modification change au sort qui la suit (tout s'additionne, les « mult » se multiplient). */
+export interface Mods {
+  degats: number;       // dégâts en plus, par coup
+  multDegats: number;   // multiplicateur de dégâts
+  vitesse: number;      // multiplicateur de vitesse du projectile
+  vie: number;          // multiplicateur de durée
+  taille: number;       // multiplicateur de taille (rayon, zone)
+  perce: number;        // Ombres traversées en plus
+  rebonds: number;      // rebonds vers une autre Ombre (et sauts de foudre)
+  eventail: number;     // copies en plus, en éventail
+  anneau: number;       // copies en plus, tout autour
+  chercheur: boolean;   // le projectile vire vers les Ombres
+  fission: number;      // à la fin, se brise en autant d'éclats
+  ralentit: number;     // ms de ralentissement par coup
+  brulure: number;      // part des dégâts infligée en plus en 2 s de brûlure
+  vampire: number;      // PV rendus par coup
+  retour: boolean;      // revient vers le lapin (boomerang)
+  orbite: boolean;      // tourne autour du lapin
+  croissance: number;   // dégâts en plus par seconde de vol (1 = +100 %/s)
+  critique: number;     // chances de coup double, en %
+  chaos: boolean;       // part dans une direction au hasard
+  recul: number;        // repousse les Ombres touchées
+  echo: number;         // le sort est lancé une fois de plus (70 % des dégâts)
+  element?: Element;    // change l'élément du sort
+}
+
+export const MODS_VIDES: Mods = {
+  degats: 0, multDegats: 1, vitesse: 1, vie: 1, taille: 1, perce: 0, rebonds: 0, eventail: 0, anneau: 0, chercheur: false, fission: 0,
+  ralentit: 0, brulure: 0, vampire: 0, retour: false, orbite: false, croissance: 0, critique: 0, chaos: false, recul: 0, echo: 0,
+};
+
+/** Combine deux jeux de modifications (le second s'ajoute au premier). */
+export function fusionner(a: Mods, b: Partial<Mods>): Mods {
+  return {
+    degats: a.degats + (b.degats ?? 0), multDegats: a.multDegats * (b.multDegats ?? 1), vitesse: a.vitesse * (b.vitesse ?? 1),
+    vie: a.vie * (b.vie ?? 1), taille: a.taille * (b.taille ?? 1), perce: a.perce + (b.perce ?? 0), rebonds: a.rebonds + (b.rebonds ?? 0),
+    eventail: a.eventail + (b.eventail ?? 0), anneau: a.anneau + (b.anneau ?? 0), chercheur: a.chercheur || !!b.chercheur,
+    fission: a.fission + (b.fission ?? 0), ralentit: a.ralentit + (b.ralentit ?? 0), brulure: a.brulure + (b.brulure ?? 0),
+    vampire: a.vampire + (b.vampire ?? 0), retour: a.retour || !!b.retour, orbite: a.orbite || !!b.orbite,
+    croissance: a.croissance + (b.croissance ?? 0), critique: a.critique + (b.critique ?? 0), chaos: a.chaos || !!b.chaos,
+    recul: a.recul + (b.recul ?? 0), echo: a.echo + (b.echo ?? 0), element: b.element ?? a.element,
+  };
+}
+
+export interface SortRunique {
+  forme: FormeSort;
+  degats: number;
+  element: Element;
+  rayon: number;        // projectile : rayon de contact ; onde, zone, chute, piège : rayon de l'effet ; rayon : largeur
+  vitesse?: number;     // projectile, orbite
+  vie?: number;         // ms (projectile, zone, piège, orbite)
+  perce?: number;
+  rebonds?: number;     // rebonds de départ (foudre : sauts)
+  explosion?: number;   // éclate à la fin (rayon)
+  ralentit?: number;
+  portee?: number;      // rayon de lune : longueur ; foudre : distance d'un saut
+  recul?: number;
+}
+
+export interface Rune {
+  id: string;            // aussi l'id de la ressource (catégorie « rune »)
+  nom: string;
+  desc: string;
+  type: TypeRune;
+  mana: number;          // négatif : rend du mana
+  delai: number;         // ms ajoutées au délai entre deux tirs (négatif : plus rapide)
+  recharge?: number;     // ms ajoutées à la recharge du bâton
+  symbole: number;       // icône (planche Shikashi) dessinée sur la pierre
+  rarete: 1 | 2 | 3;     // tirage des runes de songe
+  sort?: SortRunique;
+  mods?: Partial<Mods>;
+  tire?: number;         // multi-lancer : nombre de sorts lancés ensemble
+  declencheur?: Declenchement;
+}
+
+export const RUNES: Rune[] = [
+  // ─── Sorts ─────────────────────────────────────────────────────────
+  { id: 'rune_etincelle', nom: 'Étincelle', type: 'sort', mana: 4, delai: 40, symbole: 5, rarete: 1,
+    desc: 'Une petite étincelle rapide. Pas chère : la base de tous les bâtons.',
+    sort: { forme: 'projectile', degats: 7, element: 'lumiere', rayon: 4, vitesse: 270, vie: 900, perce: 1 } },
+  { id: 'rune_dard', nom: 'Dard de givre', type: 'sort', mana: 6, delai: 60, symbole: 349, rarete: 1,
+    desc: 'Un dard glacé très rapide qui ralentit l’Ombre touchée.',
+    sort: { forme: 'projectile', degats: 6, element: 'givre', rayon: 4, vitesse: 330, vie: 800, perce: 1, ralentit: 700 } },
+  { id: 'rune_braise', nom: 'Boule de braise', type: 'sort', mana: 12, delai: 160, symbole: 348, rarete: 1,
+    desc: 'Lente et lourde : elle éclate en fin de course et met le feu autour d’elle.',
+    sort: { forme: 'projectile', degats: 11, element: 'braise', rayon: 6, vitesse: 150, vie: 1000, perce: 1, explosion: 26 } },
+  { id: 'rune_petale', nom: 'Pétale tranchant', type: 'sort', mana: 5, delai: 50, symbole: 193, rarete: 1,
+    desc: 'Un pétale qui traverse trois Ombres d’affilée.',
+    sort: { forme: 'projectile', degats: 7, element: 'nature', rayon: 5, vitesse: 220, vie: 1000, perce: 3 } },
+  { id: 'rune_cristal', nom: 'Éclat de cristal', type: 'sort', mana: 7, delai: 70, symbole: 206, rarete: 1,
+    desc: 'Il rebondit deux fois d’une Ombre à l’autre.',
+    sort: { forme: 'projectile', degats: 8, element: 'lumiere', rayon: 5, vitesse: 210, vie: 1100, perce: 1, rebonds: 2 } },
+  { id: 'rune_luciole', nom: 'Luciole', type: 'sort', mana: 6, delai: 60, symbole: 290, rarete: 1,
+    desc: 'Lente mais têtue : elle cherche les Ombres toute seule pendant longtemps.',
+    sort: { forme: 'projectile', degats: 6, element: 'nature', rayon: 4, vitesse: 120, vie: 3200, perce: 1 } },
+  { id: 'rune_bulle', nom: 'Bulle de rêve', type: 'sort', mana: 5, delai: 80, symbole: 10, rarete: 1,
+    desc: 'Une grosse bulle qui flotte lentement, repousse tout et ne s’arrête jamais. Parfaite pour porter un déclencheur.',
+    sort: { forme: 'projectile', degats: 3, element: 'givre', rayon: 10, vitesse: 60, vie: 2600, perce: 99, recul: 6 } },
+  { id: 'rune_onde', nom: 'Onde de lueur', type: 'sort', mana: 14, delai: 240, symbole: 344, rarete: 1,
+    desc: 'Une vague qui part de l’endroit où le sort est lancé et touche tout autour. Brise les boucliers.',
+    sort: { forme: 'onde', degats: 10, element: 'lumiere', rayon: 46, recul: 10 } },
+  { id: 'rune_etoile', nom: 'Étoile filante', type: 'sort', mana: 22, delai: 380, symbole: 336, rarete: 2,
+    desc: 'Une étoile tombe sur l’Ombre visée et éclate en grand. Brise les boucliers.',
+    sort: { forme: 'chute', degats: 26, element: 'lumiere', rayon: 26, recul: 6 } },
+  { id: 'rune_brume', nom: 'Brume glacée', type: 'sort', mana: 16, delai: 260, symbole: 292, rarete: 2,
+    desc: 'Pose une brume qui ralentit et blesse ce qui s’y trouve pendant 3 secondes.',
+    sort: { forme: 'zone', degats: 5, element: 'givre', rayon: 30, vie: 3000, ralentit: 600 } },
+  { id: 'rune_foudre', nom: 'Arc de foudre', type: 'sort', mana: 10, delai: 120, symbole: 8, rarete: 2,
+    desc: 'Frappe tout de suite l’Ombre la plus proche puis saute sur quatre autres. Les rebonds ajoutent des sauts.',
+    sort: { forme: 'chaine', degats: 9, element: 'foudre', rayon: 3, rebonds: 4, portee: 90 } },
+  { id: 'rune_rayon', nom: 'Rayon de lune', type: 'sort', mana: 14, delai: 160, symbole: 346, rarete: 2,
+    desc: 'Un trait de lumière instantané qui touche tout sur sa ligne.',
+    sort: { forme: 'rayon', degats: 8, element: 'lumiere', rayon: 6, portee: 170 } },
+  { id: 'rune_orbe', nom: 'Orbe gardien', type: 'sort', mana: 12, delai: 150, symbole: 289, rarete: 2,
+    desc: 'Un orbe qui tourne autour de toi pendant 4 secondes et frappe tout ce qu’il croise.',
+    sort: { forme: 'orbite', degats: 7, element: 'lumiere', rayon: 6, vitesse: 3, vie: 4000, perce: 99, recul: 8 } },
+  { id: 'rune_ronce', nom: 'Ronce', type: 'sort', mana: 8, delai: 120, symbole: 49, rarete: 2,
+    desc: 'Plante une ronce là où le sort est lancé : elle griffe les Ombres qui passent pendant 6 secondes.',
+    sort: { forme: 'piege', degats: 12, element: 'nature', rayon: 12, vie: 6000 } },
+
+  // ─── Modifications : elles changent le sort qui les suit ────────────
+  { id: 'rune_puissance', nom: 'Puissance', type: 'modif', mana: 6, delai: 80, symbole: 20, rarete: 1,
+    desc: '+5 dégâts et ×1,2 sur le sort suivant.', mods: { degats: 5, multDegats: 1.2 } },
+  { id: 'rune_hate', nom: 'Hâte', type: 'modif', mana: 2, delai: -80, symbole: 61, rarete: 1,
+    desc: 'Le sort suivant file 60 % plus vite, et le bâton tire plus tôt.', mods: { vitesse: 1.6 } },
+  { id: 'rune_percant', nom: 'Perçant', type: 'modif', mana: 4, delai: 20, symbole: 7, rarete: 1,
+    desc: 'Le sort suivant traverse deux Ombres de plus.', mods: { perce: 2 } },
+  { id: 'rune_rebond', nom: 'Rebond', type: 'modif', mana: 4, delai: 20, symbole: 36, rarete: 1,
+    desc: 'Le sort suivant rebondit deux fois de plus vers une autre Ombre (la foudre saute deux fois de plus).', mods: { rebonds: 2 } },
+  { id: 'rune_chercheur', nom: 'Œil chercheur', type: 'modif', mana: 5, delai: 30, symbole: 2, rarete: 1,
+    desc: 'Le sort suivant vire tout seul vers les Ombres.', mods: { chercheur: true } },
+  { id: 'rune_eventail', nom: 'Éventail', type: 'modif', mana: 7, delai: 60, symbole: 63, rarete: 1,
+    desc: 'Le sort suivant part en trois exemplaires, en éventail (×0,8 dégâts chacun).', mods: { eventail: 2, multDegats: 0.8 } },
+  { id: 'rune_couronne', nom: 'Couronne', type: 'modif', mana: 12, delai: 120, symbole: 57, rarete: 2,
+    desc: 'Le sort suivant part dans six directions à la fois (×0,6 dégâts chacun).', mods: { anneau: 5, multDegats: 0.6 } },
+  { id: 'rune_geant', nom: 'Géant', type: 'modif', mana: 8, delai: 150, symbole: 32, rarete: 1,
+    desc: 'Le sort suivant est deux fois plus gros et frappe ×1,5, mais il est plus lent.', mods: { taille: 2, multDegats: 1.5, vitesse: 0.6 } },
+  { id: 'rune_fission', nom: 'Fission', type: 'modif', mana: 8, delai: 60, symbole: 59, rarete: 2,
+    desc: 'À la fin de sa course, le sort suivant se brise en trois éclats (40 % des dégâts).', mods: { fission: 3 } },
+  { id: 'rune_givre', nom: 'Enchantement de givre', type: 'modif', mana: 4, delai: 20, symbole: 347, rarete: 1,
+    desc: 'Le sort suivant devient de givre et ralentit ce qu’il touche.', mods: { element: 'givre', ralentit: 800 } },
+  { id: 'rune_feu', nom: 'Enchantement de braise', type: 'modif', mana: 5, delai: 20, symbole: 66, rarete: 1,
+    desc: 'Le sort suivant devient de braise et brûle : +60 % de ses dégâts en 2 secondes.', mods: { element: 'braise', brulure: 0.6 } },
+  { id: 'rune_orage', nom: 'Enchantement d’orage', type: 'modif', mana: 5, delai: 20, symbole: 60, rarete: 2,
+    desc: 'Le sort suivant devient de foudre et touche deux fois de plus en rebondissant.', mods: { element: 'foudre', rebonds: 1, critique: 10 } },
+  { id: 'rune_vampire', nom: 'Sang de lune', type: 'modif', mana: 7, delai: 40, symbole: 6, rarete: 2,
+    desc: 'Chaque coup du sort suivant te rend 0,5 PV (×0,9 dégâts).', mods: { vampire: 0.5, multDegats: 0.9 } },
+  { id: 'rune_retour', nom: 'Retour', type: 'modif', mana: 3, delai: 0, symbole: 37, rarete: 1,
+    desc: 'Le sort suivant revient vers toi comme un boomerang (et vit plus longtemps).', mods: { retour: true, vie: 1.4 } },
+  { id: 'rune_orbite', nom: 'Orbite', type: 'modif', mana: 4, delai: 0, symbole: 38, rarete: 2,
+    desc: 'Le sort suivant tourne autour de toi au lieu de partir droit.', mods: { orbite: true, vie: 1.5 } },
+  { id: 'rune_elan', nom: 'Élan', type: 'modif', mana: 4, delai: 20, symbole: 34, rarete: 2,
+    desc: 'Plus le sort suivant vole longtemps, plus il frappe fort (+100 % par seconde).', mods: { croissance: 1 } },
+  { id: 'rune_precision', nom: 'Œil du hibou', type: 'modif', mana: 5, delai: 30, symbole: 50, rarete: 1,
+    desc: '+25 % de chances que le sort suivant frappe double.', mods: { critique: 25 } },
+  { id: 'rune_chaos', nom: 'Chaos', type: 'modif', mana: 0, delai: -100, symbole: 0, rarete: 2,
+    desc: 'Le sort suivant part n’importe où, mais frappe ×1,7.', mods: { chaos: true, multDegats: 1.7 } },
+  { id: 'rune_sablier', nom: 'Sablier', type: 'modif', mana: 3, delai: 30, symbole: 175, rarete: 1,
+    desc: 'Le sort suivant dure deux fois plus longtemps (projectiles, brumes, ronces, orbes).', mods: { vie: 2 } },
+  { id: 'rune_recul', nom: 'Bourrasque', type: 'modif', mana: 2, delai: 0, symbole: 35, rarete: 1,
+    desc: 'Le sort suivant repousse fort les Ombres touchées.', mods: { recul: 14 } },
+  { id: 'rune_echo', nom: 'Écho', type: 'modif', mana: 10, delai: 100, symbole: 337, rarete: 3,
+    desc: 'Le sort suivant est lancé une seconde fois, juste après (70 % des dégâts).', mods: { echo: 1 } },
+
+  // ─── Multi-lancer ──────────────────────────────────────────────────
+  { id: 'rune_double', nom: 'Double', type: 'multi', mana: 2, delai: 0, symbole: 338, rarete: 2, tire: 2,
+    desc: 'Les deux sorts suivants partent ensemble.' },
+  { id: 'rune_triple', nom: 'Triple', type: 'multi', mana: 4, delai: 60, symbole: 339, rarete: 3, tire: 3,
+    desc: 'Les trois sorts suivants partent ensemble.' },
+  { id: 'rune_quadruple', nom: 'Quadruple', type: 'multi', mana: 8, delai: 120, symbole: 340, rarete: 3, tire: 4,
+    desc: 'Les quatre sorts suivants partent ensemble. Attention au mana !' },
+
+  // ─── Déclencheurs : le sort suivant porte le sort d'après ─────────
+  { id: 'rune_declencheur', nom: 'Déclencheur', type: 'declencheur', mana: 6, delai: 40, symbole: 62, rarete: 2, declencheur: 'impact',
+    desc: 'Le sort suivant, au premier contact, lance le sort d’après à l’endroit touché.' },
+  { id: 'rune_minuteur', nom: 'Minuteur', type: 'declencheur', mana: 5, delai: 40, symbole: 343, rarete: 2, declencheur: 'minuteur',
+    desc: 'Une demi-seconde après son départ, le sort suivant lance le sort d’après là où il se trouve.' },
+  { id: 'rune_testament', nom: 'Testament', type: 'declencheur', mana: 5, delai: 40, symbole: 9, rarete: 2, declencheur: 'fin',
+    desc: 'Quand le sort suivant s’éteint, il lance le sort d’après à sa place.' },
+
+  // ─── Runes du bâton ────────────────────────────────────────────────
+  { id: 'rune_offrande', nom: 'Offrande de lumière', type: 'modif', mana: -30, delai: 220, symbole: 291, rarete: 2,
+    desc: 'Rend 30 de mana au bâton, mais allonge le tir. Le sort suivant n’est pas changé.', mods: {} },
+  { id: 'rune_eclair', nom: 'Vif-argent', type: 'modif', mana: 3, delai: -160, recharge: -120, symbole: 336, rarete: 3,
+    desc: 'Le bâton tire beaucoup plus vite et se recharge plus tôt (le sort suivant n’est pas changé).', mods: {} },
+];
+
+export const RUNE: Record<string, Rune> = Object.fromEntries(RUNES.map((r) => [r.id, r]));
+
+/** Couleur du cadre de l'icône, selon le type de rune. */
+export const COULEUR_TYPE: Record<TypeRune, string> = { sort: '#e0a53c', modif: '#5aa0d8', multi: '#6cc070', declencheur: '#d872c0' };
+export const NOM_TYPE: Record<TypeRune, string> = { sort: 'Sort', modif: 'Modification', multi: 'Multi-lancer', declencheur: 'Déclencheur' };
+
+/** Les caractéristiques d'un bâton runique. Sans bâton équipé, on a la Branche de rêve. */
+export interface StatsBaton {
+  nom: string;
+  emplacements: number;
+  mana: number;
+  regen: number;        // mana par seconde
+  delai: number;        // ms entre deux tirs
+  recharge: number;     // ms quand la suite recommence
+  lancer: number;       // sorts lancés par tir (avant multi-lancer)
+  melange?: boolean;    // l'ordre des runes est tiré au hasard à chaque recharge
+}
+export const BATON_DE_BASE: StatsBaton = { nom: 'Branche de rêve', emplacements: 3, mana: 60, regen: 22, delai: 300, recharge: 700, lancer: 1 };
+export const BATONS: Record<string, StatsBaton> = {
+  baton_novice: { nom: 'Bâton du novice', emplacements: 4, mana: 80, regen: 26, delai: 260, recharge: 600, lancer: 1 },
+  baton_cerisier: { nom: 'Bâton de cerisier', emplacements: 5, mana: 110, regen: 32, delai: 230, recharge: 520, lancer: 1 },
+  baton_colibri: { nom: 'Baguette du colibri', emplacements: 4, mana: 90, regen: 48, delai: 70, recharge: 260, lancer: 1 },
+  baton_spectral: { nom: 'Bâton spectral', emplacements: 6, mana: 150, regen: 38, delai: 200, recharge: 480, lancer: 1 },
+  baton_cristal: { nom: 'Bâton de cristal', emplacements: 8, mana: 200, regen: 50, delai: 170, recharge: 420, lancer: 1 },
+  baton_fou: { nom: 'Bâton du rêveur fou', emplacements: 12, mana: 140, regen: 44, delai: 110, recharge: 900, lancer: 1, melange: true },
+  baton_jumeau: { nom: 'Bâton jumeau', emplacements: 7, mana: 180, regen: 46, delai: 220, recharge: 520, lancer: 2 },
+  baton_lueur: { nom: 'Bâton de lueur', emplacements: 10, mana: 320, regen: 70, delai: 140, recharge: 360, lancer: 2 },
+};
+
+/** Runes de songe ramassées pendant une nuit : au plus tant d'emplacements en plus. */
+export const EMPLACEMENTS_SONGE_MAX = 4;
+
+/** Une suite de runes lue par le bâton : un sort et ce qui le change, ou un groupe lancé ensemble. */
+export interface Noeud {
+  sort?: Rune;
+  groupe?: Noeud[];
+  mods: Mods;
+  charge?: { quand: Declenchement; noeud: Noeud };
+}
+
+export interface Lecture { noeuds: Noeud[]; mana: number; delai: number; recharge: number; index: number; boucle: boolean; lues: number }
+
+/**
+ * Lit les runes à partir de `index`, comme le bâton le fait pour un tir. Sans effet de bord : la scène et l'aperçu
+ * du grimoire s'en servent tous les deux. `boucle` : la suite est arrivée au bout (le bâton se recharge).
+ */
+export function lireTir(suite: (string | null)[], index: number, lancer: number): Lecture {
+  const n = suite.length;
+  let i = index, boucle = false, lues = 0, tours = 0;
+  const lecture: Lecture = { noeuds: [], mana: 0, delai: 0, recharge: 0, index, boucle: false, lues: 0 };
+  const suivante = (): Rune | null => {
+    while (tours < 2) {
+      if (i >= n) { i = 0; boucle = true; tours++; if (tours >= 2) return null; }
+      const id = suite[i++];
+      lues++;
+      if (lues > n * 2 + 4) return null;
+      if (id && RUNE[id]) return RUNE[id];
+    }
+    return null;
+  };
+  const lire = (profondeur: number): Noeud | null => {
+    let mods = { ...MODS_VIDES };
+    for (;;) {
+      const r = suivante();
+      if (!r) return null;
+      lecture.mana += r.mana;
+      lecture.delai += r.delai;
+      lecture.recharge += r.recharge ?? 0;
+      if (r.type === 'modif') { mods = fusionner(mods, r.mods ?? {}); continue; }
+      if (r.type === 'sort') return { sort: r, mods };
+      if (r.type === 'multi') {
+        const groupe: Noeud[] = [];
+        for (let k = 0; k < (r.tire ?? 2); k++) { const x = lire(profondeur + 1); if (x) groupe.push(x); }
+        return groupe.length ? { groupe, mods } : null;
+      }
+      // Déclencheur : le premier sort porte le second.
+      const porteur = profondeur < 8 ? lire(profondeur + 1) : null;
+      if (!porteur) return null;
+      const charge = lire(profondeur + 1);
+      if (charge) porter(porteur, { quand: r.declencheur ?? 'impact', noeud: charge });
+      porteur.mods = fusionner(porteur.mods, mods);
+      return porteur;
+    }
+  };
+  for (let k = 0; k < Math.max(1, lancer); k++) {
+    if (boucle && k > 0) break;
+    const x = lire(0);
+    if (x) lecture.noeuds.push(x);
+    else break;
+  }
+  lecture.index = i >= n ? 0 : i;
+  lecture.boucle = boucle || i >= n;
+  lecture.lues = lues;
+  return lecture;
+}
+
+/** Un groupe qui porte une charge : chaque sort du groupe la porte. */
+function porter(n: Noeud, charge: { quand: Declenchement; noeud: Noeud }) {
+  if (n.groupe) for (const x of n.groupe) porter(x, charge);
+  else n.charge = charge;
+}
+
+/** Description courte d'un nœud, pour l'aperçu du grimoire. */
+export function decrireNoeud(n: Noeud): string {
+  if (n.groupe) return `[${n.groupe.map(decrireNoeud).join(' + ')}]`;
+  const m = n.mods;
+  const bouts: string[] = [];
+  if (m.multDegats !== 1 || m.degats) bouts.push(`dégâts ×${(m.multDegats).toFixed(2).replace(/\.?0+$/, '')}${m.degats ? ` +${m.degats}` : ''}`);
+  if (m.eventail) bouts.push(`×${m.eventail + 1} en éventail`);
+  if (m.anneau) bouts.push(`×${m.anneau + 1} en couronne`);
+  if (m.perce) bouts.push(`perce +${m.perce}`);
+  if (m.rebonds) bouts.push(`rebonds +${m.rebonds}`);
+  if (m.chercheur) bouts.push('chercheur');
+  if (m.fission) bouts.push(`fission ${m.fission}`);
+  if (m.retour) bouts.push('retour');
+  if (m.orbite) bouts.push('orbite');
+  if (m.element) bouts.push(NOM_ELEMENT[m.element].toLowerCase());
+  if (m.echo) bouts.push(`écho ×${m.echo}`);
+  if (m.chaos) bouts.push('chaos');
+  const nom = n.sort!.nom + (bouts.length ? ` (${bouts.join(', ')})` : '');
+  if (!n.charge) return nom;
+  const quand = n.charge.quand === 'impact' ? 'au contact' : n.charge.quand === 'fin' ? 'à la fin' : 'après 0,5 s';
+  return `${nom} → ${quand} : ${decrireNoeud(n.charge.noeud)}`;
+}

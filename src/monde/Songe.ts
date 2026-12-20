@@ -12,6 +12,8 @@ import {
 import type { ProfilSonge, ResultatSonge } from '../jeu/jeu.ts';
 import { jouerMusique, suivreZoom, textureHalo } from './commun.ts';
 import type { ChoixSonge } from '../ui/songe-ui.ts';
+import { Baguette, type CoupRune } from './baguette.ts';
+import { EMPLACEMENTS_SONGE_MAX, RUNES, type Element } from '../data/runes.ts';
 
 const T = 16;
 const VITESSE_BASE = 92;
@@ -35,6 +37,9 @@ interface Ennemi {
   flash: number;
   tir: number;         // prochain éclat (Ombres qui tirent)
   mort: boolean;
+  armure: number;
+  bouclier: number;
+  brule?: { fin: number; dps: number; prochain: number };
 }
 
 interface Projectile {
@@ -113,6 +118,9 @@ export class Songe extends Phaser.Scene {
   private fini = false;
   private victoire = false;
   private prochainHud = 0;
+  private baguette!: Baguette;
+  private veille = 0;
+  private emplacementsSonge = 0;     // emplacements ajoutés au bâton pendant cette nuit
 
   constructor() {
     super('Songe');
@@ -126,13 +134,27 @@ export class Songe extends Phaser.Scene {
     this.angleOrbes = 0; this.prochaineVague = 0; this.majeuresLancees = 0; this.boss = null; this.motifs = []; this.charge = null;
     this.invulnerable = 0; this.egide = 0; this.egideImg = null; this.dernierCoup = 0; this.intactMax = 0; this.sortsMax = 0;
     this.ombresDissipees = 0; this.majeuresDissipees = 0; this.butin = {};
-    this.enPause = false; this.fini = false; this.victoire = false; this.prochainHud = 0;
+    this.enPause = false; this.fini = false; this.victoire = false; this.prochainHud = 0; this.emplacementsSonge = 0;
     this.dir.set(1, 0);
   }
 
   create() {
     this.songe = SONGE[this.idSonge];
     this.profil = ctx.jeu.profilSonge();
+    this.veille = ctx.jeu.veilleSonge(this.idSonge);
+    this.baguette = new Baguette({
+      scene: this,
+      tms: () => this.tms,
+      joueur: () => this.joueur,
+      direction: () => this.dir,
+      ennemis: () => this.ennemis,
+      blesser: (e, degats, coup) => this.blesser(e as Ennemi, degats, coup.recul ?? 0, true, coup),
+      soigner: (pv) => { this.pv = Math.min(this.pvMax, this.pv + pv); },
+      bonusDegats: () => this.bonusDegats(),
+      facteurDelai: () => Math.max(0.3, 1 - (this.profil.recharge + (this.passifs.get('sablier') ?? 0) * 4 + (this.passifs.get('celerite') ?? 0) * 8) / 100),
+      facteurZone: () => this.facteurZone(),
+      bonusMana: () => 1 + (this.passifs.get('puits') ?? 0) * 0.2,
+    }, ctx.jeu.statsBaton(), ctx.jeu.suiteRunes());
     this.pvMax = this.pv = this.profil.pv;
     this.secondeChance = this.profil.secondeChance;
     this.relances = this.profil.relances;
@@ -181,6 +203,7 @@ export class Songe extends Phaser.Scene {
       k.off(Phaser.Input.Keyboard.Events.KEY_DOWN + 'ESC', surEchap);
       document.body.classList.remove('en-songe');
       ctx.songeUi.cacher();
+      this.baguette.detruire();
     });
 
     document.body.classList.add('en-songe');
@@ -360,6 +383,7 @@ export class Songe extends Phaser.Scene {
     this.majBoss();
     this.deplacerEnnemis(dt);
     this.lancerSorts();
+    this.baguette.maj(dt);
     this.deplacerProjectiles(dt);
     this.deplacerEclats(dt);
     this.majBrumes();
@@ -404,7 +428,7 @@ export class Songe extends Phaser.Scene {
     const vague = this.songe.vagues.find((v) => sec >= v.de && sec < v.a);
     if (vague && this.tms >= this.prochaineVague) {
       this.prochaineVague = this.tms + vague.cadence;
-      const lot = Math.max(1, Math.round(vague.lot * this.songe.densite));
+      const lot = Math.max(1, Math.round(vague.lot * this.songe.densite * (1 + this.veille * 0.06)));
       const vivants = this.ennemis.length;
       for (let n = 0; n < lot && vivants + n < MAX_OMBRES; n++) this.creerEnnemi(OMBRE[Phaser.Utils.Array.GetRandom(vague.ombres)], sec);
     }
@@ -440,13 +464,14 @@ export class Songe extends Phaser.Scene {
     const cle = `ombre_${plancheOmbre(def)}`;
     const s = this.add.sprite(p.x, p.y, cle, 0).setOrigin(0.5, 0.85).play(cle);
     s.anims.setProgress(Math.random());
-    const pvMax = Math.round((def.boss ? def.pv : def.pv * (1 + sec / 300)) * this.songe.pv);
+    const pvMax = Math.round((def.boss ? def.pv : def.pv * (1 + sec / 300)) * this.songe.pv * (1 + this.veille * 0.25));
     const teinte = def.teinte ?? (def.majeure ? 0xd9c7ff : null);
     if (teinte !== null) s.setTint(teinte);
     if (def.echelle) s.setScale(def.echelle);
     const e: Ennemi = {
       s, def, pv: pvMax, pvMax, rayon: def.boss ? 10 * (def.echelle ?? 1.6) : def.majeure ? 11 : Math.max(5, def.l / 3),
-      vitesse: def.vitesse * this.songe.vitesse * (0.9 + Math.random() * 0.2), degats: def.degats * this.songe.degats,
+      vitesse: def.vitesse * this.songe.vitesse * (1 + this.veille * 0.02) * (0.9 + Math.random() * 0.2), degats: def.degats * this.songe.degats * (1 + this.veille * 0.15),
+      armure: (def.armure ?? 0) + (def.armure ? Math.floor(this.veille / 2) : 0), bouclier: Math.round((def.bouclier ?? 0) * (1 + this.veille * 0.2)),
       biais: (Math.random() - 0.5) * 0.6, teinte, lent: 0, orbe: 0, flash: 0, mort: false,
       tir: this.tms + (def.tireur ? def.tireur.toutes * (0.5 + Math.random()) : 0),
     };
@@ -585,12 +610,29 @@ export class Songe extends Phaser.Scene {
     this.eclats = garder;
   }
 
-  private blesser(e: Ennemi, degats: number, recul = 0, duLapin = true) {
+  /** Un coup sur une Ombre : élément (résistances), armure, bouclier, coup double. `coup` absent : lumière, coup simple. */
+  private blesser(e: Ennemi, degats: number, recul = 0, duLapin = true, coup?: CoupRune) {
     if (e.mort) return;
-    const critique = duLapin && this.profil.critique > 0 && Math.random() * 100 < this.profil.critique;
+    const element: Element = coup?.element ?? 'lumiere';
+    const zone = !!coup?.zone;
+    if (duLapin && e.bouclier > 0 && !coup?.brulure) {
+      if (zone) { e.bouclier = 0; this.particules.explode(8, e.s.x, e.s.y - 8); }
+      else {
+        e.bouclier--;
+        e.flash = this.tms + 90;
+        e.s.setTint(0x9fd8ff);
+        return;
+      }
+    }
+    if (duLapin) {
+      if (e.def.resiste?.includes(element)) degats *= 0.4;
+      else if (e.def.faible?.includes(element)) degats *= 1.6;
+      if (e.armure > 0 && !coup?.brulure) degats = Math.max(degats * 0.2, degats - e.armure);
+    }
+    const critique = duLapin && Math.random() * 100 < this.profil.critique + (coup?.critique ?? 0);
     e.pv -= critique ? degats * 2 : degats;
     e.flash = this.tms + 90;
-    e.s.setTint(critique ? 0xffe08a : 0xff9a9a);
+    e.s.setTint(critique ? 0xffe08a : coup?.brulure ? 0xffb070 : 0xff9a9a);
     if (recul && !e.def.boss && !e.def.majeure) {
       const dx = e.s.x - this.joueur.x, dy = e.s.y - this.joueur.y;
       const d = Math.hypot(dx, dy) || 1;
@@ -610,8 +652,14 @@ export class Songe extends Phaser.Scene {
     if (e.def.xp) this.lacher('xp', x, y, e.def.xp);
     const chance = this.chance();
     const poussiere = Math.max(1, Math.round(this.songe.butin));
+    if (e.def.scinde && this.ennemis.length < MAX_OMBRES) {
+      for (let k = 0; k < e.def.scinde.n; k++) {
+        const petit = this.creerEnnemi(OMBRE[e.def.scinde.id], this.tms / 1000, { x: x + (k - 0.5) * 12, y: y + (Math.random() - 0.5) * 8, cache: true });
+        petit.s.setScale(0.85);
+      }
+    }
     if (e.def.boss) {
-      Object.entries(this.songe.recompense).forEach(([id, n], k) => this.lacher('objet', x + k * 8, y, n, id));
+      Object.entries(this.songe.recompense).forEach(([id, n], k) => this.lacher('objet', x + k * 8, y, id === 'eclat_runique' ? n + Math.floor(this.veille / 2) : n, id));
       for (let n = 0; n < 6; n++) this.lacher('objet', x + (Math.random() - 0.5) * 40, y + (Math.random() - 0.5) * 30, 3 * poussiere, 'poussiere_songe');
       this.gagner();
       return;
@@ -619,6 +667,7 @@ export class Songe extends Phaser.Scene {
     if (e.def.majeure) {
       this.majeuresDissipees++;
       this.lacher('objet', x, y, this.songe.difficulte >= 3 ? 2 : 1, 'larme_ombre');
+      if (this.songe.difficulte >= 2 || Math.random() < 0.5 || this.veille > 0) this.lacher('objet', x - 4, y - 6, 1 + (this.veille >= 5 ? 1 : 0), 'eclat_runique');
       this.lacher('objet', x + 6, y + 4, 5 * poussiere, 'poussiere_songe');
       if (this.profil.moisson) {
         const essences = ctx.jeu.etat.royaumesOuverts.map((r) => ROYAUME[r].essence).filter(Boolean);
@@ -852,7 +901,7 @@ export class Songe extends Phaser.Scene {
     const anneau = this.add.circle(x, y, rayon, 0xffe9a8, 0).setStrokeStyle(2, 0xffe9a8, 0.9).setDepth(65000).setScale(0.2);
     this.tweens.add({ targets: anneau, scale: 1, alpha: 0, duration: 380, ease: 'Cubic.easeOut', onComplete: () => anneau.destroy() });
     for (const e of [...this.ennemis]) {
-      if (Math.hypot(e.s.x - x, e.s.y - y) < rayon + e.rayon) this.blesser(e, degats, recul);
+      if (Math.hypot(e.s.x - x, e.s.y - y) < rayon + e.rayon) this.blesser(e, degats, recul, true, { element: 'lumiere', zone: true });
     }
   }
 
@@ -864,7 +913,7 @@ export class Songe extends Phaser.Scene {
         etoile.destroy();
         const eclat = this.add.image(x, y, 'halo_doux').setTint(0xffe08a).setDisplaySize(rayon * 2.6, rayon * 2.6).setBlendMode(Phaser.BlendModes.ADD).setDepth(65000);
         this.tweens.add({ targets: eclat, alpha: 0, duration: 380, onComplete: () => eclat.destroy() });
-        for (const e of [...this.ennemis]) if (Math.hypot(e.s.x - x, e.s.y - y) < rayon + e.rayon) this.blesser(e, degats, 6);
+        for (const e of [...this.ennemis]) if (Math.hypot(e.s.x - x, e.s.y - y) < rayon + e.rayon) this.blesser(e, degats, 6, true, { element: 'lumiere', zone: true });
         ctx.son('chop', 0.25);
       },
     });
@@ -881,7 +930,7 @@ export class Songe extends Phaser.Scene {
         for (const e of [...this.ennemis]) {
           if (Math.hypot(e.s.x - b.x, e.s.y - b.y) < b.rayon + e.rayon) {
             e.lent = this.tms + 700;
-            this.blesser(e, b.degats / 2);
+            this.blesser(e, b.degats / 2, 0, true, { element: 'givre', zone: true });
           }
         }
       }
@@ -932,6 +981,12 @@ export class Songe extends Phaser.Scene {
     if (this.passifs.size < this.profil.passifsMax) {
       for (const p of PASSIFS) if (!this.passifs.has(p.id)) opts.push({ type: 'passif', id: p.id, niveau: 1 });
     }
+    // Runes de songe : elles rejoignent le bâton pour cette nuit (un emplacement libre, sinon un emplacement de plus).
+    const placeRune = this.baguette.suite.includes(null) || this.emplacementsSonge < EMPLACEMENTS_SONGE_MAX;
+    if (placeRune) {
+      const tirage = RUNES.flatMap((r) => Array<string>(r.rarete === 1 ? 6 : r.rarete === 2 ? 3 : 1).fill(r.id));
+      for (let k = 0; k < 2; k++) opts.push({ type: 'rune', id: Phaser.Utils.Array.GetRandom(tirage), niveau: 1 });
+    }
     Phaser.Utils.Array.Shuffle(opts);
     const choix = opts.slice(0, this.profil.choix);
     if (!choix.length) choix.push({ type: 'soin', niveau: 0 }, { type: 'poussiere', niveau: 0 });
@@ -964,6 +1019,9 @@ export class Songe extends Phaser.Scene {
     } else if (c.type === 'passif') {
       this.passifs.set(c.id as PassifId, c.niveau);
       if (c.id === 'coeur') { this.pvMax += 20; this.pv += 20; }
+    } else if (c.type === 'rune') {
+      const libre = this.baguette.suite.includes(null);
+      if (this.baguette.ajouterRune(c.id!, EMPLACEMENTS_SONGE_MAX - this.emplacementsSonge) && !libre) this.emplacementsSonge++;
     } else if (c.type === 'soin') {
       this.pv = this.pvMax;
     } else {
@@ -975,7 +1033,8 @@ export class Songe extends Phaser.Scene {
   private async mettreEnPause() {
     if (this.enPause || this.fini) return;
     this.enPause = true;
-    const quitter = await ctx.songeUi.pause();
+    const b = this.baguette;
+    const quitter = await ctx.songeUi.pause({ suite: () => b.suite, echanger: (x, y) => { [b.suite[x], b.suite[y]] = [b.suite[y], b.suite[x]]; b.index = 0; } });
     this.enPause = false;
     if (quitter) void this.finir();
   }
@@ -998,7 +1057,7 @@ export class Songe extends Phaser.Scene {
     this.fini = true;
     for (const r of this.ramassables) if (r.type === 'objet' && r.id && (this.victoire || r.attire)) this.prendre(r);
     const res: ResultatSonge = {
-      temps: this.tms / 1000, niveau: this.niveau, ombres: this.ombresDissipees, majeures: this.majeuresDissipees, songe: this.idSonge,
+      temps: this.tms / 1000, niveau: this.niveau, ombres: this.ombresDissipees, majeures: this.majeuresDissipees, songe: this.idSonge, veille: this.veille,
       victoire: this.victoire, butin: { ...this.butin }, sortsMax: this.sortsMax, intactMax: this.intactMax,
     };
     const bilan = ctx.jeu.terminerSonge(res);
@@ -1016,6 +1075,8 @@ export class Songe extends Phaser.Scene {
       boss: this.boss && !this.boss.mort ? this.boss.pv / this.boss.pvMax : null,
       egide: this.egide > 0 ? this.tms >= this.egide : null,
       nomBoss: OMBRE[this.songe.boss].nom, tempsBoss: this.songe.tempsBoss,
+      baton: { suite: this.baguette.suite, index: this.baguette.index, mana: this.baguette.mana, manaMax: this.baguette.manaMax(), alerte: this.baguette.alerte },
+      veille: this.veille,
     }, force);
   }
 }

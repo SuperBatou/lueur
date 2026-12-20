@@ -600,3 +600,35 @@ body.en-peche #hud-gauche, body.en-peche #hud-droite, body.en-peche #menu { disp
 .recette-hud li.fait-ingr { opacity: 0.55; }
 .recette-hud h4 small { margin-left: auto; color: #4f8a35; }
 .carte-hud.recette-hud.pret { border-color: #4f8a35; }
+
+/* Bâton runique (v1.0) */
+.case-rune { width: 38px; height: 38px; padding: 1px; border-radius: 7px; border: 2px solid var(--c, rgba(111, 88, 184, 0.6)); background: rgba(27, 22, 48, 0.85); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; position: relative; }
+.case-rune .ic { width: 32px; height: 32px; }
+.case-rune.vide { border-style: dashed; opacity: 0.6; }
+.case-rune.courante { box-shadow: 0 0 0 2px #fff, 0 0 10px #ffe08a; }
+.case-rune.choisie { box-shadow: 0 0 0 3px #ffcf5a; transform: translateY(-3px); }
+.songe-baton { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: 60vw; }
+.songe-baton .cases { display: flex; flex-wrap: wrap; gap: 3px; justify-content: flex-end; }
+.songe-baton .case-rune { width: 30px; height: 30px; cursor: default; }
+.songe-baton .case-rune .ic { width: 24px; height: 24px; }
+.songe-baton .mana { width: 220px; background: rgba(27, 22, 48, 0.82); border: 2px solid #6f58b8; border-radius: 8px; padding: 3px 6px; }
+.songe-baton .mana small { font-size: 12px; }
+.songe-baton .alerte { background: rgba(120, 30, 40, 0.85); border-radius: 6px; padding: 2px 6px; font-size: 12px; }
+.songe-temps em.veille { display: block; font-style: normal; color: #ff9fe8; font-size: 12px; }
+.songe-edition { margin: 10px 0; }
+.songe-edition .cases { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
+.songe-edition h3 { margin: 4px 0; }
+.grimoire { background: rgba(43, 35, 64, 0.06); border: 2px solid rgba(111, 88, 184, 0.45); border-radius: 10px; padding: 8px 10px; margin: 10px 0; }
+.grimoire h3 { margin: 0 0 4px; display: flex; align-items: center; gap: 6px; }
+.grimoire .stats-baton { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; margin: 4px 0 8px; }
+.grimoire .stats-baton b { font-size: 15px; }
+.grimoire .cases { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+.grimoire .case-rune { background: #2b2340; }
+.grimoire .reserve { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.grimoire .reserve .case-rune small { position: absolute; right: -4px; bottom: -6px; background: var(--brun); color: #fff; border-radius: 6px; font-size: 11px; padding: 0 4px; }
+.grimoire .reserve h4 { width: 100%; margin: 6px 0 0; font-size: 13px; opacity: 0.8; }
+.grimoire .apercu { margin-top: 8px; font-size: 13px; background: #fffaf0; border-radius: 8px; padding: 6px 8px; }
+.grimoire .apercu ol { margin: 4px 0 0; padding-left: 20px; }
+.grimoire .apercu .alerte { color: #b0402b; font-weight: 700; }
+.veille-songe { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+.veille-songe button { min-width: 30px; }

@@ -3,14 +3,28 @@ import { RESSOURCE } from '../data/ressources.ts';
 import { NIVEAU_MAX_PASSIF, NIVEAU_MAX_SORT, OMBRE, PASSIF, SAVOIR, SONGE, SORT, type PassifId, type SortId } from '../data/songes.ts';
 import type { ResultatSonge } from '../jeu/jeu.ts';
 import { urlIcone } from './icones.ts';
+import { COULEUR_TYPE, NOM_TYPE, RUNE } from '../data/runes.ts';
 
-export interface ChoixSonge { type: 'sort' | 'passif' | 'soin' | 'poussiere'; id?: string; niveau: number }
+export interface ChoixSonge { type: 'sort' | 'passif' | 'soin' | 'poussiere' | 'rune'; id?: string; niveau: number }
 
 export interface EtatHudSonge {
   pv: number; pvMax: number; niveau: number; xp: number; xpBesoin: number; temps: number; ombres: number;
   butin: Record<string, number>; sorts: { id: SortId; niveau: number }[]; passifs: { id: PassifId; niveau: number }[];
   boss: number | null; egide: boolean | null;
   nomBoss: string; tempsBoss: number;
+  baton: { suite: (string | null)[]; index: number; mana: number; manaMax: number; alerte: string };
+  veille: number;
+}
+
+/** La suite du bâton en petites cases : la prochaine rune lue est entourée. */
+export function casesBaton(suite: (string | null)[], index = -1, choisie = -1, action = '') {
+  return suite.map((id, k) => {
+    const r = id ? RUNE[id] : null;
+    const attrs = action ? `data-${action}="${k}"` : '';
+    return `<button class="case-rune ${k === index ? 'courante' : ''} ${k === choisie ? 'choisie' : ''} ${r ? '' : 'vide'}" ${attrs}
+      title="${r ? echapper(`${r.nom} (${NOM_TYPE[r.type]}, ${r.mana} mana) : ${r.desc}`) : 'Emplacement vide'}"
+      style="${r ? `--c:${COULEUR_TYPE[r.type]}` : ''}">${r ? ic(r.id) : ''}</button>`;
+  }).join('');
 }
 
 const ic = (id: string, cls = '') => `<img class="ic ${cls}" src="${urlIcone(id)}" alt="">`;
@@ -60,12 +74,17 @@ export class SongeUI {
       <div class="songe-haut">
         <div class="songe-pv"><label>${ic('coeur')}<b>${Math.ceil(Math.max(0, e.pv))} / ${Math.round(e.pvMax)}</b>${e.egide === null ? '' : `<em class="${e.egide ? 'pret' : ''}" title="Égide">◈</em>`}</label>
           <div class="barre rouge"><div style="width:${Math.max(0, e.pv / e.pvMax * 100)}%"></div></div></div>
-        <div class="songe-temps"><b>${mmss(e.temps)}</b><small>${restant > 0 ? `${echapper(e.nomBoss)} dans ${mmss(restant)}` : `${echapper(e.nomBoss)} !`}</small></div>
+        <div class="songe-temps"><b>${mmss(e.temps)}</b>${e.veille ? `<em class="veille">Veille ${e.veille}</em>` : ''}<small>${restant > 0 ? `${echapper(e.nomBoss)} dans ${mmss(restant)}` : `${echapper(e.nomBoss)} !`}</small></div>
         <div class="songe-compte"><span title="Ombres dissipées">${ic('songes')}<b>${e.ombres}</b></span>
           <span title="Poussière de songe ramassée">${ic('poussiere_songe')}<b>${e.butin.poussiere_songe ?? 0}</b></span>
           ${e.butin.larme_ombre ? `<span title="Larmes d’ombre">${ic('larme_ombre')}<b>${e.butin.larme_ombre}</b></span>` : ''}</div>
       </div>
       ${e.boss !== null ? `<div class="songe-boss"><label>${echapper(e.nomBoss)}</label><div class="barre rouge"><div style="width:${e.boss * 100}%"></div></div></div>` : ''}
+      <div class="songe-baton">
+        <div class="cases">${casesBaton(e.baton.suite, e.baton.index)}</div>
+        <div class="mana"><div class="barre bleu"><div style="width:${Math.max(0, Math.min(100, e.baton.mana / e.baton.manaMax * 100))}%"></div></div><small>${Math.floor(e.baton.mana)} / ${e.baton.manaMax} mana</small></div>
+        ${e.baton.alerte ? `<small class="alerte">${echapper(e.baton.alerte)}</small>` : ''}
+      </div>
       <div class="songe-sorts">
         ${e.sorts.map((s) => `<div class="emplacement" title="${echapper(SORT[s.id].nom)}">${ic(`sort:${s.id}`)}${points(s.niveau, NIVEAU_MAX_SORT)}</div>`).join('')}
         ${e.passifs.length ? '<span class="sep"></span>' : ''}
@@ -106,6 +125,9 @@ export class SongeUI {
       } else if (o.type === 'passif') {
         const p = PASSIF[o.id as PassifId];
         icone = `passif:${p.id}`; nom = p.nom; desc = p.desc; etiquette = o.niveau === 1 ? 'Nouveau passif' : `Passif · niveau ${o.niveau}`;
+      } else if (o.type === 'rune') {
+        const r = RUNE[o.id!];
+        icone = r.id; nom = r.nom; desc = `${r.desc} (${r.mana} mana)`; etiquette = `Rune de songe · ${NOM_TYPE[r.type]}`;
       } else if (o.type === 'soin') {
         icone = 'coeur'; nom = 'Bol de lumière'; desc = 'Tous tes PV reviennent.'; etiquette = 'Soin';
       } else {
@@ -132,13 +154,27 @@ export class SongeUI {
   }
 
   /** Pause : true si on choisit de se réveiller. */
-  pause(): Promise<boolean> {
-    this.ouvrirModale(`<div class="songe-boite petite"><h2>Pause</h2><p>Le songe attend. Si tu te réveilles maintenant, tu gardes tout ce que tu as ramassé.</p>
-      <div class="actions"><button data-a="reprendre" class="grand">Reprendre</button><button data-a="quitter">Se réveiller</button></div></div>`);
+  pause(baton?: { suite: () => (string | null)[]; echanger: (a: number, b: number) => void }): Promise<boolean> {
+    let choisie = -1;
+    const rendre = () => {
+      const edition = baton ? `<div class="songe-edition"><h3>Ton bâton</h3><p class="petit">Clique une rune, puis une autre case, pour les échanger. L’ordre compte : une modification change le sort qui la suit.</p>
+        <div class="cases">${casesBaton(baton.suite(), -1, choisie, 'case')}</div></div>` : '';
+      this.ouvrirModale(`<div class="songe-boite petite"><h2>Pause</h2><p>Le songe attend. Si tu te réveilles maintenant, tu gardes tout ce que tu as ramassé.</p>${edition}
+        <div class="actions"><button data-a="reprendre" class="grand">Reprendre</button><button data-a="quitter">Se réveiller</button></div></div>`);
+    };
+    rendre();
     return new Promise((resoudre) => {
       const fin = (q: boolean) => { this.fermerModale(); resoudre(q); };
       this.modale.onclick = (e) => {
         const b = (e.target as HTMLElement).closest('button');
+        if (b?.dataset.case !== undefined && baton) {
+          const k = Number(b.dataset.case);
+          if (choisie < 0) choisie = k;
+          else { if (choisie !== k) baton.echanger(choisie, k); choisie = -1; }
+          this.son('bip_1', 0.3);
+          rendre();
+          return;
+        }
         if (b?.dataset.a) fin(b.dataset.a === 'quitter');
       };
       this.ecouterClavier((e) => { if (e.key === 'Escape') { e.preventDefault(); fin(false); } });

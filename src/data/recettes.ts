@@ -1,4 +1,5 @@
 import type { Recette, StationId } from './types.ts';
+import { RUNE } from './runes.ts';
 
 const r = (
   id: string, produit: string, quantite: number, entrees: Record<string, number>,
@@ -159,6 +160,64 @@ export const RECETTES: Recette[] = [
   r('banniere_lueur', 'banniere_lueur', 1, { tissu_lune: 2, corde: 40, petale_lueur: 4 }, 'tissage', 12, 22),
   r('puits_corail', 'puits_corail', 1, { corail: 8, pierre_taillee: 120, corde: 30, piece_ancienne: 2 }, 'etabli', 12, 40),
 ];
+
+// ─── Bâton runique (v1.0) : pierres vierges, runes, bâtons, et la pierre du dernier songe ───
+/** Coût de chaque rune, en plus d'une pierre vierge : [station, niveau d'Arcanes, ingrédients]. */
+const COUT_RUNES: Record<string, [StationId, number, Record<string, number>]> = {
+  rune_etincelle: ['autel', 2, { poussiere_songe: 10 }],
+  rune_dard: ['autel', 6, { poussiere_songe: 15, glace: 2 }],
+  rune_braise: ['autel', 4, { poussiere_songe: 15, charbon: 3 }],
+  rune_petale: ['autel', 3, { poussiere_songe: 12, petale: 4 }],
+  rune_cristal: ['bibliotheque', 5, { poussiere_songe: 15, quartz: 2 }],
+  rune_luciole: ['autel', 3, { poussiere_songe: 12, pollen: 4 }],
+  rune_bulle: ['autel', 2, { poussiere_songe: 10, fibre: 6 }],
+  rune_onde: ['autel', 4, { poussiere_songe: 25, essence_florale: 2 }],
+  rune_etoile: ['bibliotheque', 7, { poussiere_songe: 40, larme_ombre: 2, cristal_reve: 1 }],
+  rune_brume: ['bibliotheque', 5, { poussiere_songe: 30, essence_spectrale: 2 }],
+  rune_foudre: ['bibliotheque', 6, { poussiere_songe: 35, lingot_cuivre: 2, larme_ombre: 1 }],
+  rune_rayon: ['bibliotheque', 6, { poussiere_songe: 35, verre: 2, larme_ombre: 1 }],
+  rune_orbe: ['bibliotheque', 5, { poussiere_songe: 30, gemme_brute: 1 }],
+  rune_ronce: ['bibliotheque', 5, { poussiere_songe: 20, bois_spectral: 2 }],
+  rune_puissance: ['bibliotheque', 5, { poussiere_songe: 20, lingot_fer: 1 }],
+  rune_hate: ['autel', 3, { poussiere_songe: 15, pollen: 3 }],
+  rune_percant: ['bibliotheque', 5, { poussiere_songe: 15, minerai_fer: 2 }],
+  rune_rebond: ['autel', 4, { poussiere_songe: 15, resine: 2 }],
+  rune_chercheur: ['bibliotheque', 5, { poussiere_songe: 20, encre: 1 }],
+  rune_eventail: ['bibliotheque', 5, { poussiere_songe: 25, papier: 3 }],
+  rune_couronne: ['bibliotheque', 8, { poussiere_songe: 50, larme_ombre: 3, eclat_runique: 1 }],
+  rune_geant: ['autel', 4, { poussiere_songe: 25, pierre_taillee: 6 }],
+  rune_fission: ['bibliotheque', 7, { poussiere_songe: 40, gemme_taillee: 1, eclat_runique: 1 }],
+  rune_givre: ['bibliotheque', 7, { poussiere_songe: 20, cristal_givre: 1 }],
+  rune_feu: ['bibliotheque', 6, { poussiere_songe: 20, pierre_braise: 1 }],
+  rune_orage: ['bibliotheque', 7, { poussiere_songe: 30, lingot_argent: 1, eclat_runique: 1 }],
+  rune_vampire: ['bibliotheque', 6, { poussiere_songe: 35, fraise: 6, larme_ombre: 2 }],
+  rune_retour: ['autel', 3, { poussiere_songe: 15, bois_cerisier: 3 }],
+  rune_orbite: ['bibliotheque', 6, { poussiere_songe: 30, quartz: 3 }],
+  rune_elan: ['bibliotheque', 6, { poussiere_songe: 30, fil_soie: 2, larme_ombre: 1 }],
+  rune_precision: ['bibliotheque', 5, { poussiere_songe: 20, gemme_brute: 1 }],
+  rune_chaos: ['bibliotheque', 7, { poussiere_songe: 40, larme_ombre: 3, eclat_runique: 1 }],
+  rune_sablier: ['autel', 4, { poussiere_songe: 15, sable: 3 }],
+  rune_recul: ['autel', 2, { poussiere_songe: 12, fibre: 8 }],
+  rune_echo: ['bibliotheque', 9, { poussiere_songe: 80, cristal_reve: 1, eclat_runique: 3 }],
+  rune_double: ['bibliotheque', 6, { poussiere_songe: 40, larme_ombre: 2, eclat_runique: 1 }],
+  rune_triple: ['bibliotheque', 8, { poussiere_songe: 80, cristal_reve: 1, eclat_runique: 3 }],
+  rune_quadruple: ['bibliotheque', 10, { poussiere_songe: 150, cristal_reve: 2, eclat_runique: 6 }],
+  rune_declencheur: ['bibliotheque', 7, { poussiere_songe: 40, larme_ombre: 2, eclat_runique: 2 }],
+  rune_minuteur: ['bibliotheque', 6, { poussiere_songe: 35, lingot_cuivre: 2, eclat_runique: 1 }],
+  rune_testament: ['bibliotheque', 6, { poussiere_songe: 35, larme_ombre: 3, eclat_runique: 1 }],
+  rune_offrande: ['autel', 5, { poussiere_songe: 30, essence_florale: 3, miel: 3 }],
+  rune_eclair: ['bibliotheque', 10, { poussiere_songe: 100, cristal_reve: 2, eclat_runique: 5 }],
+};
+RECETTES.push(
+  r('rune_vierge', 'rune_vierge', 2, { pierre_taillee: 2, fragment_runique: 1 }, 'autel', 2, 6, 'arcanes'),
+  ...Object.entries(COUT_RUNES).map(([id, [station, niveau, cout]]) =>
+    r(id, id, 1, { rune_vierge: 1, ...cout }, station, niveau, 6 + niveau * 2 + (RUNE[id].rarete - 1) * 6, 'arcanes')),
+  r('baton_colibri', 'baton_colibri', 1, { bois_cerisier: 4, pollen: 6, eclat_runique: 2, larme_ombre: 2 }, 'autel', 5, 20, 'arcanes'),
+  r('baton_jumeau', 'baton_jumeau', 1, { bois_spectral: 6, lingot_argent: 2, eclat_runique: 4, larme_ombre: 4 }, 'autel', 7, 30, 'arcanes', 'runes'),
+  r('baton_fou', 'baton_fou', 1, { bois_spectral: 4, larme_ombre: 6, eclat_runique: 6, cristal_reve: 1 }, 'autel', 8, 34, 'arcanes'),
+  r('baton_lueur', 'baton_lueur', 1, { lingot_lueur: 2, cristal_lueur: 3, eclat_runique: 10, cristal_reve: 2 }, 'autel', 12, 60, 'arcanes', 'insomnie'),
+  r('pierre_insomnie', 'pierre_insomnie', 1, { pierre_taillee: 8, cristal_reve: 3, larme_ombre: 8, eclat_runique: 4, lingot_or: 2 }, 'autel', 9, 40, 'arcanes', 'reine'),
+);
 
 export const RECETTE: Record<string, Recette> = Object.fromEntries(RECETTES.map((x) => [x.id, x]));
 

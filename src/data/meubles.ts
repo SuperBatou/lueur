@@ -97,6 +97,7 @@ export const MEUBLES: Meuble[] = [
   { id: 'horloge_etoilee', cadre: 109, pieds: { l: 1, h: 1 }, charme: 9, lueur: '#7d8cff', ou: 'dedans' },
   { id: 'banniere_lueur', cadre: 110, pieds: { l: 1, h: 1 }, charme: 7, lueur: '#9ff0ff' },
   { id: 'puits_corail', cadre: 111, pieds: { l: 3, h: 1 }, charme: 12, ou: 'dehors' },
+  { id: 'pierre_insomnie', cadre: 112, pieds: { l: 1, h: 1 }, charme: 4, lueur: '#9a6bff', usage: { type: 'songes', songe: 'insomnie' } },
 ];
 
 /** Texture et cadre d'un meuble : les cadres 100 et plus sont dans la planche des meubles de l'Aube. */

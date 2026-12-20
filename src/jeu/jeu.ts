@@ -1,6 +1,7 @@
 // Le cœur du jeu, sans Phaser : inventaire, métiers, chantiers, quêtes, série, offrandes.
 // Le monde (Phaser) et l'interface (DOM) appellent ces méthodes et écoutent le bus.
 import { RESSOURCE, RESSOURCES } from '../data/ressources.ts';
+import { BATONS, BATON_DE_BASE, RUNE, type StatsBaton } from '../data/runes.ts';
 import { RECETTE, RECETTES, STATIONS } from '../data/recettes.ts';
 import { CHANTIER, CHANTIERS, NB_ETAPES_TOTAL } from '../data/chantiers.ts';
 import { CREATURES, GISEMENTS, RELIQUES, ROYAUME, ROYAUMES } from '../data/monde.ts';
@@ -37,6 +38,7 @@ const HEURE = 60 * MINUTE;
 
 /** Ce que la scène des Songes rend à la fin d'un songe. */
 export interface ResultatSonge {
+  veille?: number;        // Veille jouée (0 = normale)
   temps: number;          // secondes tenues
   niveau: number;
   ombres: number;         // Ombres dissipées
@@ -1223,6 +1225,73 @@ export class Jeu {
     return id && this.a(id) > 0 ? id : null;
   }
 
+  // ─── Bâton runique (v1.0) ───────────────────────────────────────────
+  /** Caractéristiques du bâton équipé (la Branche de rêve sans bâton). */
+  statsBaton(): StatsBaton {
+    const id = this.equipe('baton');
+    return (id && BATONS[id]) || BATON_DE_BASE;
+  }
+
+  /** La suite de runes du grimoire, à la taille du bâton, sans rune qu'on ne possède plus. */
+  suiteRunes(): (string | null)[] {
+    const n = this.statsBaton().emplacements;
+    const brute = this.etat.songes.runes;
+    const comptes: Record<string, number> = {};
+    const suite: (string | null)[] = [];
+    for (let k = 0; k < n; k++) {
+      const id = brute[k] ?? null;
+      if (id && RUNE[id] && (comptes[id] ?? 0) < this.a(id)) { comptes[id] = (comptes[id] ?? 0) + 1; suite.push(id); }
+      else suite.push(null);
+    }
+    return suite;
+  }
+
+  /** Exemplaires d'une rune encore libres (pas déjà dans le bâton). */
+  runesLibres(id: string) { return this.a(id) - this.suiteRunes().filter((x) => x === id).length; }
+
+  batonArme() { return this.suiteRunes().some((id) => id && RUNE[id]?.type === 'sort'); }
+
+  placerRune(id: string, emplacement?: number) {
+    if (!RUNE[id] || this.runesLibres(id) < 1) return false;
+    const suite = this.suiteRunes();
+    const k = emplacement ?? suite.indexOf(null);
+    if (k < 0 || k >= suite.length) return false;
+    suite[k] = id;
+    this.etat.songes.runes = suite;
+    this.changer();
+    return true;
+  }
+
+  retirerRune(emplacement: number) {
+    const suite = this.suiteRunes();
+    if (!suite[emplacement]) return;
+    suite[emplacement] = null;
+    this.etat.songes.runes = suite;
+    this.changer();
+  }
+
+  echangerRunes(a: number, b: number) {
+    const suite = this.suiteRunes();
+    if (a < 0 || b < 0 || a >= suite.length || b >= suite.length) return;
+    [suite[a], suite[b]] = [suite[b], suite[a]];
+    this.etat.songes.runes = suite;
+    this.changer();
+  }
+
+  viderBaton() { this.etat.songes.runes = []; this.changer(); }
+
+  /** Veille d'un songe : la plus haute permise est celle d'après la meilleure victoire (10 au plus). */
+  veilleMaxPermise(id: SongeId) {
+    const rec = this.etat.songes.parSonge[id];
+    if (!rec?.victoires) return 0;
+    return Math.min(10, (rec.veilleMax ?? 0) + 1);
+  }
+  veilleSonge(id: SongeId) { return Math.min(this.etat.songes.veille[id] ?? 0, this.veilleMaxPermise(id)); }
+  choisirVeille(id: SongeId, v: number) {
+    this.etat.songes.veille[id] = Math.max(0, Math.min(this.veilleMaxPermise(id), v));
+    this.changer();
+  }
+
   /** Sorts qui peuvent sortir au tirage : ceux de base et ceux des grimoires possédés. */
   sortsConnus(): SortId[] {
     const s = new Set<SortId>(SORTS_DE_BASE);
@@ -1312,7 +1381,7 @@ export class Jeu {
     p.choix = Math.max(1, p.choix);
     p.protection = Math.min(60, p.protection);
     p.esquive = Math.min(45, p.esquive);
-    if (!p.depart.includes('etincelle')) p.depart.unshift('etincelle');
+    if (!p.depart.includes('etincelle') && !this.batonArme()) p.depart.unshift('etincelle');
     p.depart = p.depart.slice(0, p.sortsMax);
     return p;
   }
@@ -1337,6 +1406,7 @@ export class Jeu {
     if (r.victoire) rec.victoires++;
     rec.meilleurTemps = Math.max(rec.meilleurTemps, Math.floor(r.temps));
     rec.meilleurNiveau = Math.max(rec.meilleurNiveau, r.niveau);
+    if (r.victoire) rec.veilleMax = Math.max(rec.veilleMax ?? 0, r.veille ?? 0);
     const xp = Math.floor(r.ombres / OMBRES_PAR_XP_ARCANES);
     if (xp) this.gagnerXp('arcanes', xp);
     this.progresser('songe', '', r.ombres);

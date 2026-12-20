@@ -4,7 +4,8 @@
 // (src/data/constellation.ts). Les nombres sont réglables ici ; la scène est dans src/monde/Songe.ts.
 
 export type SortId = 'etincelle' | 'onde' | 'orbes' | 'petales' | 'brume' | 'cristaux' | 'lucioles' | 'etoile';
-export type PassifId = 'bottes' | 'coeur' | 'aimant' | 'sablier' | 'prisme' | 'trefle';
+export type PassifId = 'bottes' | 'coeur' | 'aimant' | 'sablier' | 'prisme' | 'trefle' | 'puits' | 'celerite';
+import type { Element } from './runes.ts';
 export type Emplacement = 'baton' | 'tenue' | 'grimoire';
 
 export const NIVEAU_MAX_SORT = 5;
@@ -57,6 +58,8 @@ export const PASSIFS: Passif[] = [
   { id: 'sablier', nom: 'Sablier', desc: '−7 % de recharge des sorts par niveau', icone: 175 },
   { id: 'prisme', nom: 'Prisme', desc: '+10 % de dégâts par niveau', icone: 207 },
   { id: 'trefle', nom: 'Trèfle', desc: '+15 % de butin par niveau', icone: 191 },
+  { id: 'puits', nom: 'Puits de mana', desc: 'Bâton runique : +20 % de mana et de régénération par niveau', icone: 289 },
+  { id: 'celerite', nom: 'Célérité', desc: 'Bâton runique : −8 % de délai et de recharge par niveau', icone: 61 },
 ];
 export const PASSIF: Record<PassifId, Passif> = Object.fromEntries(PASSIFS.map((p) => [p.id, p])) as Record<PassifId, Passif>;
 
@@ -81,62 +84,71 @@ export interface Ombre {
   boss?: boolean;
   motifs?: MotifBoss[];
   tireur?: { toutes: number; degats: number; vitesse: number }; // lance des éclats lents vers le lapin
+  /** Affinités (v1.0) : un élément résisté ne fait que 40 % des dégâts, un élément craint 160 %. */
+  resiste?: Element[];
+  faible?: Element[];
+  armure?: number;       // retirée de chaque coup (au moins 20 % passent) : les petits coups rapides s'y cassent les dents
+  bouclier?: number;     // coups de projectiles absorbés ; une onde, une étoile, une explosion ou une brume le brise d'un coup
+  scinde?: { id: string; n: number }; // en se dissipant, se sépare en plus petites Ombres
 }
 
 export const OMBRES: Ombre[] = [
   { id: 'cauchemar', nom: 'Petit cauchemar', l: 16, h: 16, pv: 8, vitesse: 30, degats: 5, xp: 1 },
   { id: 'lutin', nom: 'Lutin d’ombre', l: 16, h: 16, pv: 6, vitesse: 52, degats: 4, xp: 1 },
-  { id: 'limace', nom: 'Limace de suie', l: 16, h: 16, pv: 16, vitesse: 18, degats: 6, xp: 2 },
+  { id: 'limace', nom: 'Limace de suie', l: 16, h: 16, pv: 16, vitesse: 18, degats: 6, xp: 2, faible: ['braise'] },
   { id: 'diablotin', nom: 'Diablotin', l: 16, h: 16, pv: 12, vitesse: 46, degats: 6, xp: 2 },
-  { id: 'squelette', nom: 'Squelette rêveur', l: 16, h: 16, pv: 20, vitesse: 34, degats: 8, xp: 2 },
-  { id: 'vase', nom: 'Vase des marais', l: 16, h: 16, pv: 34, vitesse: 22, degats: 9, xp: 3 },
-  { id: 'masque', nom: 'Masque d’ombre', l: 16, h: 23, pv: 32, vitesse: 36, degats: 10, xp: 3 },
+  { id: 'squelette', nom: 'Squelette rêveur', l: 16, h: 16, pv: 20, vitesse: 34, degats: 8, xp: 2, resiste: ['nature'], faible: ['lumiere'] },
+  { id: 'vase', nom: 'Vase des marais', l: 16, h: 16, pv: 34, vitesse: 22, degats: 9, xp: 3, scinde: { id: 'sol_petit_slime', n: 2 }, resiste: ['nature'] },
+  { id: 'masque', nom: 'Masque d’ombre', l: 16, h: 23, pv: 32, vitesse: 36, degats: 10, xp: 3, bouclier: 3 },
   { id: 'chaman', nom: 'Chaman des songes', l: 16, h: 23, pv: 26, vitesse: 40, degats: 10, xp: 3, tireur: { toutes: 4200, degats: 8, vitesse: 70 } },
-  { id: 'cornu', nom: 'Cornu', l: 16, h: 23, pv: 40, vitesse: 50, degats: 12, xp: 4 },
-  { id: 'givre', nom: 'Spectre de givre', l: 16, h: 16, pv: 55, vitesse: 30, degats: 13, xp: 5 },
+  { id: 'cornu', nom: 'Cornu', l: 16, h: 23, pv: 40, vitesse: 50, degats: 12, xp: 4, armure: 3 },
+  { id: 'givre', nom: 'Spectre de givre', l: 16, h: 16, pv: 55, vitesse: 30, degats: 13, xp: 5, resiste: ['givre'], faible: ['braise'] },
   { id: 'rodeur', nom: 'Rôdeur pâle', l: 16, h: 16, pv: 18, vitesse: 32, degats: 7, xp: 2 },
-  { id: 'boue', nom: 'Boue des songes', l: 16, h: 16, pv: 30, vitesse: 20, degats: 8, xp: 3 },
-  { id: 'grande_limace', nom: 'Grande limace', l: 16, h: 23, pv: 48, vitesse: 17, degats: 10, xp: 4 },
+  { id: 'boue', nom: 'Boue des songes', l: 16, h: 16, pv: 30, vitesse: 20, degats: 8, xp: 3, scinde: { id: 'sol_petit_slime', n: 2 } },
+  { id: 'grande_limace', nom: 'Grande limace', l: 16, h: 23, pv: 48, vitesse: 17, degats: 10, xp: 4, scinde: { id: 'limace', n: 2 }, faible: ['braise'] },
   { id: 'tisseur', nom: 'Tisseur de cauchemars', l: 16, h: 23, pv: 28, vitesse: 24, degats: 9, xp: 4, tireur: { toutes: 3200, degats: 9, vitesse: 80 } },
-  { id: 'citrouille', nom: 'Citrouille hantée', l: 16, h: 23, pv: 36, vitesse: 44, degats: 11, xp: 4 },
-  { id: 'brute', nom: 'Brute d’ombre', l: 16, h: 23, pv: 62, vitesse: 33, degats: 14, xp: 5 },
-  { id: 'grinche', nom: 'Grinche', l: 16, h: 23, pv: 34, vitesse: 58, degats: 10, xp: 4 },
-  { id: 'colosse', nom: 'Colosse endormi', l: 32, h: 36, pv: 260, vitesse: 26, degats: 16, xp: 20, majeure: true },
-  { id: 'ogre', nom: 'Ogre des cauchemars', l: 32, h: 36, pv: 420, vitesse: 30, degats: 20, xp: 30, majeure: true },
+  { id: 'citrouille', nom: 'Citrouille hantée', l: 16, h: 23, pv: 36, vitesse: 44, degats: 11, xp: 4, faible: ['givre'], resiste: ['braise'] },
+  { id: 'brute', nom: 'Brute d’ombre', l: 16, h: 23, pv: 62, vitesse: 33, degats: 14, xp: 5, armure: 5 },
+  { id: 'grinche', nom: 'Grinche', l: 16, h: 23, pv: 34, vitesse: 58, degats: 10, xp: 4, resiste: ['foudre'] },
+  { id: 'colosse', nom: 'Colosse endormi', l: 32, h: 36, pv: 260, vitesse: 26, degats: 16, xp: 20, majeure: true, armure: 6, bouclier: 6 },
+  { id: 'ogre', nom: 'Ogre des cauchemars', l: 32, h: 36, pv: 420, vitesse: 30, degats: 20, xp: 30, majeure: true, armure: 9, faible: ['givre'] },
   // World of Solaria (Jamie Brownhill, Enemies 01b) : une rangée de face, 4 cadres de 16 px.
   { id: 'sol_petit_slime', nom: 'Gouttelette', l: 16, h: 16, pv: 6, vitesse: 36, degats: 4, xp: 1 },
   { id: 'sol_rat', nom: 'Rat des rêves', l: 16, h: 16, pv: 8, vitesse: 60, degats: 4, xp: 1 },
   { id: 'sol_champignon', nom: 'Champignon grognon', l: 16, h: 16, pv: 12, vitesse: 30, degats: 5, xp: 1 },
   { id: 'sol_slime_vert', nom: 'Gelée verte', l: 16, h: 16, pv: 14, vitesse: 26, degats: 6, xp: 2 },
   { id: 'sol_serpent_vert', nom: 'Couleuvre', l: 16, h: 16, pv: 12, vitesse: 48, degats: 6, xp: 2 },
-  { id: 'sol_slime', nom: 'Gelée des songes', l: 16, h: 16, pv: 20, vitesse: 28, degats: 7, xp: 2 },
+  { id: 'sol_slime', nom: 'Gelée des songes', l: 16, h: 16, pv: 20, vitesse: 28, degats: 7, xp: 2, scinde: { id: 'sol_petit_slime', n: 2 } },
   { id: 'sol_chauve_souris', nom: 'Chauve-souris', l: 16, h: 16, pv: 10, vitesse: 64, degats: 5, xp: 2 },
-  { id: 'sol_fantome', nom: 'Fantôme', l: 16, h: 16, pv: 18, vitesse: 38, degats: 7, xp: 2 },
-  { id: 'sol_fantome_vert', nom: 'Feu follet', l: 16, h: 16, pv: 22, vitesse: 44, degats: 8, xp: 3 },
+  { id: 'sol_fantome', nom: 'Fantôme', l: 16, h: 16, pv: 18, vitesse: 38, degats: 7, xp: 2, resiste: ['nature'], faible: ['lumiere'] },
+  { id: 'sol_fantome_vert', nom: 'Feu follet', l: 16, h: 16, pv: 22, vitesse: 44, degats: 8, xp: 3, resiste: ['nature', 'braise'] },
   { id: 'sol_zombie', nom: 'Dormeur', l: 16, h: 16, pv: 30, vitesse: 22, degats: 9, xp: 3 },
-  { id: 'sol_squelette_bleu', nom: 'Squelette bleu', l: 16, h: 16, pv: 28, vitesse: 36, degats: 9, xp: 3 },
-  { id: 'sol_chauve_givre', nom: 'Chauve-souris de givre', l: 16, h: 16, pv: 26, vitesse: 66, degats: 9, xp: 3 },
-  { id: 'sol_champignon_bleu', nom: 'Champignon bleu', l: 16, h: 16, pv: 26, vitesse: 32, degats: 8, xp: 3 },
-  { id: 'sol_slime_bleu', nom: 'Gelée de givre', l: 16, h: 16, pv: 30, vitesse: 24, degats: 9, xp: 3 },
-  { id: 'sol_orbe', nom: 'Orbe qui veille', l: 16, h: 16, pv: 30, vitesse: 28, degats: 9, xp: 3, tireur: { toutes: 4000, degats: 9, vitesse: 76 } },
-  { id: 'sol_gobelin', nom: 'Gobelin des songes', l: 16, h: 16, pv: 34, vitesse: 46, degats: 10, xp: 3 },
-  { id: 'sol_zombie_bleu', nom: 'Dormeur de givre', l: 16, h: 16, pv: 48, vitesse: 24, degats: 12, xp: 4 },
-  { id: 'sol_fantome_mauve', nom: 'Spectre mauve', l: 16, h: 16, pv: 46, vitesse: 40, degats: 12, xp: 4 },
-  { id: 'sol_champignon_mauve', nom: 'Champignon mauve', l: 16, h: 16, pv: 40, vitesse: 34, degats: 11, xp: 4 },
-  { id: 'sol_serpent', nom: 'Serpent d’ombre', l: 16, h: 16, pv: 38, vitesse: 54, degats: 11, xp: 4 },
-  { id: 'sol_chauve_braise', nom: 'Chauve-souris de braise', l: 16, h: 16, pv: 40, vitesse: 70, degats: 12, xp: 4 },
-  { id: 'sol_slime_feu', nom: 'Gelée de braise', l: 16, h: 16, pv: 44, vitesse: 30, degats: 12, xp: 4 },
-  { id: 'sol_champignon_feu', nom: 'Champignon de braise', l: 16, h: 16, pv: 52, vitesse: 36, degats: 13, xp: 5 },
-  { id: 'sol_orbe_feu', nom: 'Orbe de braise', l: 16, h: 16, pv: 50, vitesse: 30, degats: 13, xp: 5, tireur: { toutes: 3600, degats: 12, vitesse: 84 } },
+  { id: 'sol_squelette_bleu', nom: 'Squelette bleu', l: 16, h: 16, pv: 28, vitesse: 36, degats: 9, xp: 3, resiste: ['givre'], faible: ['braise'] },
+  { id: 'sol_chauve_givre', nom: 'Chauve-souris de givre', l: 16, h: 16, pv: 26, vitesse: 66, degats: 9, xp: 3, resiste: ['givre'], faible: ['braise'] },
+  { id: 'sol_champignon_bleu', nom: 'Champignon bleu', l: 16, h: 16, pv: 26, vitesse: 32, degats: 8, xp: 3, resiste: ['givre'], faible: ['braise'] },
+  { id: 'sol_slime_bleu', nom: 'Gelée de givre', l: 16, h: 16, pv: 30, vitesse: 24, degats: 9, xp: 3, resiste: ['givre'], faible: ['braise'], scinde: { id: 'sol_petit_slime', n: 2 } },
+  { id: 'sol_orbe', nom: 'Orbe qui veille', l: 16, h: 16, pv: 30, vitesse: 28, degats: 9, xp: 3, tireur: { toutes: 4000, degats: 9, vitesse: 76 }, bouclier: 2, resiste: ['lumiere'] },
+  { id: 'sol_gobelin', nom: 'Gobelin des songes', l: 16, h: 16, pv: 34, vitesse: 46, degats: 10, xp: 3, armure: 3 },
+  { id: 'sol_zombie_bleu', nom: 'Dormeur de givre', l: 16, h: 16, pv: 48, vitesse: 24, degats: 12, xp: 4, resiste: ['givre'], armure: 3 },
+  { id: 'sol_fantome_mauve', nom: 'Spectre mauve', l: 16, h: 16, pv: 46, vitesse: 40, degats: 12, xp: 4, resiste: ['lumiere'], faible: ['foudre'] },
+  { id: 'sol_champignon_mauve', nom: 'Champignon mauve', l: 16, h: 16, pv: 40, vitesse: 34, degats: 11, xp: 4, resiste: ['nature'], faible: ['braise'] },
+  { id: 'sol_serpent', nom: 'Serpent d’ombre', l: 16, h: 16, pv: 38, vitesse: 54, degats: 11, xp: 4, faible: ['givre'] },
+  { id: 'sol_chauve_braise', nom: 'Chauve-souris de braise', l: 16, h: 16, pv: 40, vitesse: 70, degats: 12, xp: 4, resiste: ['braise'], faible: ['givre'] },
+  { id: 'sol_slime_feu', nom: 'Gelée de braise', l: 16, h: 16, pv: 44, vitesse: 30, degats: 12, xp: 4, resiste: ['braise'], faible: ['givre'], scinde: { id: 'sol_petit_slime', n: 2 } },
+  { id: 'sol_champignon_feu', nom: 'Champignon de braise', l: 16, h: 16, pv: 52, vitesse: 36, degats: 13, xp: 5, resiste: ['braise'], faible: ['givre'], armure: 2 },
+  { id: 'sol_orbe_feu', nom: 'Orbe de braise', l: 16, h: 16, pv: 50, vitesse: 30, degats: 13, xp: 5, tireur: { toutes: 3600, degats: 12, vitesse: 84 }, resiste: ['braise'], bouclier: 3 },
   // Les boss : un par songe.
   { id: 'grand_cauchemar', nom: 'Le Grand Cauchemar', l: 32, h: 36, pv: 3200, vitesse: 34, degats: 25, xp: 0, boss: true, echelle: 1.6,
     motifs: [{ type: 'charge', toutes: 7000 }] },
   { id: 'dormeur_pale', nom: 'Le Dormeur pâle', planche: 'colosse', teinte: 0xcfeedd, echelle: 1.8, l: 32, h: 36, pv: 7000, vitesse: 24, degats: 26, xp: 0, boss: true,
-    motifs: [{ type: 'invocation', toutes: 6500, ombre: 'rodeur', n: 7 }, { type: 'charge', toutes: 11000 }] },
+    motifs: [{ type: 'invocation', toutes: 6500, ombre: 'rodeur', n: 7 }, { type: 'charge', toutes: 11000 }], resiste: ['nature'], faible: ['lumiere'], armure: 4 },
   { id: 'gardien_cristal', nom: 'Le Gardien de cristal', planche: 'ogre', teinte: 0xa8e4ff, echelle: 1.8, l: 32, h: 36, pv: 11000, vitesse: 30, degats: 30, xp: 0, boss: true,
-    motifs: [{ type: 'salve', toutes: 4200, n: 14, degats: 14 }, { type: 'charge', toutes: 9000 }] },
+    motifs: [{ type: 'salve', toutes: 4200, n: 14, degats: 14 }, { type: 'charge', toutes: 9000 }], resiste: ['lumiere', 'givre'], faible: ['foudre'], armure: 8 },
   { id: 'reine_ombres', nom: 'La Reine des Ombres', planche: 'grand_cauchemar', teinte: 0xffb3d9, echelle: 2.1, l: 32, h: 36, pv: 17000, vitesse: 34, degats: 34, xp: 0, boss: true,
-    motifs: [{ type: 'salve', toutes: 3800, n: 18, degats: 16 }, { type: 'invocation', toutes: 7000, ombre: 'grinche', n: 8 }, { type: 'charge', toutes: 8000 }] },
+    motifs: [{ type: 'salve', toutes: 3800, n: 18, degats: 16 }, { type: 'invocation', toutes: 7000, ombre: 'grinche', n: 8 }, { type: 'charge', toutes: 8000 }], resiste: ['braise', 'givre'], armure: 6, bouclier: 40 },
+  { id: 'insomnie', nom: 'L’Insomnie', planche: 'ogre', teinte: 0x9a6bff, echelle: 2.4, l: 32, h: 36, pv: 30000, vitesse: 36, degats: 40, xp: 0, boss: true,
+    motifs: [{ type: 'salve', toutes: 3200, n: 22, degats: 18 }, { type: 'invocation', toutes: 6000, ombre: 'brute', n: 6 }, { type: 'charge', toutes: 7000 }],
+    resiste: ['lumiere'], faible: ['nature'], armure: 10, bouclier: 60 },
 ];
 export const OMBRE: Record<string, Ombre> = Object.fromEntries(OMBRES.map((o) => [o.id, o]));
 /** Planche d'une Ombre (les boss teintés reprennent celle d'une autre). */
@@ -148,7 +160,7 @@ export interface Vague { de: number; a: number; ombres: string[]; cadence: numbe
 /** Décor d'une salle de songe : une image de l'atlas 0x72 (public/assets/songes/donjon.json). */
 export interface DecorSonge { cadre: string; poids: number; bloque?: boolean; lumiere?: boolean }
 
-export type SongeId = 'jardin' | 'brumes' | 'abime' | 'etoiles';
+export type SongeId = 'jardin' | 'brumes' | 'abime' | 'etoiles' | 'insomnie';
 export interface Songe {
   id: SongeId;
   nom: string;
@@ -201,7 +213,7 @@ export const SONGES: Songe[] = [
       { de: 480, a: 99999, ombres: ['squelette', 'masque', 'cornu', 'givre'], cadence: 900, lot: 4 },
     ],
     majeures: [{ t: 150, id: 'colosse' }, { t: 240, id: 'colosse' }, { t: 330, id: 'ogre' }, { t: 400, id: 'colosse' }, { t: 450, id: 'ogre' }],
-    boss: 'grand_cauchemar', tempsBoss: 480, recompense: { cristal_reve: 1, larme_ombre: 2 }, musique: 'calme6',
+    boss: 'grand_cauchemar', tempsBoss: 480, recompense: { cristal_reve: 1, larme_ombre: 2, eclat_runique: 1 }, musique: 'calme6',
     theme: {
       fond: '#140f26', sol: 0xb3a6e0, mur: 0xc9bdf0, bannieres: ['blue', 'yellow'], fontaine: 'blue',
       lumieres: [0xc9b6ff, 0x9fe8ff, 0xffe08a], brume: 0x9d7bff, densiteBrume: 0.4,
@@ -223,7 +235,7 @@ export const SONGES: Songe[] = [
       { de: 480, a: 99999, ombres: ['rodeur', 'squelette', 'citrouille'], cadence: 850, lot: 4 },
     ],
     majeures: [{ t: 130, id: 'colosse' }, { t: 220, id: 'colosse' }, { t: 300, id: 'ogre' }, { t: 370, id: 'colosse' }, { t: 430, id: 'ogre' }, { t: 455, id: 'colosse' }],
-    boss: 'dormeur_pale', tempsBoss: 480, recompense: { cristal_reve: 1, larme_ombre: 3 }, musique: 'calme6',
+    boss: 'dormeur_pale', tempsBoss: 480, recompense: { cristal_reve: 1, larme_ombre: 3, eclat_runique: 2 }, musique: 'calme6',
     theme: {
       fond: '#0f1714', sol: 0xa9c2b4, mur: 0xb8cfc2, bannieres: ['green'], fontaine: 'blue',
       lumieres: [0xbfffe0, 0xe8fff4, 0x9fd8c0], brume: 0xcfeedd, densiteBrume: 0.85,
@@ -245,7 +257,7 @@ export const SONGES: Songe[] = [
       { de: 510, a: 99999, ombres: ['brute', 'grinche', 'givre'], cadence: 850, lot: 4 },
     ],
     majeures: [{ t: 120, id: 'ogre' }, { t: 200, id: 'colosse' }, { t: 280, id: 'ogre' }, { t: 350, id: 'ogre' }, { t: 420, id: 'colosse' }, { t: 470, id: 'ogre' }],
-    boss: 'gardien_cristal', tempsBoss: 510, recompense: { cristal_reve: 2, larme_ombre: 4 }, musique: 'calme6',
+    boss: 'gardien_cristal', tempsBoss: 510, recompense: { cristal_reve: 2, larme_ombre: 4, eclat_runique: 3 }, musique: 'calme6',
     theme: {
       fond: '#0a1226', sol: 0x9cbdf0, mur: 0xaec8f5, bannieres: ['blue', 'yellow'], fontaine: 'blue',
       lumieres: [0x8fe3ff, 0xd8f6ff, 0x9fb8ff], brume: 0x6fb4ff, densiteBrume: 0.5,
@@ -267,11 +279,33 @@ export const SONGES: Songe[] = [
       { de: 540, a: 99999, ombres: ['brute', 'cornu', 'grinche'], cadence: 800, lot: 5 },
     ],
     majeures: [{ t: 100, id: 'ogre' }, { t: 170, id: 'colosse' }, { t: 240, id: 'ogre' }, { t: 310, id: 'ogre' }, { t: 380, id: 'colosse' }, { t: 440, id: 'ogre' }, { t: 500, id: 'ogre' }],
-    boss: 'reine_ombres', tempsBoss: 540, recompense: { cristal_reve: 3, larme_ombre: 6 }, musique: 'calme6',
+    boss: 'reine_ombres', tempsBoss: 540, recompense: { cristal_reve: 3, larme_ombre: 6, eclat_runique: 4 }, musique: 'calme6',
     theme: {
       fond: '#07051a', sol: 0xd6c6a0, mur: 0xe6d8b6, bannieres: ['yellow', 'red'], fontaine: 'red',
       lumieres: [0xffd36b, 0xfff0c0, 0xffb3d9], brume: 0xffd36b, densiteBrume: 0.35,
       decors: [...DECORS_BASE, { cadre: 'flask_big_yellow', poids: 3, lumiere: true }], colonnes: 1.2,
+    },
+  },
+  {
+    id: 'insomnie', nom: 'Le Puits de l’insomnie', accroche: 'Le songe de ceux qui ne dorment plus. Rien n’y est doux : il faut un bâton runique pensé jusqu’au bout.',
+    pierre: 'pierre_insomnie', difficulte: 5, taille: { l: 52, h: 36 },
+    pv: 5, degats: 2.4, vitesse: 1.2, densite: 1.6, butin: 4.5,
+    vagues: [
+      { de: 0, a: 40, ombres: ['grinche', 'cornu', 'masque'], cadence: 1000, lot: 3 },
+      { de: 40, a: 120, ombres: ['brute', 'citrouille', 'masque', 'tisseur'], cadence: 820, lot: 4 },
+      { de: 120, a: 220, ombres: ['brute', 'givre', 'chaman', 'grande_limace', 'masque'], cadence: 700, lot: 5 },
+      { de: 220, a: 320, ombres: ['brute', 'cornu', 'givre', 'tisseur', 'citrouille', 'masque'], cadence: 600, lot: 6 },
+      { de: 320, a: 440, ombres: ['brute', 'cornu', 'givre', 'grinche', 'grande_limace', 'chaman'], cadence: 520, lot: 7 },
+      { de: 440, a: 600, ombres: ['brute', 'cornu', 'givre', 'masque', 'citrouille', 'tisseur', 'grinche'], cadence: 450, lot: 8 },
+      { de: 600, a: 99999, ombres: ['brute', 'cornu', 'grinche', 'masque'], cadence: 700, lot: 6 },
+    ],
+    majeures: [{ t: 90, id: 'colosse' }, { t: 150, id: 'ogre' }, { t: 210, id: 'ogre' }, { t: 270, id: 'colosse' }, { t: 330, id: 'ogre' },
+      { t: 390, id: 'ogre' }, { t: 450, id: 'colosse' }, { t: 500, id: 'ogre' }, { t: 550, id: 'ogre' }],
+    boss: 'insomnie', tempsBoss: 600, recompense: { cristal_reve: 4, larme_ombre: 8, eclat_runique: 6 }, musique: 'calme6',
+    theme: {
+      fond: '#05010d', sol: 0x8a7fb0, mur: 0x9a8cc4, bannieres: ['red'], fontaine: 'red',
+      lumieres: [0xff6bd5, 0x8f6bff, 0xffffff], brume: 0x5a2a8f, densiteBrume: 0.7,
+      decors: [...DECORS_BASE, { cadre: 'skull', poids: 6 }, { cadre: 'hole', poids: 2 }], colonnes: 1.4,
     },
   },
 ];
@@ -280,6 +314,7 @@ const MELANGE: Record<SongeId, string[][]> = {
   jardin: [['sol_petit_slime', 'sol_rat'], ['sol_petit_slime', 'sol_champignon'], ['sol_champignon', 'sol_slime_vert', 'sol_rat'], ['sol_slime_vert', 'sol_serpent_vert'], ['sol_serpent_vert', 'sol_slime'], ['sol_slime', 'sol_fantome']],
   brumes: [['sol_chauve_souris'], ['sol_fantome', 'sol_chauve_souris'], ['sol_fantome_vert', 'sol_zombie'], ['sol_squelette_bleu', 'sol_zombie'], ['sol_fantome_vert', 'sol_squelette_bleu']],
   abime: [['sol_chauve_givre', 'sol_champignon_bleu'], ['sol_slime_bleu', 'sol_champignon_bleu'], ['sol_orbe', 'sol_gobelin'], ['sol_zombie_bleu', 'sol_orbe'], ['sol_gobelin', 'sol_zombie_bleu']],
+  insomnie: [['sol_fantome_mauve', 'sol_orbe_feu'], ['sol_champignon_feu', 'sol_serpent'], ['sol_orbe_feu', 'sol_zombie_bleu'], ['sol_slime_feu', 'sol_orbe'], ['sol_gobelin', 'sol_fantome_mauve', 'sol_orbe_feu']],
   etoiles: [['sol_fantome_mauve', 'sol_chauve_braise'], ['sol_champignon_mauve', 'sol_serpent'], ['sol_orbe_feu', 'sol_slime_feu'], ['sol_champignon_feu', 'sol_orbe_feu'], ['sol_slime_feu', 'sol_fantome_mauve']],
 };
 for (const s of SONGES) {
@@ -308,6 +343,10 @@ export const EQUIPEMENTS: Record<string, Equipement> = {
   baton_cerisier: { emplacement: 'baton', degats: 30, recharge: 5 },
   baton_spectral: { emplacement: 'baton', degats: 45, recharge: 10 },
   baton_cristal: { emplacement: 'baton', degats: 70, recharge: 15, projectiles: 1 },
+  baton_colibri: { emplacement: 'baton', degats: 20, recharge: 10 },
+  baton_fou: { emplacement: 'baton', degats: 40 },
+  baton_jumeau: { emplacement: 'baton', degats: 50, recharge: 5 },
+  baton_lueur: { emplacement: 'baton', degats: 90, recharge: 20, projectiles: 1 },
   cape_voyageur: { emplacement: 'tenue', pv: 15 },
   robe_petales: { emplacement: 'tenue', pv: 30, vitesse: 8 },
   manteau_brume: { emplacement: 'tenue', pv: 50, vitesse: 12, regen: 0.3 },
@@ -356,6 +395,10 @@ export const SAVOIRS: Savoir[] = [
     texte: 'La Reine n’était qu’une petite peur qui avait grandi toute seule, très longtemps. Elle s’est endormie dans ta lumière. Les Songes du Bourg n’ont plus de reine : ils ont un veilleur.' },
   { id: 'deux_mille', titre: 'Veilleur des rêves', indice: 'Dissipe 2 000 Ombres en tout.', condition: { type: 'ombres', n: 2000 },
     texte: 'Les rêveurs du Bourg dorment mieux depuis que tu veilles. Pour les veilleurs, on cousait jadis l’Habit étoilé.' },
+  { id: 'insomnie', titre: 'Celle qui ne dort jamais', indice: 'Vaincs l’Insomnie, au fond du Puits de l’insomnie.', condition: { type: 'boss', songe: 'insomnie' },
+    texte: 'L’Insomnie s’est enfin couchée. Dans le silence, tu entends les runes chanter entre elles : elles se répondent, se portent, se multiplient. Le Bâton de lueur peut naître.' },
+  { id: 'runes', titre: 'La grammaire des runes', indice: 'Survis dix minutes dans un même songe.', condition: { type: 'temps', s: 600 },
+    texte: 'Une rune seule est un mot. Plusieurs runes à la suite sont une phrase : la modification parle au sort qui la suit, le déclencheur fait naître un sort d’un autre. Tu sais tailler le Bâton jumeau.' },
   { id: 'dix_songes', titre: 'Dix nuits', indice: 'Termine dix songes.', condition: { type: 'songes', n: 10 },
     texte: 'Dix nuits passées dans les Songes. Mira dit que les rêves ont la couleur de ceux qui les traversent : les tiens sont dorés.' },
 ];

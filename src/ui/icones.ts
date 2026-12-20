@@ -5,6 +5,7 @@ import { RESSOURCES } from '../data/ressources.ts';
 import { METIERS } from '../data/quetes.ts';
 import { PASSIFS, SORTS } from '../data/songes.ts';
 import type { Recolor } from '../data/types.ts';
+import { COULEUR_TYPE, RUNE } from '../data/runes.ts';
 
 const COLONNES = 16;
 export const ICONES = new Map<string, { canvas: HTMLCanvasElement; url: string }>();
@@ -52,6 +53,25 @@ function decouper(source: [HTMLImageElement, number, number, number], recolor?: 
   return { canvas: c, url: c.toDataURL() };
 }
 
+/** Icône de rune : une pierre sombre cerclée de la couleur de son type, le symbole gravé au milieu. */
+function iconeRune(planche: HTMLImageElement, id: string) {
+  const r = RUNE[id];
+  const c = document.createElement('canvas');
+  c.width = 32; c.height = 32;
+  const g = c.getContext('2d')!;
+  const couleur = COULEUR_TYPE[r.type];
+  g.fillStyle = '#2b2340';
+  g.strokeStyle = couleur;
+  g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(8, 2); g.lineTo(24, 2); g.lineTo(30, 8); g.lineTo(30, 24); g.lineTo(24, 30); g.lineTo(8, 30); g.lineTo(2, 24); g.lineTo(2, 8); g.closePath();
+  g.fill(); g.stroke();
+  g.globalAlpha = 0.25; g.fillStyle = couleur; g.fillRect(4, 4, 24, 3); g.globalAlpha = 1;
+  g.imageSmoothingEnabled = true;
+  g.drawImage(planche, (r.symbole % COLONNES) * 32, Math.floor(r.symbole / COLONNES) * 32, 32, 32, 5, 5, 22, 22);
+  return { canvas: c, url: c.toDataURL() };
+}
+
 async function charger(url: string) {
   const im = new Image();
   im.src = url;
@@ -64,6 +84,7 @@ export async function preparerIcones(urlPlanche: string, urlRetro: string, urlMe
   const S = (index: number): [HTMLImageElement, number, number, number] =>
     [shikashi, (index % COLONNES) * 32, Math.floor(index / COLONNES) * 32, 32];
   for (const r of RESSOURCES) {
+    if (r.categorie === 'rune' && RUNE[r.id]) { ICONES.set(r.id, iconeRune(shikashi, r.id)); continue; }
     const source: [HTMLImageElement, number, number, number] = r.meuble !== undefined ? (r.meuble >= 100 ? [aube, (r.meuble - 100) * 32, 0, 32] : [meubles, r.meuble * 32, 0, 32])
       : r.ocean ? [ocean, r.ocean[1] * 16, r.ocean[0] * 16, 16]
       : r.retro ? [retro, r.retro[1] * 16, r.retro[0] * 16, 16] : S(r.icone);

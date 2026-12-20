@@ -109,6 +109,7 @@ MEUBLES_AUBE = [
     ("horloge_etoilee", 52, "#7d8cff", 0.6),
     ("banniere_lueur", 32, "#9ff0ff", 0.6),
     ("puits_corail", 34, "#ff8a7a", 0.55),
+    ("pierre_insomnie", 21, "#8f6bff", 0.8),
 ]
 
 

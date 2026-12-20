@@ -25,6 +25,8 @@ import { PALIERS_MINES, etagesDuPalier, palierRiche } from '../data/mines.ts';
 import { EFFET_RELIQUE, ENSEMBLE } from '../data/reliques.ts';
 import { urlIcone } from './icones.ts';
 import { AUTOMATES } from '../data/automates.ts';
+import { COULEUR_TYPE, NOM_TYPE, RUNE, RUNES, decrireNoeud, lireTir } from '../data/runes.ts';
+import { casesBaton } from './songe-ui.ts';
 
 type Panneau = 'sac' | 'carnet' | 'quetes' | 'codex' | 'profil' | 'songes' | 'offrandes' | 'options' | 'echoppe' | 'maison' | 'pecheur' | 'mines' | 'moulin' | `chantier:${string}`;
 type FiltreSac = 'tout' | 'matieres' | 'fabrique' | 'outils' | 'meubles' | 'arcanes' | 'collections';
@@ -47,13 +49,13 @@ const FILTRES_SAC: { id: FiltreSac; nom: string; categories: Categorie[] }[] = [
   { id: 'fabrique', nom: 'Fabriqué', categories: ['raffine', 'composant', 'tisane', 'cle'] },
   { id: 'outils', nom: 'Outils', categories: ['outil', 'equipement'] },
   { id: 'meubles', nom: 'Meubles', categories: ['meuble'] },
-  { id: 'arcanes', nom: 'Arcanes', categories: ['arcane'] },
+  { id: 'arcanes', nom: 'Arcanes', categories: ['arcane', 'rune'] },
   { id: 'collections', nom: 'Collections', categories: ['collection', 'relique'] },
 ];
 const NOM_CATEGORIE: Record<Categorie, string> = {
   bois: 'Bois', mineral: 'Minéral', vegetal: 'Végétal', animal: 'Produit animal', essence: 'Essence', raffine: 'Objet raffiné',
   composant: 'Composant', tisane: 'Tisane', cle: 'Clé de portail', outil: 'Outil', equipement: 'Équipement', meuble: 'Meuble',
-  arcane: 'Équipement des Songes', songe: 'Matière des Songes', relique: 'Relique', collection: 'Collection', monnaie: 'Monnaie',
+  arcane: 'Équipement des Songes', songe: 'Matière des Songes', relique: 'Relique', collection: 'Collection', monnaie: 'Monnaie', rune: 'Rune du bâton',
 };
 const NOM_EMPLACEMENT: Record<Emplacement, string> = { baton: 'Bâton', tenue: 'Tenue', grimoire: 'Grimoire' };
 
@@ -114,6 +116,8 @@ export class UI implements Interface {
   private rechercheCarnet = '';
   /** Recette mise en avant un instant (après « Aller à la recette »). */
   private surligne: string | null = null;
+  /** Grimoire : emplacement choisi (pour échanger deux runes). */
+  private caseRune = -1;
   private ongletEchoppe: 'comptoir' | 'troc' | 'vitrine' = 'comptoir';
   private dialogueOuvert = false;
   /** Dialogues arrivés pendant qu'un autre était ouvert : ils s'enchaînent. */
@@ -1002,7 +1006,7 @@ export class UI implements Interface {
       const rec = e.songes.parSonge[s.id];
       const record = rec ? `<small>${rec.victoires} victoire${rec.victoires > 1 ? 's' : ''} · ${rec.tentatives} nuit${rec.tentatives > 1 ? 's' : ''} · record ${mmss(rec.meilleurTemps)}</small>` : '<small>Jamais visité</small>';
       return `<button class="carte-songe ${s.id === choisi.id ? 'choisi' : ''} ${ouvert ? '' : 'ferme'}" data-action="choisir-songe" data-id="${s.id}" title="${echapper(s.accroche)}">
-        <b>${echapper(s.nom)}</b><span class="etoiles-diff">${'★'.repeat(s.difficulte)}${'☆'.repeat(4 - s.difficulte)}</span>
+        <b>${echapper(s.nom)}</b><span class="etoiles-diff">${'★'.repeat(s.difficulte)}${'☆'.repeat(Math.max(0, 5 - s.difficulte))}</span>
         <small>${echapper(s.accroche)}</small><small>Boss : ${echapper(OMBRE[s.boss].nom)} à ${mmss(s.tempsBoss)} · butin ×${s.butin}</small>${record}${etat}</button>`;
     }).join('');
     const prof = j.profilSonge();
@@ -1027,12 +1031,71 @@ export class UI implements Interface {
       : `<p class="petit">La Constellation se lit à la Lunette des songes. ${e.songes.savoirs.eveil ? 'Fabrique-la à la Forge (verre, cuivre, planches, poussière de songe), puis pose-la dans le Bourg.' : `Termine un premier songe : le savoir « ${echapper(SAVOIR.eveil.titre)} » t’apprendra à la fabriquer.`}</p>`;
     return `<h2>${ic('songes')} Les Songes</h2><div class="contenu songes">
       ${intro}
-      <h3>Les quatre songes</h3><div class="songes-liste">${cartes}</div>${partir}
+      <h3>Les songes</h3><div class="songes-liste">${cartes}</div>${this.blocVeille(choisi.id)}${partir}
       <h3>Équipement des arcanes</h3><div class="emplacements">${emplacements}</div>${resume}
+      ${this.blocGrimoire()}
       <h3>La Constellation</h3>${ciel}
       <h3>Tes nuits</h3><div class="stats"><div><b>${st.songes}</b>songes</div><div><b>${st.victoires}</b>boss vaincus</div>
         <div><b>${mmss(st.meilleurTemps)}</b>plus longue nuit</div><div><b>${st.meilleurNiveau}</b>meilleur niveau</div><div><b>${st.ombres}</b>Ombres dissipées</div>
         <div><b>${Object.keys(e.songes.savoirs).length} / ${SAVOIRS.length}</b>savoirs (Codex)</div></div></div>`;
+  }
+
+  /** Veille du songe choisi : plus dur, plus de butin. */
+  private blocVeille(id: SongeId) {
+    const j = this.jeu;
+    const max = j.veilleMaxPermise(id);
+    if (max <= 0) return '<p class="petit">Vaincs le boss de ce songe pour ouvrir ses Veilles : des nuits plus dures, plus riches en éclats runiques.</p>';
+    const v = j.veilleSonge(id);
+    return `<div class="veille-songe"><b>Veille ${v}</b><button data-action="veille" data-id="${id}" data-n="${v - 1}" ${v <= 0 ? 'disabled' : ''}>−</button>
+      <button data-action="veille" data-id="${id}" data-n="${v + 1}" ${v >= max ? 'disabled' : ''}>+</button>
+      <small>${v ? `Ombres +${v * 25} % de PV, +${v * 15} % de dégâts, plus nombreuses${v >= 2 ? ', mieux armées' : ''} · éclats runiques en plus` : 'Nuit normale'} · jusqu’à ${max}</small></div>`;
+  }
+
+  /** Le grimoire : composer la suite de runes du bâton, avec un aperçu de ce qu'elle lance. */
+  private blocGrimoire() {
+    const j = this.jeu;
+    const stats = j.statsBaton();
+    const suite = j.suiteRunes();
+    const possedees = RUNES.filter((r) => j.a(r.id) > 0);
+    const reserve = (['sort', 'modif', 'multi', 'declencheur'] as const).map((type) => {
+      const liste = possedees.filter((r) => r.type === type).map((r) => {
+        const libres = j.runesLibres(r.id);
+        return `<button class="case-rune" style="--c:${COULEUR_TYPE[r.type]}" data-action="placer-rune" data-id="${r.id}" ${libres ? '' : 'disabled'}
+          title="${echapper(`${r.nom} (${r.mana} mana, délai ${r.delai >= 0 ? '+' : ''}${r.delai} ms) : ${r.desc}`)}">${ic(r.id)}<small>${libres}</small></button>`;
+      }).join('');
+      return liste ? `<h4>${NOM_TYPE[type]}s</h4>${liste}` : '';
+    }).join('');
+    // Aperçu : un cycle complet du bâton
+    const lignes: string[] = [];
+    let index = 0, mana = 0, temps = 0, alerte = '';
+    if (suite.some((id) => id && RUNE[id]?.type === 'sort')) {
+      for (let k = 0; k < 12; k++) {
+        const l = lireTir(suite, index, stats.lancer);
+        if (!l.noeuds.length) break;
+        mana += l.mana;
+        temps += Math.max(35, stats.delai + l.delai);
+        if (l.mana > stats.mana) alerte = `Un tir coûte ${l.mana} de mana : le bâton n’en a que ${stats.mana}, il sera sauté.`;
+        lignes.push(`<li>${l.noeuds.map((n) => echapper(decrireNoeud(n))).join(' <b>+</b> ')} <small>(${l.mana} mana)</small></li>`);
+        index = l.index;
+        if (l.boucle) { temps += Math.max(0, stats.recharge + l.recharge); break; }
+      }
+    }
+    const cycle = temps / 1000;
+    const apercu = lignes.length
+      ? `<div class="apercu"><b>Un tour du bâton</b> : ${lignes.length} tir${lignes.length > 1 ? 's' : ''} en ${cycle.toFixed(2)} s, ${mana} mana (le bâton en regagne ${Math.round(stats.regen * cycle)}).
+        ${mana > stats.regen * cycle + stats.mana ? '<br><span class="alerte">Le mana ne suivra pas longtemps : le bâton s’arrêtera pour souffler.</span>' : ''}
+        ${alerte ? `<br><span class="alerte">${echapper(alerte)}</span>` : ''}<ol>${lignes.join('')}</ol></div>`
+      : `<div class="apercu">Ton bâton n’a pas encore de rune de sort${j.batonArme() ? '' : ' : dans les Songes, l’Étincelle automatique le remplace'}.</div>`;
+    const sansRunes = !possedees.length
+      ? '<p class="petit">Grave des runes à l’Autel des portails et à la Bibliothèque : d’abord des pierres runiques vierges (pierre taillée, fragment runique), puis l’Étincelle, la Bulle, la Bourrasque… Les runes rares demandent des éclats runiques, que lâchent les Ombres majeures et les boss.</p>' : '';
+    return `<div class="grimoire"><h3>${ic('rune_etincelle')} Bâton runique : ${echapper(stats.nom)}</h3>
+      <div class="stats-baton"><span><b>${stats.emplacements}</b> emplacements</span><span><b>${stats.mana}</b> mana</span><span><b>${stats.regen}</b> mana/s</span>
+        <span>tir toutes les <b>${stats.delai}</b> ms</span><span>recharge <b>${stats.recharge}</b> ms</span>${stats.lancer > 1 ? `<span><b>${stats.lancer}</b> sorts par tir</span>` : ''}${stats.melange ? '<span><b>mélange</b> ses runes</span>' : ''}</div>
+      <p class="petit">Le bâton lit ses runes de gauche à droite : une <b style="color:${COULEUR_TYPE.modif}">modification</b> change le sort qui la suit, un <b style="color:${COULEUR_TYPE.multi}">multi-lancer</b> tire plusieurs sorts d’un coup, un <b style="color:${COULEUR_TYPE.declencheur}">déclencheur</b> fait naître le sort d’après du premier. Clique une rune de ta réserve pour la poser, clique deux cases pour les échanger, clique deux fois une case pour la vider.</p>
+      <div class="cases">${casesBaton(suite, -1, this.caseRune, 'case-rune').replaceAll('data-case-rune=', 'data-action="case-rune" data-id=')}</div>
+      ${apercu}${sansRunes}
+      <div class="reserve">${reserve}</div>
+      ${suite.some(Boolean) ? '<button data-action="vider-baton">Vider le bâton</button>' : ''}</div>`;
   }
 
   private panneauOffrandes() {
@@ -1108,6 +1171,18 @@ export class UI implements Interface {
       case 'boire': j.boire(id); break;
       case 'fabriquer': this.fabriquer(id, Number(b.dataset.n ?? 1)); break;
       case 'aller-recette': this.allerRecette(id); break;
+      case 'placer-rune': j.placerRune(id, this.caseRune >= 0 ? this.caseRune : undefined); this.caseRune = -1; this.son('bip_1', 0.3); break;
+      case 'case-rune': {
+        const k = Number(id);
+        if (this.caseRune < 0) this.caseRune = k;
+        else if (this.caseRune === k) { j.retirerRune(k); this.caseRune = -1; }
+        else { j.echangerRunes(this.caseRune, k); this.caseRune = -1; }
+        this.son('bip_1', 0.3);
+        this.rendrePanneau();
+        break;
+      }
+      case 'vider-baton': j.viderBaton(); this.caseRune = -1; break;
+      case 'veille': j.choisirVeille(id as SongeId, Number(b.dataset.n)); break;
       case 'epingler-recette': this.basculerEpingleRecette(id); break;
       case 'deposer': {
         const n = j.contribuer(id);

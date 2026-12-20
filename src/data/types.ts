@@ -18,6 +18,7 @@ export type Categorie =
   | 'meuble'                                             // à poser dans le Bourg (src/data/meubles.ts)
   | 'arcane'                                             // bâtons, tenues et grimoires des Songes (src/data/songes.ts)
   | 'songe'                                              // matières rapportées des Songes
+  | 'rune'                                               // runes du bâton runique (src/data/runes.ts)
   | 'relique' | 'collection' | 'monnaie';               // à collectionner
 
 /** Recoloration d'une icône (comme « coloriser » dans un logiciel de dessin). */

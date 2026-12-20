@@ -1,0 +1,501 @@
+// Le bâton runique en jeu : il lit sa suite de runes (src/data/runes.ts) et lance les sorts qu'elle compose.
+// La scène du songe lui prête ses Ombres et sa façon de blesser (HoteBaguette) ; le bâton gère son mana,
+// ses délais, et tous les effets qu'il fait naître (projectiles, ondes, brumes, foudre, ronces…).
+import Phaser from 'phaser';
+import {
+  COULEUR_ELEMENT, MODS_VIDES, RUNE, fusionner, lireTir,
+  type Element, type Mods, type Noeud, type SortRunique, type StatsBaton,
+} from '../data/runes.ts';
+
+export interface CibleRune {
+  s: Phaser.GameObjects.Sprite;
+  rayon: number;
+  mort: boolean;
+  lent: number;
+  brule?: { fin: number; dps: number; prochain: number };
+}
+
+export interface CoupRune { element: Element; zone?: boolean; recul?: number; critique?: number; brulure?: boolean }
+
+export interface HoteBaguette {
+  scene: Phaser.Scene;
+  tms(): number;
+  joueur(): { x: number; y: number };
+  direction(): { x: number; y: number };
+  ennemis(): CibleRune[];
+  blesser(e: CibleRune, degats: number, coup: CoupRune): void;
+  soigner(pv: number): void;
+  /** Multiplicateurs du profil et des passifs : dégâts, délais (recharge), zone, mana. */
+  bonusDegats(): number;
+  facteurDelai(): number;
+  facteurZone(): number;
+  bonusMana(): number;
+}
+
+interface Proj {
+  img: Phaser.GameObjects.Image;
+  x: number; y: number; vx: number; vy: number;
+  vitesse: number;
+  age: number; vie: number;
+  rayon: number;
+  perce: number; rebonds: number;
+  degats: number;
+  s: SortRunique; m: Mods; noeud: Noeud | null;
+  element: Element;
+  touches: Map<CibleRune, number>;  // Ombre -> prochain coup possible
+  cooldown: number;                 // perce infinie : délai entre deux coups sur la même Ombre
+  angleOrbite: number; rayonOrbite: number;
+  chargeFaite: boolean;
+  profondeur: number;
+  eclats: boolean;                  // éclats de fission : ils ne se brisent plus
+}
+
+interface Zone {
+  img: Phaser.GameObjects.Image;
+  x: number; y: number; rayon: number;
+  fin: number; prochain: number;
+  degats: number;
+  s: SortRunique; m: Mods; noeud: Noeud;
+  element: Element;
+  piege: boolean;
+  touches: Map<CibleRune, number>;
+  chargeFaite: boolean;
+  profondeur: number;
+  debut: number;
+}
+
+const MAX_EFFETS = 420;
+const PORTEE_VISEE = 280;
+
+export class Baguette {
+  suite: (string | null)[];
+  index = 0;
+  mana: number;
+  private prochain = 600;
+  private projs: Proj[] = [];
+  private zones: Zone[] = [];
+  private brules = new Set<CibleRune>();
+  /** Dernier message pour l'interface (mana trop court, bâton vide…). */
+  alerte = '';
+  dernierTir = 0;
+
+  constructor(private h: HoteBaguette, public stats: StatsBaton, suite: (string | null)[]) {
+    this.suite = [...suite];
+    while (this.suite.length < stats.emplacements) this.suite.push(null);
+    this.mana = this.manaMax();
+    if (stats.melange) Phaser.Utils.Array.Shuffle(this.suite);
+  }
+
+  manaMax() { return Math.round(this.stats.mana * this.h.bonusMana()); }
+  regen() { return this.stats.regen * this.h.bonusMana(); }
+  aDesSorts() { return this.suite.some((id) => id && RUNE[id]?.type === 'sort'); }
+
+  /** Ajoute une rune de songe : dans un emplacement libre, sinon dans un emplacement de plus. */
+  ajouterRune(id: string, emplacementsEnPlus: number) {
+    const libre = this.suite.indexOf(null);
+    if (libre >= 0) this.suite[libre] = id;
+    else if (emplacementsEnPlus > 0) this.suite.push(id);
+    else return false;
+    return true;
+  }
+
+  maj(dt: number) {
+    const t = this.h.tms();
+    this.mana = Math.min(this.manaMax(), this.mana + this.regen() * dt / 1000);
+    if (t >= this.prochain) this.tirer(t);
+    this.majProjs(dt, t);
+    this.majZones(t);
+    this.majBrulures(t);
+  }
+
+  detruire() {
+    for (const p of this.projs) p.img.destroy();
+    for (const z of this.zones) z.img.destroy();
+    this.projs = []; this.zones = [];
+  }
+
+  // ─── Lecture et tir ─────────────────────────────────────────────────
+  private tirer(t: number) {
+    if (!this.aDesSorts()) { this.alerte = 'Ton bâton n’a aucune rune de sort.'; this.prochain = t + 1000; return; }
+    const l = lireTir(this.suite, this.index, this.stats.lancer);
+    if (!l.noeuds.length) { this.index = 0; this.prochain = t + 300; return; }
+    if (l.mana > this.manaMax()) {
+      // Comme un sort trop lourd pour le bâton : on le saute, et on le dit.
+      this.alerte = `Ce tir coûte ${l.mana} de mana : ton bâton n’en a que ${this.manaMax()}.`;
+      this.index = l.index;
+      this.prochain = t + 400;
+      return;
+    }
+    if (l.mana > this.mana) { this.alerte = 'Mana à sec…'; this.prochain = t + 60; return; }
+    this.alerte = '';
+    this.mana = Math.min(this.manaMax(), this.mana - l.mana);
+    this.index = l.index;
+    const j = this.h.joueur();
+    const angle = this.viser(j.x, j.y);
+    for (const n of l.noeuds) this.lancer(n, j.x, j.y - 6, angle, 0, 1);
+    const f = this.h.facteurDelai();
+    let attente = Math.max(35, (this.stats.delai + l.delai) * f);
+    if (l.boucle) {
+      attente += Math.max(0, (this.stats.recharge + l.recharge) * f);
+      this.index = 0;
+      if (this.stats.melange) Phaser.Utils.Array.Shuffle(this.suite);
+    }
+    this.prochain = t + attente;
+    this.dernierTir = t;
+  }
+
+  /** Vise l'Ombre la plus proche, sinon droit devant. */
+  private viser(x: number, y: number, sauf?: CibleRune) {
+    const c = this.plusProche(x, y, PORTEE_VISEE, sauf);
+    if (c) return Math.atan2(c.s.y - 6 - y, c.s.x - x);
+    const d = this.h.direction();
+    return Math.atan2(d.y, d.x);
+  }
+
+  private plusProche(x: number, y: number, portee: number, sauf?: CibleRune | Set<CibleRune> | Map<CibleRune, number>) {
+    let meilleur: CibleRune | null = null, dMin = portee;
+    for (const e of this.h.ennemis()) {
+      if (e.mort) continue;
+      if (sauf && (sauf instanceof Set || sauf instanceof Map ? sauf.has(e) : sauf === e)) continue;
+      const d = Math.hypot(e.s.x - x, e.s.y - 6 - y);
+      if (d < dMin) { dMin = d; meilleur = e; }
+    }
+    return meilleur;
+  }
+
+  private effets() { return this.projs.length + this.zones.length; }
+
+  /** Lance un nœud (un sort et ses modifications, ou un groupe) depuis (x, y). */
+  lancer(n: Noeud, x: number, y: number, angle: number, profondeur: number, mult: number) {
+    if (profondeur > 6 || this.effets() > MAX_EFFETS) return;
+    if (n.groupe) {
+      const k0 = (n.groupe.length - 1) / 2;
+      n.groupe.forEach((g, k) => this.lancer({ ...g, mods: fusionner(g.mods, n.mods) }, x, y, angle + (k - k0) * 0.14, profondeur, mult));
+      return;
+    }
+    const m = n.mods;
+    const fois = 1 + m.echo;
+    for (let e = 0; e < fois; e++) {
+      const tir = () => this.lancerUnSort(n, x, y, angle, profondeur, mult * (e > 0 ? 0.7 : 1));
+      if (e === 0) tir(); else this.h.scene.time.delayedCall(130 * e, tir);
+    }
+  }
+
+  private lancerUnSort(n: Noeud, x: number, y: number, angle: number, profondeur: number, mult: number) {
+    const m = n.mods, s = n.sort!.sort!;
+    const angles: number[] = [];
+    if (m.anneau > 0) {
+      const total = m.anneau + 1;
+      for (let k = 0; k < total; k++) angles.push(angle + k / total * Math.PI * 2);
+    } else {
+      const total = m.eventail + 1;
+      const pas = 0.24;
+      for (let k = 0; k < total; k++) angles.push(angle + (k - (total - 1) / 2) * pas);
+    }
+    for (const a0 of angles) {
+      const a = m.chaos ? Math.random() * Math.PI * 2 : a0;
+      const degats = (s.degats + m.degats) * m.multDegats * mult * this.h.bonusDegats();
+      const element = m.element ?? s.element;
+      const forme = m.orbite && (s.forme === 'projectile' || s.forme === 'orbite') ? 'orbite' : s.forme;
+      switch (forme) {
+        case 'projectile': case 'orbite': this.creerProj(n, s, m, x, y, a, degats, element, profondeur, forme === 'orbite'); break;
+        case 'onde': this.onde(n, s, m, x, y, degats, element, profondeur); break;
+        case 'chute': this.chute(n, s, m, x, y, a, degats, element, profondeur); break;
+        case 'zone': case 'piege': this.creerZone(n, s, m, x, y, a, degats, element, profondeur, forme === 'piege'); break;
+        case 'chaine': this.foudre(n, s, m, x, y, degats, element, profondeur); break;
+        case 'rayon': this.rayon(n, s, m, x, y, a, degats, element, profondeur); break;
+      }
+    }
+  }
+
+  /** Coup porté par un sort runique : élément, ralentissement, brûlure, vol de vie. */
+  private toucher(e: CibleRune, degats: number, element: Element, m: Mods, s: SortRunique, zone = false) {
+    const t = this.h.tms();
+    this.h.blesser(e, degats, { element, zone, recul: (s.recul ?? 3) + m.recul, critique: m.critique });
+    const lent = (s.ralentit ?? 0) + m.ralentit;
+    if (lent > 0) e.lent = Math.max(e.lent, t + lent);
+    if (m.brulure > 0 && !e.mort) {
+      const dps = degats * m.brulure / 2;
+      e.brule = { fin: t + 2000, dps: Math.max(dps, e.brule && e.brule.fin > t ? e.brule.dps : 0), prochain: t + 250 };
+      this.brules.add(e);
+    }
+    if (m.vampire > 0) this.h.soigner(m.vampire);
+  }
+
+  private declencher(p: { noeud: Noeud | null; chargeFaite: boolean; profondeur: number }, quand: 'impact' | 'fin' | 'minuteur', x: number, y: number, sauf?: CibleRune) {
+    const c = p.noeud?.charge;
+    if (!c || p.chargeFaite || c.quand !== quand) return;
+    p.chargeFaite = true;
+    this.lancer(c.noeud, x, y, this.viser(x, y, sauf), p.profondeur + 1, 1);
+  }
+
+  // ─── Projectiles (et orbes) ─────────────────────────────────────────
+  private creerProj(n: Noeud | null, s: SortRunique, m: Mods, x: number, y: number, a: number, degats: number, element: Element,
+    profondeur: number, orbite: boolean, eclats = false) {
+    const taille = m.taille;
+    const rayon = s.rayon * taille;
+    const vitesse = (s.vitesse ?? 200) * m.vitesse;
+    const img = this.imageSort(n?.sort?.id ?? 'rune_etincelle', element, rayon, x, y);
+    const perce = (s.perce ?? 1) + m.perce;
+    const j = this.h.joueur();
+    this.projs.push({
+      img, x, y, vx: Math.cos(a) * vitesse, vy: Math.sin(a) * vitesse, vitesse, age: 0, vie: (s.vie ?? 1000) * m.vie,
+      rayon, perce, rebonds: (s.rebonds ?? 0) + m.rebonds, degats, s, m, noeud: n, element, touches: new Map(),
+      cooldown: perce >= 50 || orbite ? 450 : 0,
+      angleOrbite: Math.atan2(y - j.y, x - j.x) || a, rayonOrbite: orbite ? 30 * Math.sqrt(taille) + 6 : 0,
+      chargeFaite: false, profondeur, eclats,
+    });
+  }
+
+  private imageSort(id: string, element: Element, rayon: number, x: number, y: number) {
+    const sc = this.h.scene;
+    const couleur = COULEUR_ELEMENT[element];
+    let img: Phaser.GameObjects.Image;
+    if (id === 'rune_petale') img = sc.add.image(x, y, 'icone:petale').setDisplaySize(rayon * 3, rayon * 3);
+    else if (id === 'rune_cristal') img = sc.add.image(x, y, 'icone:sort:cristaux').setDisplaySize(rayon * 2.8, rayon * 2.8);
+    else if (id === 'rune_orbe') img = sc.add.image(x, y, 'icone:sort:orbes').setDisplaySize(rayon * 2.6, rayon * 2.6);
+    else if (id === 'rune_bulle') img = sc.add.image(x, y, 'halo_doux').setTint(couleur).setDisplaySize(rayon * 2.6, rayon * 2.6).setAlpha(0.7);
+    else img = sc.add.image(x, y, 'halo_doux').setTint(couleur).setDisplaySize(rayon * 2.8, rayon * 2.8).setBlendMode(Phaser.BlendModes.ADD);
+    if (id === 'rune_petale' || id === 'rune_cristal') img.setTint(couleur === 0xffe08a ? 0xffffff : couleur);
+    return img.setDepth(70000);
+  }
+
+  private majProjs(dt: number, t: number) {
+    const garder: Proj[] = [];
+    const j = this.h.joueur();
+    const avant = this.projs;
+    this.projs = [];  // ce qui naît pendant la boucle (déclencheurs, fission) s'y ajoute
+    for (const p of avant) {
+      p.age += dt;
+      p.vie -= dt;
+      if (p.rayonOrbite) {
+        p.angleOrbite += ((p.s.forme === 'orbite' ? p.s.vitesse ?? 3 : 3.2) * p.m.vitesse) * dt / 1000;
+        p.x = j.x + Math.cos(p.angleOrbite) * p.rayonOrbite;
+        p.y = j.y - 6 + Math.sin(p.angleOrbite) * p.rayonOrbite * 0.85;
+      } else {
+        if (p.m.chercheur || p.noeud?.sort?.id === 'rune_luciole') {
+          const c = this.plusProche(p.x, p.y, 200, p.touches);
+          if (c) {
+            const dx = c.s.x - p.x, dy = c.s.y - 6 - p.y, d = Math.hypot(dx, dy) || 1;
+            const k = Math.min(1, dt / 150);
+            p.vx += (dx / d * p.vitesse - p.vx) * k;
+            p.vy += (dy / d * p.vitesse - p.vy) * k;
+          }
+        }
+        if (p.m.retour && p.age > (p.vie + p.age) * 0.45) {
+          const dx = j.x - p.x, dy = j.y - 6 - p.y, d = Math.hypot(dx, dy) || 1;
+          const k = Math.min(1, dt / 120);
+          p.vx += (dx / d * p.vitesse - p.vx) * k;
+          p.vy += (dy / d * p.vitesse - p.vy) * k;
+          if (d < 8) p.vie = 0;
+        }
+        p.x += p.vx * dt / 1000;
+        p.y += p.vy * dt / 1000;
+      }
+      p.img.setPosition(p.x, p.y);
+      if (p.noeud?.sort?.id === 'rune_petale' || p.noeud?.sort?.id === 'rune_cristal') p.img.rotation += 8 * dt / 1000;
+      if (p.age >= 500) this.declencher(p, 'minuteur', p.x, p.y);
+      // Contacts
+      for (const e of this.h.ennemis()) {
+        if (p.perce <= 0 || p.vie <= 0) break;
+        if (e.mort) continue;
+        const prochain = p.touches.get(e);
+        if (prochain !== undefined && (p.cooldown === 0 || t < prochain)) continue;
+        if (Math.hypot(e.s.x - p.x, e.s.y - 6 - p.y) >= e.rayon + p.rayon) continue;
+        p.touches.set(e, t + p.cooldown);
+        const deg = p.degats * (1 + p.m.croissance * p.age / 1000);
+        this.toucher(e, deg, p.element, p.m, p.s);
+        this.declencher(p, 'impact', p.x, p.y, e);
+        if (p.rebonds > 0 && !p.rayonOrbite) {
+          p.rebonds--;
+          const c = this.plusProche(p.x, p.y, 150, p.touches);
+          if (c) {
+            const a = Math.atan2(c.s.y - 6 - p.y, c.s.x - p.x);
+            p.vx = Math.cos(a) * p.vitesse; p.vy = Math.sin(a) * p.vitesse;
+            p.vie = Math.max(p.vie, 500);
+          } else p.perce--;
+        } else if (p.cooldown === 0) p.perce--;
+      }
+      if (p.vie <= 0 || p.perce <= 0) this.finProj(p);
+      else garder.push(p);
+    }
+    this.projs = [...garder, ...this.projs];
+  }
+
+  private finProj(p: Proj) {
+    p.img.destroy();
+    if (p.s.explosion) this.explosion(p.x, p.y, p.s.explosion * p.m.taille * this.h.facteurZone(), p.degats * 0.8, p.element, p.m, p.s);
+    if (p.m.fission > 0 && !p.eclats) {
+      const base = RUNE.rune_etincelle.sort!;
+      const decal = Math.random() * Math.PI * 2;
+      const m = { ...MODS_VIDES, element: p.element, brulure: p.m.brulure, ralentit: p.m.ralentit, vampire: p.m.vampire, critique: p.m.critique };
+      for (let k = 0; k < p.m.fission; k++) {
+        this.creerProj(null, base, m, p.x, p.y, decal + k / p.m.fission * Math.PI * 2, p.degats * 0.4, p.element, p.profondeur + 1, false, true);
+      }
+    }
+    this.declencher(p, 'fin', p.x, p.y);
+    this.declencher(p, 'impact', p.x, p.y);
+  }
+
+  private explosion(x: number, y: number, rayon: number, degats: number, element: Element, m: Mods, s: SortRunique) {
+    const sc = this.h.scene;
+    const eclat = sc.add.image(x, y, 'halo_doux').setTint(COULEUR_ELEMENT[element]).setDisplaySize(rayon * 2.6, rayon * 2.6)
+      .setBlendMode(Phaser.BlendModes.ADD).setDepth(65000);
+    sc.tweens.add({ targets: eclat, alpha: 0, scale: eclat.scale * 1.2, duration: 320, onComplete: () => eclat.destroy() });
+    for (const e of [...this.h.ennemis()]) {
+      if (!e.mort && Math.hypot(e.s.x - x, e.s.y - y) < rayon + e.rayon) this.toucher(e, degats, element, m, s, true);
+    }
+  }
+
+  // ─── Onde, étoile, foudre, rayon ────────────────────────────────────
+  private onde(n: Noeud, s: SortRunique, m: Mods, x: number, y: number, degats: number, element: Element, profondeur: number) {
+    const sc = this.h.scene;
+    const rayon = s.rayon * m.taille * this.h.facteurZone();
+    const c = COULEUR_ELEMENT[element];
+    const anneau = sc.add.circle(x, y, rayon, c, 0).setStrokeStyle(2, c, 0.9).setDepth(65000).setScale(0.2);
+    sc.tweens.add({ targets: anneau, scale: 1, alpha: 0, duration: 360, ease: 'Cubic.easeOut', onComplete: () => anneau.destroy() });
+    for (const e of [...this.h.ennemis()]) if (!e.mort && Math.hypot(e.s.x - x, e.s.y - y) < rayon + e.rayon) this.toucher(e, degats, element, m, s, true);
+    this.chargeApres(n, x, y, profondeur);
+  }
+
+  /** Les formes instantanées lancent leur charge juste après, au même endroit (quel que soit le déclencheur). */
+  private chargeApres(n: Noeud, x: number, y: number, profondeur: number) {
+    if (!n.charge) return;
+    const c = n.charge;
+    this.h.scene.time.delayedCall(c.quand === 'minuteur' ? 500 : 90, () => this.lancer(c.noeud, x, y, this.viser(x, y), profondeur + 1, 1));
+  }
+
+  private chute(n: Noeud, s: SortRunique, m: Mods, x: number, y: number, a: number, degats: number, element: Element, profondeur: number) {
+    const sc = this.h.scene;
+    const cible = m.chaos ? null : this.plusProche(x, y, 220);
+    const tx = cible ? cible.s.x : x + Math.cos(a) * 70, ty = cible ? cible.s.y - 4 : y + Math.sin(a) * 70;
+    const rayon = s.rayon * m.taille * this.h.facteurZone();
+    const etoile = sc.add.image(tx + 40, ty - 140, 'icone:sort:etoile').setScale(0.4).setDepth(80000);
+    if (element !== 'lumiere') etoile.setTint(COULEUR_ELEMENT[element]);
+    sc.tweens.add({
+      targets: etoile, x: tx, y: ty, duration: 340, ease: 'Quad.easeIn',
+      onComplete: () => {
+        etoile.destroy();
+        this.explosion(tx, ty, rayon, degats, element, m, s);
+        this.chargeApres(n, tx, ty, profondeur);
+      },
+    });
+  }
+
+  private foudre(n: Noeud, s: SortRunique, m: Mods, x: number, y: number, degats: number, element: Element, profondeur: number) {
+    const sc = this.h.scene;
+    const sauts = (s.rebonds ?? 0) + m.rebonds + 1;
+    const portee = (s.portee ?? 90) * m.taille;
+    const touches = new Set<CibleRune>();
+    let px = x, py = y;
+    const g = sc.add.graphics().setDepth(75000).setBlendMode(Phaser.BlendModes.ADD);
+    g.lineStyle(2, COULEUR_ELEMENT[element], 0.95);
+    for (let k = 0; k < sauts; k++) {
+      const c = this.plusProche(px, py, k === 0 ? Math.max(portee, 200) : portee, touches);
+      if (!c) break;
+      touches.add(c);
+      const cx = c.s.x, cy = c.s.y - 6;
+      // Un trait en zigzag
+      g.beginPath(); g.moveTo(px, py);
+      const segs = 4;
+      for (let i = 1; i < segs; i++) g.lineTo(px + (cx - px) * i / segs + (Math.random() - 0.5) * 8, py + (cy - py) * i / segs + (Math.random() - 0.5) * 8);
+      g.lineTo(cx, cy); g.strokePath();
+      this.toucher(c, degats, element, m, s);
+      px = cx; py = cy;
+    }
+    sc.tweens.add({ targets: g, alpha: 0, duration: 220, onComplete: () => g.destroy() });
+    if (touches.size) this.chargeApres(n, px, py, profondeur);
+  }
+
+  private rayon(n: Noeud, s: SortRunique, m: Mods, x: number, y: number, a: number, degats: number, element: Element, profondeur: number) {
+    const sc = this.h.scene;
+    const long = (s.portee ?? 160) * m.taille * Math.max(1, m.vitesse);
+    const larg = s.rayon * m.taille;
+    const fx = x + Math.cos(a) * long, fy = y + Math.sin(a) * long;
+    const g = sc.add.graphics().setDepth(75000).setBlendMode(Phaser.BlendModes.ADD);
+    g.lineStyle(larg, COULEUR_ELEMENT[element], 0.5); g.lineBetween(x, y, fx, fy);
+    g.lineStyle(Math.max(1, larg / 3), 0xffffff, 0.9); g.lineBetween(x, y, fx, fy);
+    sc.tweens.add({ targets: g, alpha: 0, duration: 240, onComplete: () => g.destroy() });
+    const ux = Math.cos(a), uy = Math.sin(a);
+    let premier: { x: number; y: number; d: number } | null = null;
+    for (const e of [...this.h.ennemis()]) {
+      if (e.mort) continue;
+      const ex = e.s.x - x, ey = e.s.y - 6 - y;
+      const proj = ex * ux + ey * uy;
+      if (proj < 0 || proj > long) continue;
+      const dist = Math.abs(ex * uy - ey * ux);
+      if (dist < e.rayon + larg / 2) {
+        this.toucher(e, degats, element, m, s);
+        if (!premier || proj < premier.d) premier = { x: e.s.x, y: e.s.y - 6, d: proj };
+      }
+    }
+    const fin = n.charge?.quand === 'impact' && premier ? premier : { x: fx, y: fy };
+    this.chargeApres(n, fin.x, fin.y, profondeur);
+  }
+
+  // ─── Brumes et ronces ───────────────────────────────────────────────
+  private creerZone(n: Noeud, s: SortRunique, m: Mods, x: number, y: number, a: number, degats: number, element: Element, profondeur: number, piege: boolean) {
+    const sc = this.h.scene;
+    let zx = x, zy = y + (piege ? 6 : 0);
+    if (!piege) {
+      const c = m.chaos ? null : this.plusProche(x, y, 170);
+      zx = c ? c.s.x : x + Math.cos(a) * 40; zy = c ? c.s.y : y + Math.sin(a) * 40;
+    }
+    const rayon = s.rayon * m.taille * this.h.facteurZone();
+    const couleur = COULEUR_ELEMENT[element];
+    const img = piege
+      ? sc.add.image(zx, zy, 'icone:sort:orbes').setTint(0x6fae4a).setDisplaySize(rayon * 1.8, rayon * 1.8).setDepth(zy - 20)
+      : sc.add.image(zx, zy, 'halo_doux').setTint(couleur).setDisplaySize(rayon * 2.4, rayon * 2.4).setAlpha(0).setDepth(zy - 30).setBlendMode(Phaser.BlendModes.ADD);
+    if (!piege) sc.tweens.add({ targets: img, alpha: 0.7, duration: 220 });
+    const t = this.h.tms();
+    this.zones.push({
+      img, x: zx, y: zy, rayon, fin: t + (s.vie ?? 3000) * m.vie, prochain: t, degats, s, m, noeud: n, element, piege,
+      touches: new Map(), chargeFaite: false, profondeur, debut: t,
+    });
+  }
+
+  private majZones(t: number) {
+    const avant = this.zones;
+    this.zones = [];
+    const garder = avant.filter((z) => {
+      if (t - z.debut >= 500) this.declencher(z, 'minuteur', z.x, z.y);
+      if (t >= z.fin) {
+        this.declencher(z, 'fin', z.x, z.y);
+        this.declencher(z, 'impact', z.x, z.y);
+        const img = z.img;
+        this.h.scene.tweens.add({ targets: img, alpha: 0, duration: 250, onComplete: () => img.destroy() });
+        return false;
+      }
+      if (z.piege) {
+        for (const e of this.h.ennemis()) {
+          if (e.mort || (z.touches.get(e) ?? 0) > t) continue;
+          if (Math.hypot(e.s.x - z.x, e.s.y - z.y) < z.rayon + e.rayon) {
+            z.touches.set(e, t + 600);
+            this.toucher(e, z.degats, z.element, z.m, z.s);
+            this.declencher(z, 'impact', z.x, z.y, e);
+          }
+        }
+      } else if (t >= z.prochain) {
+        z.prochain = t + 400;
+        let touche: CibleRune | null = null;
+        for (const e of [...this.h.ennemis()]) {
+          if (!e.mort && Math.hypot(e.s.x - z.x, e.s.y - z.y) < z.rayon + e.rayon) { this.toucher(e, z.degats, z.element, z.m, z.s, true); touche = e; }
+        }
+        if (touche) this.declencher(z, 'impact', z.x, z.y, touche);
+      }
+      return true;
+    });
+    this.zones = [...garder, ...this.zones];
+  }
+
+  private majBrulures(t: number) {
+    for (const e of this.brules) {
+      const b = e.brule;
+      if (e.mort || !b || t >= b.fin) { this.brules.delete(e); if (b && t >= b.fin) e.brule = undefined; continue; }
+      if (t >= b.prochain) {
+        b.prochain = t + 250;
+        this.h.blesser(e, b.dps / 4, { element: 'braise', zone: true, brulure: true });
+      }
+    }
+  }
+}

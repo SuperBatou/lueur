@@ -45,9 +45,13 @@ export interface EtatSonges {
   stats: { songes: number; ombres: number; victoires: number; majeures: number; meilleurTemps: number; meilleurNiveau: number };
   parSonge: Partial<Record<SongeId, RecordSonge>>;
   choisi: SongeId;                           // dernier songe choisi dans le panneau
+  /** Bâton runique : la suite de runes composée dans le grimoire (null = emplacement vide). */
+  runes: (string | null)[];
+  /** Veille choisie pour chaque songe (0 = normale, jusqu'à 10 : plus dur, plus de butin). */
+  veille: Partial<Record<SongeId, number>>;
 }
 
-export interface RecordSonge { tentatives: number; victoires: number; meilleurTemps: number; meilleurNiveau: number }
+export interface RecordSonge { tentatives: number; victoires: number; meilleurTemps: number; meilleurNiveau: number; veilleMax?: number }
 
 export interface Etat {
   version: number;
@@ -154,6 +158,7 @@ export function etatInitial(): Etat {
       constellation: [],
       depense: {},
       savoirs: {},
+      runes: [], veille: {},
       stats: { songes: 0, ombres: 0, victoires: 0, majeures: 0, meilleurTemps: 0, meilleurNiveau: 0 },
       parSonge: {},
       choisi: 'jardin',
