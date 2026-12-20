@@ -10,6 +10,8 @@ import { ROYAUME } from '../data/monde.ts';
 import { RESSOURCE } from '../data/ressources.ts';
 import { EAUX, PROFONDEUR_MAX, type Eau, type EauId, type PoissonEtang } from '../data/peche.ts';
 import { urlIcone } from '../ui/icones.ts';
+import { entrees } from '../entrees.ts';
+import { touche } from '../ui/touches.ts';
 import { jouerMusique } from './commun.ts';
 
 const SURFACE = 96;            // hauteur du ciel au-dessus de l'eau (px)
@@ -147,9 +149,25 @@ export class Peche extends Phaser.Scene {
     const agir = () => { this.demande = true; };
     const partir = () => { if (this.phase === 'pret' || this.phase === 'fini') this.rentrer(); };
     k.on('keydown-E', agir); k.on('keydown-SPACE', agir); k.on('keydown-ESC', partir);
+    // Manette et tactile (v1.4) : A lance et relance, B rentre ; le stick ou le joystick guide l'hameçon.
+    const auBord = () => this.phase === 'pret' || this.phase === 'fini';
+    const retirer = [
+      entrees.definir([
+        { action: 'agir', manette: ['A', 'X'], tactile: { libelle: () => (this.phase === 'pret' ? 'Lancer' : this.phase === 'fini' ? 'Relancer' : '…'), principal: true, visible: auBord } },
+        { action: 'partir', manette: ['B'], tactile: { libelle: this.eau.id === 'etang' ? 'Rentrer' : 'Rive', visible: auBord } },
+        { action: 'menu', manette: ['START'], tactile: { libelle: 'Menu', icone: '☰', haut: true, visible: auBord } },
+      ]),
+      entrees.sur('agir', agir), entrees.sur('partir', partir), entrees.sur('menu', () => { if (auBord()) ctx.ui.menu(); }),
+    ];
+    // Les aides de la pêche suivent la manette, le clavier ou le tactile.
+    let modeVu = entrees.mode;
+    const surMode = () => { if (entrees.mode !== modeVu) { modeVu = entrees.mode; this.majHud(); this.majCarteAide(); } };
+    const veille = this.time.addEvent({ delay: 250, loop: true, callback: surMode });
     document.body.classList.add('en-peche');
     this.creerHud();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      retirer.forEach((f) => f());
+      veille.remove();
       k.off('keydown-E', agir); k.off('keydown-SPACE', agir); k.off('keydown-ESC', partir);
       document.body.classList.remove('en-peche');
       this.hud?.remove();
@@ -303,6 +321,7 @@ export class Peche extends Phaser.Scene {
     if (!bloque) {
       if (t.LEFT.isDown || t.Q.isDown || t.A.isDown) dx -= 1;
       if (t.RIGHT.isDown || t.D.isDown) dx += 1;
+      dx = Phaser.Math.Clamp(dx + entrees.axe().x * 1.2, -1, 1);
     }
     const demande = this.demande && !bloque;
     this.demande = false;
@@ -668,9 +687,10 @@ export class Peche extends Phaser.Scene {
     const plomb = div.querySelector<HTMLElement>('.plomb')!;
     plomb.textContent = this.ignore > 0 ? `Plomb : ignore encore ${this.ignore} poisson${this.ignore > 1 ? 's' : ''}` : '';
     const partir = this.eau.id === 'etang' ? 'rentrer au Bourg' : 'revenir sur la rive';
+    const m = entrees.mode;
     div.querySelector<HTMLElement>('.touches-peche')!.innerHTML =
-      this.phase === 'pret' ? `<b>E</b> lancer la ligne · <b>Échap</b> ${partir}`
-      : this.phase === 'descente' ? '<b>Q</b>/<b>D</b> ou <b>←</b>/<b>→</b> guider l’hameçon'
+      this.phase === 'pret' ? (m === 'tactile' ? 'Lance la ligne, puis guide l’hameçon avec le joystick' : `${this.aide('agir')} lancer la ligne · ${this.aide('retour')} ${partir}`)
+      : this.phase === 'descente' ? (m === 'manette' ? 'Stick gauche : guider l’hameçon' : m === 'tactile' ? 'Joystick : guider l’hameçon' : '<b>Q</b>/<b>D</b> ou <b>←</b>/<b>→</b> guider l’hameçon')
       : this.phase === 'remontee' ? 'Ça remonte ! Guide l’hameçon vers d’autres poissons'
       : '';
   }
@@ -700,9 +720,23 @@ export class Peche extends Phaser.Scene {
             ${nouveaux.has(g.id) ? '<em class="tampon">Nouveau !</em>' : ''}
           </div>`).join('')}</div>` : `<p class="rien">${vide}</p>`}
         ${eclats ? `<p class="bonus"><img src="${urlIcone('eclat')}" alt=""> +${eclats.n} éclats</p>` : ''}
-        <p class="suite"><b>E</b> relancer · <b>Échap</b> ${this.eau.id === 'etang' ? 'rentrer au Bourg' : 'revenir sur la rive'}</p>
+        <p class="suite"></p>
       </div>`;
     carte.classList.remove('cache');
+    this.majCarteAide();
     this.majHud();
+  }
+
+  /** Une touche du clavier (en gras, comme avant) ou un bouton de manette. */
+  private aide(g: 'agir' | 'retour') {
+    return entrees.mode === 'manette' ? touche(g) : `<b>${g === 'agir' ? 'E' : 'Échap'}</b>`;
+  }
+
+  /** La ligne du bas de la carte de prise : relancer, ou rentrer. */
+  private majCarteAide() {
+    const p = this.hud?.querySelector<HTMLElement>('.carte-peche .suite');
+    if (!p) return;
+    const partir = this.eau.id === 'etang' ? 'rentrer au Bourg' : 'revenir sur la rive';
+    p.innerHTML = entrees.mode === 'tactile' ? `« Relancer » ou « ${this.eau.id === 'etang' ? 'Rentrer' : 'Rive'} »` : `${this.aide('agir')} relancer · ${this.aide('retour')} ${partir}`;
   }
 }

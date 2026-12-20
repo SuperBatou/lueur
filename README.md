@@ -14,6 +14,10 @@ npm run skills     # recopie .agents/skills dans .claude/skills
 ## Commandes
 ZQSD / WASD / flèches : se déplacer · E ou Espace : agir (garder pour récolter) · R : ranger un meuble, ou déplacer un arbre ou un rocher du Bourg après la fin · Mines (vue de côté) : Espace ou haut pour sauter, haut/bas sur une échelle pour grimper, E pour agir · Maj : Élan (dès le niveau 5 de Course) · I Sac · C Artisanat (recherche, clic droit sur une recette pour l’épingler) · J Quêtes · K Codex · P Métiers et talents · N Songes · B Atelier du bâton (Tab pendant un songe) · O Offrandes · Échap Options.
 
+**Manette** (Xbox, PlayStation, Switch Pro) : stick ou croix pour bouger · A agir · B annuler · Y ranger · RB/RT Élan · Select rentrer au Bourg · Start menu. Dans les menus : croix pour le curseur, A valider, B fermer, X clic droit, LB/RB panneau, LT/RT onglet.
+
+**Mobile** : détecté seul (réglable dans les Options). Joystick sous le pouce gauche, bouton d’action à droite qui dit ce qu’il fait, menu ☰ en haut à droite, appui long pour le clic droit. Se joue en paysage et s’installe sur l’écran d’accueil.
+
 ## Structure
 | Dossier | Rôle |
 |---|---|

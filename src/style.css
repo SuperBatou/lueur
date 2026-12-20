@@ -199,7 +199,7 @@ label.fichier input { display: none; }
 #dialogue small { opacity: 0.6; font-size: 12px; }
 @keyframes monte { from { opacity: 0; transform: translate(-50%, 20px); } }
 
-#fondu { position: absolute; inset: 0; background: #1b1420; opacity: 0; transition: opacity 0.45s; pointer-events: none !important; }
+#fondu { position: absolute; inset: 0; z-index: 8; background: #1b1420; opacity: 0; transition: opacity 0.45s; pointer-events: none !important; }
 #fondu.noir { opacity: 1; }
 
 /* Accueil */
@@ -821,3 +821,224 @@ b.record { color: #5fd0ff; }
 .at-batons label b { color: #ffe08a; }
 .at-regle { margin: 0; padding: 4px 8px; border-radius: 6px; background: rgba(255, 224, 138, 0.12); border-left: 3px solid #ffe08a; font-size: 13px; }
 .songe-baton .mana.sang { background: rgba(120, 20, 40, 0.85); border-color: #ff8a8a; }
+
+/* ═══ v1.4 : la manette et la version mobile ═══════════════════════════ */
+html, body { overscroll-behavior: none; }
+/* Les touches et les boutons de manette dans les aides. */
+#invite kbd:not(.pad), .commandes kbd:not(.pad), .astuce kbd:not(.pad), .aide kbd:not(.pad), #panneau small kbd:not(.pad), #hud-peche kbd:not(.pad), #ciel kbd:not(.pad), .songe-boite p kbd:not(.pad) {
+  display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 4px; background: var(--brun-fonce); color: #fff6dc;
+  font-family: inherit; font-size: 0.85em; line-height: 1.4; text-align: center; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.3); vertical-align: 1px;
+}
+kbd.pad, #ui kbd.pad, #ciel kbd.pad, #hud-peche kbd.pad {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 21px; height: 21px; padding: 0 5px; border-radius: 11px;
+  font-family: system-ui, sans-serif; font-size: 12px; font-weight: 700; line-height: 1; color: #fff; background: #4a4458;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35); vertical-align: middle; opacity: 1; position: static;
+}
+kbd.pad.pad-a { background: #3f9b3a; }
+kbd.pad.pad-b { background: #c8443a; }
+kbd.pad.pad-x { background: #3a6fc8; }
+kbd.pad.pad-y { background: #d9a91c; color: #2b2346; }
+kbd.pad.pad-long { border-radius: 6px; min-width: 26px; }
+#invite { display: flex; align-items: center; gap: 6px; }
+#invite.visible { display: flex; }
+/* Les raccourcis clavier se cachent quand on joue autrement. */
+body:not(.mode-clavier) #menu button kbd, body:not(.mode-clavier) .carte-choix > kbd:first-child { display: none; }
+.commandes { display: grid; gap: 6px; }
+.commandes > div { background: rgba(255, 255, 255, 0.35); border-radius: 8px; padding: 6px 10px; }
+.commandes p { margin: 2px 0 0; line-height: 1.7; }
+.choix-tactile { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; font-size: 14px; }
+.choix-tactile button.actif { background: var(--or); }
+button.confirmer { background: #f7c3b5 !important; border-color: #a0453a; color: #7a2a22; animation: secoue 0.25s; }
+#ciel .eteindre.confirmer { background: #f7c3b5; color: #7a2a22; }
+@keyframes secoue { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+
+/* Le curseur de la manette : un liseré doré qui ne bouge rien de la mise en page. */
+.focus-manette { outline: 3px solid #ffd84a !important; outline-offset: 2px; box-shadow: 0 0 0 6px rgba(255, 216, 74, 0.35), 0 0 18px rgba(255, 216, 74, 0.6) !important; }
+.songe-boite .focus-manette, #menu-contextuel .focus-manette { outline-color: #fff1a8 !important; }
+/* LB / RB de part et d'autre du menu, quand un panneau est ouvert à la manette. */
+body.mode-manette #menu::before, body.mode-manette #menu::after {
+  align-self: center; padding: 2px 6px; border-radius: 6px; background: #4a4458; color: #fff; font: 700 12px system-ui, sans-serif; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+body.mode-manette #menu::before { content: attr(data-lb); }
+body.mode-manette #menu::after { content: attr(data-rb); }
+/* Le viseur de la carte du ciel, à la manette. */
+#ciel .viseur-ciel { display: none; position: absolute; left: calc((100% - 300px) / 2); top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; pointer-events: none;
+  border: 2px solid rgba(255, 241, 168, 0.85); border-radius: 50%; box-shadow: 0 0 10px rgba(255, 216, 74, 0.6); }
+#ciel .viseur-ciel::before, #ciel .viseur-ciel::after { content: ''; position: absolute; background: rgba(255, 241, 168, 0.85); }
+#ciel .viseur-ciel::before { left: 50%; top: -9px; bottom: -9px; width: 2px; margin-left: -1px; }
+#ciel .viseur-ciel::after { top: 50%; left: -9px; right: -9px; height: 2px; margin-top: -1px; }
+body.mode-manette #ciel .viseur-ciel { display: block; }
+#ciel .etoile.visee .halo { opacity: 0.9; }
+#ciel .infos-ciel { display: none; }
+
+/* ─── Le tactile : joystick à gauche, boutons à droite ─────────────── */
+body.tactile { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+body.tactile input, body.tactile textarea { -webkit-user-select: text; user-select: text; }
+body.tactile #jeu, body.tactile #jeu canvas { touch-action: none; }
+body.tactile #ui > * { touch-action: manipulation; }
+body.tactile #panneau .contenu, body.tactile .songe-boite, body.tactile .at-tuiles, body.tactile .at-tirs, body.tactile #ciel .ciel-cote {
+  touch-action: pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+}
+#tactile { position: absolute; inset: 0; pointer-events: none !important; z-index: 4; display: none; }
+body.tactile #tactile { display: block; }
+body.tactile #tactile.cache { display: none !important; }
+#tactile .zone-joystick { position: absolute; left: 0; bottom: 0; width: 44%; height: 70%; pointer-events: auto; touch-action: none; }
+#tactile .base-joystick {
+  position: absolute; left: calc(92px + env(safe-area-inset-left, 0px)); top: calc(100% - 92px); width: 116px; height: 116px; margin: -58px 0 0 -58px; border-radius: 50%;
+  background: rgba(247, 234, 208, 0.16); border: 2px solid rgba(247, 234, 208, 0.5); opacity: 0.5; transition: opacity 0.2s;
+}
+#tactile .base-joystick.actif { opacity: 1; transition: none; }
+#tactile .manche-joystick {
+  position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%;
+  background: rgba(247, 234, 208, 0.9); border: 2px solid var(--brun); box-shadow: 0 3px 0 rgba(59, 42, 36, 0.35);
+}
+#tactile .tactile-bas { position: absolute; inset: 0; pointer-events: none; }
+#tactile .tactile-haut { position: absolute; right: calc(8px + env(safe-area-inset-right, 0px)); top: 8px; display: flex; gap: 8px; pointer-events: none; }
+#tactile .tactile-bouton {
+  position: absolute; pointer-events: auto; touch-action: none; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  width: 62px; height: 62px; padding: 0; border-radius: 50%; background: rgba(247, 234, 208, 0.86); border: 2px solid var(--brun);
+  box-shadow: 0 3px 0 rgba(59, 42, 36, 0.4); color: var(--encre); font-size: 14px; line-height: 1.05; text-align: center;
+}
+#tactile .tactile-bouton span { padding: 0 4px; overflow: hidden; }
+#tactile .tactile-bouton.long span { font-size: 11px; }
+#tactile .tactile-bouton i { font-style: normal; font-size: 20px; line-height: 1; }
+#tactile .tactile-bouton.principal { right: calc(22px + env(safe-area-inset-right, 0px)); bottom: 22px; width: 88px; height: 88px; font-size: 16px; font-weight: 700; background: rgba(242, 193, 78, 0.94); }
+#tactile .tactile-bouton.principal.long span { font-size: 13px; }
+#tactile .tactile-bouton[data-place="1"] { right: calc(122px + env(safe-area-inset-right, 0px)); bottom: 16px; }
+#tactile .tactile-bouton[data-place="2"] { right: calc(34px + env(safe-area-inset-right, 0px)); bottom: 124px; }
+#tactile .tactile-bouton[data-place="3"] { right: calc(112px + env(safe-area-inset-right, 0px)); bottom: 96px; width: 54px; height: 54px; }
+#tactile .tactile-bouton[data-place="4"] { right: calc(196px + env(safe-area-inset-right, 0px)); bottom: 22px; width: 54px; height: 54px; }
+#tactile .tactile-haut .tactile-bouton { position: static; width: 46px; height: 46px; border-radius: 12px; font-size: 10px; }
+#tactile .tactile-haut .tactile-bouton i { font-size: 18px; }
+#tactile .tactile-bouton.appui { transform: scale(0.92); background: #fff3da; box-shadow: none; }
+#tactile .tactile-bouton.principal.appui { background: #ffe08a; }
+body.en-songe #tactile .tactile-bouton { background: rgba(61, 51, 96, 0.85); border-color: #c9b6ff; color: #f4efff; }
+body.en-songe #tactile .tactile-bouton.principal { background: rgba(255, 224, 138, 0.9); color: #2b2346; }
+/* Le menu des panneaux : caché derrière ☰. */
+body.tactile #menu { display: none; }
+body.tactile.menu-tactile #menu {
+  display: grid; grid-template-columns: repeat(3, 78px); gap: 8px; right: calc(8px + env(safe-area-inset-right, 0px)); top: 62px; bottom: auto; z-index: 7;
+  padding: 10px; background: rgba(59, 42, 36, 0.92); border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+body.tactile.menu-tactile #menu button { width: 78px; padding: 6px 4px; font-size: 13px; }
+body.tactile.menu-tactile #menu button .ic { width: 32px; height: 32px; }
+body.tactile #hud-droite { top: 62px; }
+body.tactile #invite { bottom: 12px; }
+/* Dans un songe : le bâton au centre (l'élan est sous le pouce droit), les passifs sous les PV. */
+#songe-ui .ouvrir-atelier { pointer-events: auto; }
+body.tactile .songe-haut { right: 64px; }
+body.tactile .songe-baton { right: 50%; transform: translateX(50%); align-items: center; max-width: 48vw; }
+body.tactile .songe-baton .cases { justify-content: center; }
+body.tactile .ouvrir-atelier { font-size: 14px; padding: 6px 12px; }
+body.tactile .songe-sorts { bottom: auto; top: 86px; flex-direction: column; align-items: flex-start; }
+/* Pêche : le joystick guide, les boutons lancent et rentrent. */
+body.tactile #hud-peche .touches-peche { bottom: 14px; }
+body.tactile #hud-peche .jauge-peche { top: 46%; }
+/* Tourne ton téléphone. */
+#tourner { display: none; }
+@media (orientation: portrait) {
+  body.tactile:not(.portrait-accepte) #tourner {
+    display: flex; position: fixed; inset: 0; z-index: 60; align-items: center; justify-content: center; padding: 24px; text-align: center;
+    background: radial-gradient(circle at 50% 40%, #ffe9b0 0%, #f2b8c6 40%, #6f6aa8 100%); color: var(--encre);
+  }
+  #tourner div { max-width: 320px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  #tourner b { font-size: 26px; }
+  #tourner b::before { content: '⟳'; display: block; font-size: 56px; line-height: 1; margin-bottom: 8px; color: #fff6dc; text-shadow: 0 3px 0 #7a5541; }
+  #tourner p { margin: 0; font-size: 16px; }
+  #tourner button { font-size: 16px; padding: 6px 16px; }
+}
+#accueil .astuce-mobile { font-size: 13px; }
+#accueil .astuce-mobile:empty { display: none; }
+
+/* ─── Les petits écrans (téléphone à l'horizontale, petite fenêtre) ─── */
+@media (max-height: 560px), (max-width: 760px) {
+  #accueil h1 { font-size: min(110px, 22vh, 16vw); letter-spacing: 3px; }
+  #accueil p { font-size: 18px; margin: 0 0 8px; }
+  #accueil button { font-size: 22px; padding: 8px 32px; }
+  #accueil small { font-size: 13px; }
+  .hud { top: 6px; gap: 5px; }
+  #hud-gauche { left: calc(6px + env(safe-area-inset-left, 0px)); width: 186px; }
+  #hud-droite { right: calc(6px + env(safe-area-inset-right, 0px)); width: 206px; max-height: calc(100% - 190px); overflow: hidden; }
+  body:not(.tactile) #hud-droite { top: 6px; }
+  .hud .royaume { font-size: 13px; padding: 1px 8px; border-left-width: 6px; }
+  .hud .jauge, .carte-hud, .hud .ligne { padding: 3px 6px; border-radius: 6px; }
+  .hud .jauge label { font-size: 12px; margin-bottom: 2px; gap: 3px; }
+  .hud .jauge label b { font-size: 12px; }
+  .hud .barre { height: 7px; border-width: 1px; }
+  .hud .ligne { font-size: 13px; }
+  .hud .ic { width: 18px; height: 18px; }
+  .carte-hud h4 { font-size: 12px; margin-bottom: 2px; }
+  .carte-hud p, .carte-hud ul { font-size: 11px; margin-bottom: 2px; }
+  .carte-hud li b { font-size: 11px; }
+  #hud-droite > .carte-hud:last-child:not(:first-child) { display: none; }
+  #toasts { top: auto; bottom: 110px; left: 50%; transform: translateX(-50%); width: min(340px, 56vw); align-items: center; }
+  .toast { font-size: 12px; padding: 3px 8px; }
+  #invite { font-size: 13px; padding: 4px 10px; max-width: 50vw; white-space: normal; text-align: center; justify-content: center; bottom: 70px; }
+  body.tactile #invite { bottom: 12px; }
+  #dialogue { bottom: 8px; width: min(640px, 96vw); padding: 8px 10px; gap: 10px; }
+  body.tactile #dialogue { width: min(640px, calc(100vw - 24px)); }
+  #dialogue .portrait { width: 48px; height: 48px; background-size: 480px 96px; }
+  #dialogue h3 { font-size: 16px; margin: 0 0 2px; }
+  #dialogue p { font-size: 14px; line-height: 1.3; max-height: 34vh; overflow-y: auto; }
+  #panneau, #panneau.large {
+    left: 0; top: 0; transform: none; width: 100vw; height: 100%; max-height: none; border-radius: 0; border-width: 0; box-shadow: none;
+    padding: 8px calc(12px + env(safe-area-inset-right, 0px)) 8px calc(12px + env(safe-area-inset-left, 0px));
+  }
+  #panneau h2 { font-size: 19px; margin-bottom: 4px; padding-right: 52px; }
+  #panneau h2 .ic { width: 26px; height: 26px; }
+  #panneau h3 { font-size: 15px; margin: 10px 0 4px; }
+  #panneau .fermer { top: 6px; right: calc(8px + env(safe-area-inset-right, 0px)); font-size: 22px; padding: 4px 14px; }
+  .recette { grid-template-columns: minmax(120px, 34%) 1fr auto; }
+  #menu { right: 6px; bottom: 6px; gap: 4px; }
+  #menu button { width: 58px; padding: 3px 4px; font-size: 11px; }
+  #menu button .ic { width: 22px; height: 22px; }
+  #bandeau { top: 6px; font-size: 13px; }
+  /* Songes */
+  .songe-xp { height: 14px; }
+  .songe-xp span { font-size: 11px; line-height: 13px; }
+  .songe-haut { top: 18px; left: calc(6px + env(safe-area-inset-left, 0px)); right: calc(6px + env(safe-area-inset-right, 0px)); gap: 6px; }
+  body.tactile .songe-haut { right: calc(62px + env(safe-area-inset-right, 0px)); }
+  .songe-pv, .songe-compte, .songe-temps { padding: 2px 6px; border-radius: 6px; }
+  .songe-pv { min-width: 130px; }
+  .songe-pv label b, .songe-compte b { font-size: 14px; }
+  .songe-temps { min-width: 104px; }
+  .songe-temps b { font-size: 19px; }
+  .songe-temps small { font-size: 10px; }
+  .songe-boss { top: 70px; }
+  .songe-annonce { font-size: 14px; padding: 5px 10px; }
+  .songe-baton { right: 6px; bottom: 6px; gap: 3px; }
+  .songe-baton .case-rune { width: 24px; height: 24px; }
+  .songe-baton .case-rune .ic { width: 18px; height: 18px; }
+  .songe-baton .mana { width: 170px; }
+  .songe-sorts { left: 6px; bottom: 6px; gap: 4px; }
+  .songe-sorts .ic { width: 22px; height: 22px; }
+  .songe-boite { max-height: 96vh; padding: 10px 12px; }
+  .songe-boite h2 { font-size: 22px; }
+  .songe-boite p { font-size: 14px; margin-bottom: 6px; }
+  .carte-choix { width: 150px; padding: 8px 6px; gap: 2px; }
+  .carte-choix .ic { width: 34px; height: 34px; }
+  .carte-choix b { font-size: 15px; }
+  .carte-choix span { font-size: 12px; }
+  .songe-boite.atelier-songe { width: 100vw; max-height: 100vh; height: 100%; border-radius: 0; border-width: 0; }
+  #songe-modale:has(.atelier-songe) { align-items: stretch; }
+  .bilan b { font-size: 17px; }
+  /* Pêche */
+  #hud-peche .jauge-peche { width: 76px; padding: 6px 6px 8px; left: calc(8px + env(safe-area-inset-left, 0px)); }
+  #hud-peche .regle { height: min(52vh, 360px); }
+  #hud-peche .case-peche { width: 38px; height: 38px; }
+  #hud-peche .case-peche img { width: 24px; height: 24px; }
+  #hud-peche .carte-peche { transform: translate(-50%, -50%) scale(0.78); }
+  #hud-peche .touches-peche { bottom: 14px; font-size: 13px; }
+  /* Ciel : la carte prend tout l'écran, le panneau de côté s'ouvre sur ⓘ. */
+  #ciel .carte { width: 100%; }
+  #ciel .viseur-ciel { left: 50%; }
+  #ciel .infos-ciel { display: inline-block; }
+  #ciel .ciel-cote { display: none; width: min(320px, 86vw); z-index: 2; background: rgba(12, 9, 32, 0.96); }
+  #ciel .ciel-cote.ouverte { display: block; }
+  #ciel .ciel-commandes { left: calc(8px + env(safe-area-inset-left, 0px)); top: 8px; }
+  #finale h1 { font-size: 30px; }
+  #finale p { font-size: 15px; }
+  #finale dl { gap: 6px; margin: 10px 0 12px; }
+  #finale dd { font-size: 17px; }
+  #menu-contextuel button { padding: 8px 10px; }
+}

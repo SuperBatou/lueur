@@ -1,4 +1,6 @@
 // Interface des Songes, en HTML par-dessus le canvas : PV, XP, minuteur, bâton, choix de niveau, atelier, pause et bilan.
+import { entrees } from '../entrees.ts';
+import { touche } from './touches.ts';
 import { RESSOURCE } from '../data/ressources.ts';
 import { NIVEAU_MAX_PASSIF, OMBRE, PASSIF, SAVOIR, SONGE, type PassifId } from '../data/songes.ts';
 import type { BilanAbysse, ResultatSonge } from '../jeu/jeu.ts';
@@ -73,7 +75,8 @@ export class SongeUI {
     const el = document.createElement('div');
     el.className = 'songe-annonce';
     el.textContent = texte;
-    el.style.top = `${160 + this.racine.querySelectorAll('.songe-annonce:not(.part)').length * 56}px`;
+    const petit = window.innerHeight < 560;
+    el.style.top = `${(petit ? 96 : 160) + this.racine.querySelectorAll('.songe-annonce:not(.part)').length * (petit ? 40 : 56)}px`;
     this.racine.append(el);
     setTimeout(() => el.classList.add('part'), 3200);
     setTimeout(() => el.remove(), 3900);
@@ -93,7 +96,7 @@ export class SongeUI {
       </div>
       ${e.boss !== null ? `<div class="songe-boss"><label>${echapper(e.nomBoss)}</label><div class="barre rouge"><div style="width:${e.boss * 100}%"></div></div></div>` : ''}
       <div class="songe-baton">
-        <div class="cases">${casesBaton(e.baton.suite, e.baton.index)}<button class="ouvrir-atelier" data-atelier title="Atelier du bâton (Tab)">Atelier <kbd>Tab</kbd>${e.sacoche ? `<i>${e.sacoche}</i>` : ''}</button></div>
+        <div class="cases">${casesBaton(e.baton.suite, e.baton.index)}<button class="ouvrir-atelier" data-atelier title="Atelier du bâton (Tab)">Atelier ${touche('atelier')}${e.sacoche ? `<i>${e.sacoche}</i>` : ''}</button></div>
         ${e.baton.sang ? '<div class="mana sang"><small>Livre de sang : chaque tir coûte des PV</small></div>'
           : `<div class="mana"><div class="barre bleu"><div style="width:${Math.max(0, Math.min(100, e.baton.mana / Math.max(1, e.baton.manaMax) * 100))}%"></div></div><small>${Math.floor(e.baton.mana)} / ${e.baton.manaMax} mana</small></div>`}
         ${e.baton.alerte ? `<small class="alerte">${echapper(e.baton.alerte)}</small>` : ''}
@@ -170,7 +173,7 @@ export class SongeUI {
   /** Pause : true si on choisit de se réveiller. */
   pause(texte?: string): Promise<boolean> {
     this.ouvrirModale(`<div class="songe-boite petite"><h2>Pause</h2><p>${texte ?? 'Le songe attend. Si tu te réveilles maintenant, tu gardes tout ce que tu as ramassé.'}</p>
-      <p class="petit">Pour changer ton bâton, ouvre l’atelier (Tab ou B).</p>
+      <p class="petit">${entrees.mode === 'clavier' ? 'Pour changer ton bâton, ouvre l’atelier (Tab ou B).' : 'Pour changer ton bâton, ouvre l’atelier.'}</p>
       <div class="actions"><button data-a="reprendre" class="grand">Reprendre</button><button data-a="atelier">Atelier du bâton</button><button data-a="quitter">Se réveiller</button></div></div>`);
     return new Promise((resoudre) => {
       const fin = (q: boolean) => { this.fermerModale(); resoudre(q); };
@@ -193,7 +196,7 @@ export class SongeUI {
       const defil = this.modale.querySelector('.songe-boite')?.scrollTop ?? 0;
       this.ouvrirModale(`<div class="songe-boite atelier-songe"><h2>Atelier du bâton</h2><p class="petit">Le songe attend. Range tes runes de songe, change l’ordre, essaie : l’aperçu se met à jour.</p>
         ${htmlAtelier(this.modeleAtelier, this.uiAtelier)}
-        <div class="actions"><button data-a="reprendre" class="grand">Reprendre la nuit <kbd>Tab</kbd></button></div></div>`);
+        <div class="actions"><button data-a="reprendre" class="grand">Reprendre la nuit ${entrees.mode === 'tactile' ? '' : entrees.mode === 'manette' ? touche('retour') : '<kbd>Tab</kbd>'}</button></div></div>`);
       const boite = this.modale.querySelector('.songe-boite');
       if (boite) boite.scrollTop = defil;
     };

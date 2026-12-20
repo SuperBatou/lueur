@@ -12,6 +12,7 @@ import { Peche } from './monde/Peche.ts';
 import { preparerIcones } from './ui/icones.ts';
 import { UI } from './ui/ui.ts';
 import { SongeUI } from './ui/songe-ui.ts';
+import { pleinEcran, pleinEcranPossible } from './ui/tactile.ts';
 
 async function demarrer() {
   await document.fonts.load('16px "Pixelify Sans"');
@@ -33,13 +34,21 @@ async function demarrer() {
     offrande: (o: Offrande) => jeu.recevoirOffrande(o),
     etat: () => structuredClone(jeu.etat),
     jeu,
+    ui,
   };
 
   const nouvelle = !localStorage.getItem('lueur.sauvegarde');
   const bouton = document.querySelector('#accueil button') as HTMLButtonElement;
   bouton.textContent = nouvelle ? 'Commencer' : 'Continuer';
   bouton.disabled = false;
+  // Sur téléphone : le jeu passe en plein écran au départ ; sur iPhone, il faut l'ajouter à l'écran d'accueil.
+  if (ui.tactile.actif()) {
+    const astuce = document.querySelector('#accueil .astuce-mobile');
+    if (astuce) astuce.textContent = pleinEcranPossible() ? 'Le jeu passe en plein écran. Il se joue à l’horizontale, aux pouces.'
+      : 'Astuce : « Partager › Sur l’écran d’accueil » pour jouer en plein écran. Il se joue à l’horizontale, aux pouces.';
+  }
   bouton.addEventListener('click', () => {
+    if (ui.tactile.actif()) pleinEcran();
     document.querySelector('#accueil')!.classList.add('cache');
     game = new Phaser.Game({
       type: Phaser.AUTO,

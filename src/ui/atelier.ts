@@ -6,6 +6,8 @@ import {
   type Noeud, type Rune, type StatsBaton, type TypeRune,
 } from '../data/runes.ts';
 import { urlIcone } from './icones.ts';
+import { entrees } from '../entrees.ts';
+import { glyphe } from './touches.ts';
 
 export interface ModeleAtelier {
   stats: StatsBaton;
@@ -152,7 +154,9 @@ export function htmlAtelier(m: ModeleAtelier, ui: EtatAtelier, entete = '') {
       <li><b style="color:${COULEUR_TYPE.multi}">Multi-lancer</b> : les sorts suivants partent ensemble.</li>
       <li><b style="color:${COULEUR_TYPE.declencheur}">Déclencheur</b> : le sort suivant porte celui d’après.</li>
       <li><b style="color:${COULEUR_TYPE.passif}">Passive</b> : agit tant qu’elle est dans le bâton, sans se lancer.</li></ul>
-      <p class="petit">Glisse une rune dans une case, ou clique une case puis une rune. Clic droit sur une case : la vider.</p></div>`;
+      <p class="petit">${entrees.mode === 'manette' ? `Choisis une case puis une rune (${glyphe('A')}), ou une rune puis une case. ${glyphe('X')} sur une case : la vider. ${glyphe('LT')} ${glyphe('RT')} : changer de famille de runes.`
+        : entrees.mode === 'tactile' ? 'Touche une case puis une rune, ou une rune puis une case. Appui long sur une case : la vider.'
+        : 'Glisse une rune dans une case, ou clique une case puis une rune. Clic droit sur une case : la vider.'}</p></div>`;
   const tirs = a.tirs.map((t) => `<li>${t.noeuds.map((n) => echapper(decrireNoeud(n))).join(' <b>+</b> ')} <small>${t.mana} mana</small></li>`).join('');
   const p = a.passifs;
   const passifs = [p.mana ? `+${Math.round(p.mana)} mana` : '', p.regen ? `+${nombre(p.regen)} mana/s` : '', p.cadence ? `tir ${Math.round(p.cadence * 100)} % plus vite` : '',

@@ -30,6 +30,10 @@ import { BATONS, BATON_DE_BASE, CHIFFRE_RANG, COULEUR_ELEMENT, COULEUR_TYPE, NOM
 import { GestesAtelier, etatAtelierNeuf, ficheRune, htmlAtelier, type ModeleAtelier } from './atelier.ts';
 import { PNJ_RUNIER, REMISE_ETAL, RUNES_PAR_FUSION, coutFusion, produitFusion, rachatRune } from '../data/runier.ts';
 import { APTITUDES, PRIX_OUBLI, SEUILS_PALIER, TALENTS, pratiquePourNiveau } from '../data/talents.ts';
+import { entrees } from '../entrees.ts';
+import { NavigationManette } from './navigation.ts';
+import { Tactile, pleinEcran, pleinEcranPossible, type PreferenceTactile } from './tactile.ts';
+import { adapterInvite, adapterTexte, geste, glyphe, nomBouton, touche } from './touches.ts';
 
 type Panneau = 'sac' | 'carnet' | 'quetes' | 'codex' | 'profil' | 'songes' | 'atelier' | 'runier' | 'abysse' | 'offrandes' | 'options' | 'echoppe' | 'maison' | 'pecheur' | 'mines' | 'moulin' | `chantier:${string}`;
 type FiltreSac = 'tout' | 'matieres' | 'fabrique' | 'outils' | 'meubles' | 'arcanes' | 'collections';
@@ -134,6 +138,14 @@ export class UI implements Interface {
   private fileDialogues: [string, string, string | undefined][] = [];
   private rafraichissementPrevu = false;
   private dernierRendu: Panneau | null = null;
+  /** v1.4 : commandes tactiles, navigation à la manette, et le dernier panneau du menu (Start le rouvre). */
+  readonly tactile: Tactile;
+  private navigation: NavigationManette;
+  private dernierMenu: Panneau = 'sac';
+  private inviteBrute: string | null = null;
+  private inviteRendue = '';
+  /** Les actions sans retour (tout recommencer, oublier des talents) demandent un second appui dans les 4 secondes. */
+  private aConfirmer: { cle: string; fin: number } | null = null;
 
   constructor(private jeu: Jeu, private son: (cle: string, v?: number) => void) {
     this.ciel = new CielUI(jeu, son);
@@ -152,6 +164,23 @@ export class UI implements Interface {
       () => this.uiAtelier, () => { this.son('bip_1', 0.25); this.rendrePanneau(); });
     $('#dialogue').addEventListener('click', () => this.fermerDialogue());
     window.addEventListener('keydown', (e) => this.surTouche(e));
+    // La manette dans les panneaux, et les commandes tactiles (cachées dès qu'une fenêtre s'ouvre).
+    this.navigation = new NavigationManette(this, this.ciel);
+    entrees.navigation = this.navigation;
+    this.tactile = new Tactile(() => this.panneauOuvert() || this.fenetreOuverte(), () => this.menu());
+    entrees.quandChange((quoi) => {
+      if (quoi !== 'mode') return;
+      $('#menu').dataset.lb = nomBouton('LB');
+      $('#menu').dataset.rb = nomBouton('RB');
+      this.inviteRendue = '';
+      this.invite(this.inviteBrute);
+      if (this.panneau) this.rendrePanneau();
+    });
+    // Le menu tactile se referme dès qu'on touche ailleurs.
+    document.addEventListener('pointerdown', (e) => {
+      const el = e.target as HTMLElement;
+      if (document.body.classList.contains('menu-tactile') && !el.closest('#menu, [data-tactile="menu"]')) document.body.classList.remove('menu-tactile');
+    }, true);
     jeu.bus.on('change', () => this.prevoirRafraichissement());
     jeu.bus.on('toast', (t) => this.toast(t.texte, t.icone, t.type));
     jeu.bus.on('dialogue', (d) => setTimeout(() => this.dialogue(d.titre, d.texte), 900));
@@ -161,10 +190,44 @@ export class UI implements Interface {
 
   // ─── Interface (appelée par le monde) ───────────────────────────────
   invite(texte: string | null) {
+    this.inviteBrute = texte;
+    entrees.invite = texte ?? '';
     const el = $('#invite');
-    if (el.textContent !== (texte ?? '')) el.textContent = texte ?? '';
+    const html = texte ? adapterInvite(echapper(texte)) : '';
+    if (html !== this.inviteRendue) { this.inviteRendue = html; el.innerHTML = html; }
     el.classList.toggle('visible', !!texte);
   }
+  /** Une fenêtre hors des panneaux (accueil, fin, choix d'un songe) : les commandes tactiles se cachent. */
+  private fenetreOuverte() {
+    return !$('#accueil').classList.contains('cache') || !!document.getElementById('finale')
+      || !document.getElementById('songe-modale')?.classList.contains('cache');
+  }
+  /** Start (manette) ou ☰ (tactile) : le menu des panneaux. */
+  menu() {
+    if (entrees.mode === 'tactile' || (this.tactile.actif() && entrees.mode !== 'manette')) {
+      document.body.classList.toggle('menu-tactile');
+      this.son('bip_1', 0.3);
+      return;
+    }
+    if (this.panneau) this.fermer(); else this.ouvrir(this.dernierMenu);
+  }
+  /** LB/RB à la manette : le panneau voisin dans le menu. */
+  panneauVoisin(sens: 1 | -1) {
+    const ids = MENU.map((m) => m.id);
+    const i = ids.indexOf(this.panneau as Panneau);
+    if (i < 0) return;
+    this.ouvrir(ids[(i + sens + ids.length) % ids.length]);
+  }
+  /** Premier appui : on demande confirmation ; second appui dans les 4 secondes : c'est oui. */
+  private confirme(cle: string) {
+    if (this.aConfirmer?.cle === cle && Date.now() < this.aConfirmer.fin) { this.aConfirmer = null; return true; }
+    this.aConfirmer = { cle, fin: Date.now() + 4000 };
+    this.son('bip_1', 0.4);
+    this.rendrePanneau();
+    setTimeout(() => { if (this.aConfirmer?.cle === cle && Date.now() >= this.aConfirmer.fin) { this.aConfirmer = null; this.rendrePanneau(); } }, 4100);
+    return false;
+  }
+  private enConfirmation(cle: string) { return this.aConfirmer?.cle === cle && Date.now() < this.aConfirmer.fin; }
   panneauOuvert() { return !!this.panneau || this.dialogueOuvert || this.ciel.estOuvert(); }
   ouvrirChantier(id: string) { this.ouvrir(`chantier:${id}`); }
   ouvrirEchoppe() { this.ouvrir('echoppe'); }
@@ -203,7 +266,7 @@ export class UI implements Interface {
       const k = 64 / taille, cols = v.feuille[0] / v.l, f = v.repos[0];
       style = ` style="background: #f6e7c8 url('assets/${v.chemin ?? `sprout/${v.cle}.png`}') ${-((f % cols) * v.l + tx) * k}px ${-(Math.floor(f / cols) * v.h + ty) * k}px / ${v.feuille[0] * k}px ${v.feuille[1] * k}px no-repeat"`;
     }
-    $('#dialogue').innerHTML = `<div class="portrait"${style}></div><div><h3>${echapper(titre)}</h3><p>${echapper(texte)}</p><small>Clique ou appuie sur Entrée pour continuer</small></div>`;
+    $('#dialogue').innerHTML = `<div class="portrait"${style}></div><div><h3>${echapper(titre)}</h3><p>${adapterTexte(echapper(texte))}</p><small>${entrees.mode === 'manette' ? `${glyphe('A')} pour continuer` : entrees.mode === 'tactile' ? 'Touche pour continuer' : 'Clique ou appuie sur Entrée pour continuer'}</small></div>`;
     $('#dialogue').classList.remove('cache');
     this.son('bip_1', 0.5);
   }
@@ -253,6 +316,9 @@ export class UI implements Interface {
   }
 
   private ouvrir(p: Panneau) {
+    if (MENU.some((m) => m.id === p)) this.dernierMenu = p;
+    if (p !== this.panneau) this.navigation.oublier();
+    document.body.classList.remove('menu-tactile');
     this.panneau = p;
     $('#panneau').classList.remove('cache');
     this.son('bookFlip1', 0.5);
@@ -417,7 +483,7 @@ export class UI implements Interface {
     }).join('');
     const cases = liste.map((r) => `<button class="case palier-${r.palier} ${r.id === this.selectionSac ? 'choisie' : ''}" data-action="choisir" data-id="${r.id}" title="${echapper(r.nom)}">${ic(r.id)}<b class="nb">${inv[r.id]}</b>${this.equipeQuelquePart(r.id) ? '<i class="pastille" title="Équipé">✦</i>' : ''}</button>`).join('');
     const charme = this.filtreSac === 'meubles' ? this.blocCharme() : '';
-    const vide = presents.length ? '<p class="vide">Rien dans cette poche.</p>' : '<p class="vide">Ton sac est vide. Approche-toi d’un arbre ou d’un rocher et appuie sur E.</p>';
+    const vide = presents.length ? '<p class="vide">Rien dans cette poche.</p>' : `<p class="vide">Ton sac est vide. Approche-toi d’un arbre ou d’un rocher et ${entrees.mode === 'tactile' ? 'touche le bouton d’action' : `appuie sur ${touche('agir')}`}.</p>`;
     return `<h2>${ic('sac')} Sac <span class="entete-sac">${ic('eclat')}<b>${j.a('eclat')}</b> éclats</span></h2>
       <div class="onglets defilant">${onglets}</div>
       <div class="sac"><div class="contenu">${charme}${liste.length ? `<div class="grille-sac">${cases}</div>` : vide}</div>
@@ -457,7 +523,9 @@ export class UI implements Interface {
         : m.usage?.type === 'production' ? `Utile : produit ${RESSOURCE[m.usage.ressource].nom.toLowerCase()} toutes les ${m.usage.heures} h.` : 'Décoration.';
       extra = `<p class="petit">${echapper(usage)} Charme +${m.charme} (${CHARME_MAX_EXEMPLAIRES} exemplaires comptent au plus). Déjà posés : ${poses}.</p>`;
       action = j.etat.royaume === 'bourg'
-        ? `<button class="grand" data-action="poser" data-id="${id}">Poser ici</button><small class="aide">Ensuite : clic ou E pour poser, clic droit ou Échap pour annuler. Près d’un meuble posé, R le range.</small>`
+        ? `<button class="grand" data-action="poser" data-id="${id}">Poser ici</button><small class="aide">${entrees.mode === 'manette' ? `Ensuite : ${glyphe('A')} pour poser devant toi, ${glyphe('B')} pour annuler. Près d’un meuble posé, ${glyphe('Y')} le range.`
+          : entrees.mode === 'tactile' ? 'Ensuite : touche une case pour viser, puis « Poser » (ou touche-la encore). « Annuler » pour renoncer. Près d’un meuble posé, « Ranger » le range.'
+          : 'Ensuite : clic ou E pour poser, clic droit ou Échap pour annuler. Près d’un meuble posé, R le range.'}</small>`
         : '<p class="petit">Rentre au Bourg d’Aube pour le poser.</p>';
     } else if (r.categorie === 'tisane') {
       action = `<button class="grand" data-action="boire" data-id="${id}">Boire</button>`;
@@ -633,7 +701,7 @@ export class UI implements Interface {
       <div class="recherche-carnet"><input type="search" data-action="recherche-carnet" placeholder="Rechercher une recette ou un ingrédient…" value="${echapper(this.rechercheCarnet)}" autocomplete="off">${cherche ? `<small>${compte} recette${compte > 1 ? 's' : ''}</small>` : ''}</div>
       <div class="onglets defilant">${onglets}</div>
       <label class="bascule"><input type="checkbox" data-action="carnet-faisable" ${this.carnetFaisable ? 'checked' : ''}> Seulement ce que je peux fabriquer maintenant</label>
-      <p class="astuce">Clic droit sur une recette : l’épingler à l’écran, ou aller fabriquer un ingrédient qui manque. Clic sur un ingrédient rouge souligné : sa recette.</p>
+      <p class="astuce">${geste('droit', 'Appui long')} sur une recette : l’épingler à l’écran, ou aller fabriquer un ingrédient qui manque. ${entrees.mode === 'tactile' ? 'Touche' : 'Clic sur'} un ingrédient rouge souligné : sa recette.${entrees.mode === 'manette' ? ` ${glyphe('LT')} ${glyphe('RT')} : changer d’atelier.` : ''}</p>
       <div class="contenu">${blocs || `<p class="vide">${vide}</p>`}</div>`;
   }
 
@@ -673,7 +741,7 @@ export class UI implements Interface {
     const e = j.etat;
     const q = j.principale();
     const p = j.progresPrincipale();
-    const principale = q ? `<section class="principale"><h3>${ic('quete')} ${echapper(q.titre)}</h3><p class="mira">« ${echapper(q.texte)} »</p>
+    const principale = q ? `<section class="principale"><h3>${ic('quete')} ${echapper(q.titre)}</h3><p class="mira">« ${adapterTexte(echapper(q.texte))} »</p>
       <p><b>${echapper(q.objectif)}</b></p>${barre(p.fait / p.total, 'vert')}<small>${p.fait}/${p.total}</small></section>`
       : '<section class="principale"><p>Tu as terminé toutes les quêtes de cette version !</p></section>';
     // Récompense d'une quête du jour (le Collier des Cerisiers ajoute un éclat) ; le Dé du destin en relance une par jour.
@@ -815,7 +883,7 @@ export class UI implements Interface {
     const niveau = j.etat.metiers[m].niveau;
     return `<p class="desc">Chaque niveau de ${METIERS[m].nom.toLowerCase()} donne un point de talent. Points libres : <b>${j.pointsLibres(m)}</b> · dépensés : ${depenses} · niveau ${niveau}.</p>
       ${paliers}
-      ${depenses ? `<button data-action="oublier-talents" data-id="${m}" ${j.a('eclat') >= PRIX_OUBLI ? '' : 'disabled'}>Tout oublier et replacer (${PRIX_OUBLI} éclats)</button>` : ''}`;
+      ${depenses ? `<button data-action="oublier-talents" data-id="${m}" class="${this.enConfirmation(`oublier:${m}`) ? 'confirmer' : ''}" ${j.a('eclat') >= PRIX_OUBLI ? '' : 'disabled'}>${this.enConfirmation(`oublier:${m}`) ? `Sûr ? Appuie encore : les points reviennent, à replacer (${PRIX_OUBLI} éclats)` : `Tout oublier et replacer (${PRIX_OUBLI} éclats)`}</button>` : ''}`;
   }
 
   private blocAptitudes() {
@@ -826,7 +894,7 @@ export class UI implements Interface {
       const bas = pratiquePourNiveau(a, n), haut = pratiquePourNiveau(a, n + 1);
       const avance = n >= a.max ? 1 : (p - bas) / Math.max(1, haut - bas);
       return `<div class="metier">${ic(`aptitude:${a.id}`)}<div><label>${a.nom} <b>niv. ${n}${n >= a.max ? ' (max)' : ''}</b></label>${barre(avance, 'bleu')}
-        <small>Monte en pratiquant : ${echapper(a.pratique)}.</small><small class="maitrise">${a.effets(n).map(echapper).join(' · ')}</small></div></div>`;
+        <small>Monte en pratiquant : ${echapper(a.pratique)}.</small><small class="maitrise">${a.effets(n).map((x) => adapterTexte(echapper(x))).join(' · ')}</small></div></div>`;
     }).join('');
     return `<p class="desc">Les aptitudes montent toutes seules, à force de pratique. Pas de points à dépenser : il suffit de vivre.</p><div class="metiers">${lignes}</div>`;
   }
@@ -1417,12 +1485,18 @@ export class UI implements Interface {
       <div class="choix-heros">${HEROS.map((h) => `<button data-action="heros" data-id="${h.id}" class="${o.heros === h.id ? 'actif' : ''}" title="${h.desc}"><img src="${h.portrait}" alt=""><span>${h.nom}</span></button>`).join('')}</div>
       <p class="petit">${HEROS_PAR_ID[o.heros ?? 'lapin'].desc} Le même héros t’accompagne partout : Bourg, royaumes, Mines et Songes.</p>
       <h3>Commandes</h3>
-      <p class="petit">Se déplacer : ZQSD, WASD ou flèches · Agir : E ou Espace (garde la touche pour récolter en continu) · Ranger un meuble : R · Sac I · Artisanat C · Quêtes J · Codex K · Métiers P · Songes N · Offrandes O · Fermer Échap</p>
+      <div class="commandes">
+        <div><b>Clavier et souris</b><p class="petit">Se déplacer : ZQSD, WASD ou flèches · Agir : E ou Espace (garde la touche pour récolter en continu) · Ranger, déplacer : R · Élan : Maj · Foyer : H · Sac I · Artisanat C · Quêtes J · Codex K · Métiers P · Songes N · Bâton B · Offrandes O · Fermer Échap · Dans les Mines : Espace saute · Dans un songe : Tab ouvre l’atelier, Échap met en pause.</p></div>
+        <div><b>Manette</b><p class="petit">Stick gauche ou croix : se déplacer · ${glyphe('A')} agir (garde-le pour récolter) · ${glyphe('B')} annuler, revenir · ${glyphe('Y')} ranger, déplacer · ${glyphe('RB')} élan · ${glyphe('START')} menu (rouvre le dernier panneau) · ${glyphe('SELECT')} Foyer · Dans les panneaux : croix pour choisir, ${glyphe('A')} valider, ${glyphe('X')} comme un clic droit, ${glyphe('LB')} ${glyphe('RB')} panneau voisin, ${glyphe('LT')} ${glyphe('RT')} onglet voisin, stick droit pour défiler · Dans les Mines : ${glyphe('A')} saute, ${glyphe('X')} agit · Dans un songe : ${glyphe('A')} élan, ${glyphe('Y')} atelier, ${glyphe('START')} pause.</p></div>
+        <div><b>Tactile</b><p class="petit">Pose le pouce gauche n’importe où dans le bas à gauche : un joystick apparaît. Le gros bouton à droite agit (il dit quoi : Couper, Parler…). ☰ ouvre le menu. Dans les panneaux, l’appui long fait le clic droit.</p>
+          <div class="choix-tactile">Commandes tactiles :${(['auto', 'oui', 'non'] as PreferenceTactile[]).map((x) => `<button data-action="tactile" data-id="${x}" class="${this.tactile.preference === x ? 'actif' : ''}">${{ auto: 'Auto', oui: 'Toujours', non: 'Jamais' }[x]}</button>`).join('')}
+          ${pleinEcranPossible() ? '<button data-action="plein-ecran">Plein écran</button>' : ''}</div></div>
+      </div>
       <h3>Sauvegarde</h3>
       <p class="petit">Le jeu se sauvegarde tout seul dans ce navigateur.</p>
       <button data-action="exporter">Exporter ma sauvegarde</button>
       <label class="fichier">Importer une sauvegarde…<input type="file" id="sauvegarde-fichier" accept=".json,application/json"></label>
-      <button data-action="recommencer" class="danger">Recommencer de zéro</button>
+      <button data-action="recommencer" class="danger ${this.enConfirmation('recommencer') ? 'confirmer' : ''}">${this.enConfirmation('recommencer') ? 'Sûr ? Appuie encore : tout est effacé (exporte d’abord ta sauvegarde)' : 'Recommencer de zéro'}</button>
       <h3>Crédits</h3>
       <p class="petit">Graphismes : World of Solaria par Jamie Brownhill, Sprout Lands par Cup Nooble, HUGE pixelart asset pack par s4m_ur4i (Mines), HAS Creature Pack et HAS Overworld par Aleksandr Makarov (élémentaires, sable) · Icônes : Shikashi’s Fantasy Icons Pack, RPG Items - Retro Pack par Blodyavenger · Bulles : RPG Asset Pack 2 par cottoncandynapalm · Interface de la pêche : Paper UI System par Humble Pixel · Songes : 16x16 DungeonTileset II par 0x72 (CC0) · Musique : JRPG Pack #4 [Calm] par Juhani Junkala (CC0) · Sons : Kenney (CC0), Cup Nooble · Police : Pixelify Sans (OFL) · Moteur : Phaser 4. Détails dans docs/CREDITS.md.</p></div>`;
   }
@@ -1460,7 +1534,7 @@ export class UI implements Interface {
       case 'aller-recette': this.allerRecette(id); break;
       case 'onglet-profil': this.ongletProfil = id as typeof this.ongletProfil; this.rendrePanneau(); this.son('bip_1', 0.3); break;
       case 'talent': j.apprendreTalent(id); break;
-      case 'oublier-talents': if (confirm(`Oublier tous les talents de ce métier pour ${PRIX_OUBLI} éclats ? Les points reviennent, à replacer.`)) j.oublierTalents(id as MetierId); break;
+      case 'oublier-talents': if (this.confirme(`oublier:${id}`)) j.oublierTalents(id as MetierId); break;
       case 'ouvrir-atelier': this.ouvrir('atelier'); break;
       case 'onglet-atelier': this.ongletAtelier = id as typeof this.ongletAtelier; this.uiAtelier.message = ''; this.rendrePanneau(); this.son('bip_1', 0.3); break;
       case 'onglet-runier': this.ongletRunier = id as typeof this.ongletRunier; this.rendrePanneau(); this.son('bip_1', 0.3); break;
@@ -1526,11 +1600,13 @@ export class UI implements Interface {
         break;
       }
       case 'recommencer':
-        if (confirm('Tout effacer et recommencer ? Ta progression sera perdue (exporte-la d’abord si tu veux la garder).')) {
+        if (this.confirme('recommencer')) {
           j.recommencer();
           location.reload();
         }
         break;
+      case 'tactile': this.tactile.choisir(id as PreferenceTactile); this.rendrePanneau(); break;
+      case 'plein-ecran': pleinEcran(); break;
     }
   }
 

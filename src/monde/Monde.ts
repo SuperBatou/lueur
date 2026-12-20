@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { NIVEAU_ELAN, dureeRecharge } from '../data/talents.ts';
+import { entrees } from '../entrees.ts';
 import type { SongeId } from '../data/songes.ts';
 import { ctx } from '../contexte.ts';
 import { LAC } from '../data/givre.ts';
@@ -81,12 +82,12 @@ export class Monde extends Phaser.Scene {
   private bordCalque: Phaser.Tilemaps.TilemapLayer | null = null;
   private placement: {
     id: string; fantome: Phaser.GameObjects.Image; cases: Phaser.GameObjects.Rectangle[];
-    tx: number; ty: number; ok: boolean; souris: boolean;
+    tx: number; ty: number; ok: boolean; souris: boolean; doigt?: { x: number; y: number } | null;
   } | null = null;
   /** Bourg étendu : un arbre, un rocher ou un décor qu'on est en train de déplacer. */
   private deplacement: {
     cle: string; largeur: number; fantome: Phaser.GameObjects.Image; cases: Phaser.GameObjects.Rectangle[];
-    origine: Phaser.GameObjects.Image; liberees: number[]; tx: number; ty: number; ok: boolean; souris: boolean;
+    origine: Phaser.GameObjects.Image; liberees: number[]; tx: number; ty: number; ok: boolean; souris: boolean; doigt?: { x: number; y: number } | null;
   } | null = null;
 
   constructor() {
@@ -255,7 +256,22 @@ export class Monde extends Phaser.Scene {
     k.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'ESC', annuler);
     const versLeFoyer = () => this.retourAuFoyer();
     k.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'H', versLeFoyer);
+    // La manette et le tactile (v1.4) : les mêmes gestes que le clavier.
+    const enMain = () => !!(this.placement || this.deplacement);
+    const retirer = [
+      entrees.definir([
+        { action: 'agir', manette: ['A', 'X'], tactile: { libelle: () => (enMain() ? 'Poser' : 'Agir'), principal: true } },
+        { action: 'annuler', manette: ['B'], tactile: { libelle: 'Annuler', visible: enMain } },
+        { action: 'ranger', manette: ['Y'], tactile: { libelle: 'Autre', visible: () => !enMain() && !!this.cible?.ranger } },
+        { action: 'elan', manette: ['RB', 'RT'], tactile: { libelle: 'Élan', visible: () => !enMain() && jeu.niveauAptitude('course') >= NIVEAU_ELAN } },
+        { action: 'foyer', manette: ['SELECT'], tactile: { libelle: 'Foyer', icone: '⌂', haut: true, visible: () => jeu.pouvoir('retour') } },
+        { action: 'menu', manette: ['START'], tactile: { libelle: 'Menu', icone: '☰', haut: true } },
+      ]),
+      entrees.sur('agir', demander), entrees.sur('ranger', ranger), entrees.sur('annuler', annuler),
+      entrees.sur('foyer', versLeFoyer), entrees.sur('menu', () => ctx.ui.menu()),
+    ];
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      retirer.forEach((f) => f());
       k.off(Phaser.Input.Keyboard.Events.KEY_DOWN + 'H', versLeFoyer);
       k.off(Phaser.Input.Keyboard.Events.KEY_DOWN + 'E', demander);
       k.off(Phaser.Input.Keyboard.Events.KEY_DOWN + 'SPACE', demander);
@@ -264,16 +280,33 @@ export class Monde extends Phaser.Scene {
       this.finirPlacement();
     });
     // Pose d'un meuble : la souris (ou la case devant le lapin) choisit l'endroit.
-    this.input.on(Phaser.Input.Events.POINTER_MOVE, () => { if (this.placement) this.placement.souris = true; if (this.deplacement) this.deplacement.souris = true; });
+    // La souris vise un point de l'écran (la vue suit le lapin) ; le doigt, lui, vise une case du monde.
+    const viser = (p: Phaser.Input.Pointer, v: { souris: boolean; doigt?: { x: number; y: number } | null }) => {
+      v.souris = true;
+      if (p.wasTouch) { const w = p.positionToCamera(this.cameras.main) as Phaser.Math.Vector2; v.doigt = { x: w.x, y: w.y }; }
+      else v.doigt = null;
+    };
+    this.input.on(Phaser.Input.Events.POINTER_MOVE, (p: Phaser.Input.Pointer) => {
+      if (p.wasTouch && !p.isDown) return;
+      if (this.placement) viser(p, this.placement);
+      if (this.deplacement) viser(p, this.deplacement);
+    });
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (p: Phaser.Input.Pointer) => {
+      // Au doigt, pas de survol : un premier appui vise la case, un second sur la même case confirme.
+      const viseDeja = (v: { souris: boolean; tx: number; ty: number; doigt?: { x: number; y: number } | null }, maj: () => void) => {
+        const avant = v.souris ? `${v.tx},${v.ty}` : '';
+        viser(p, v);
+        maj();
+        return !p.wasTouch || avant === `${v.tx},${v.ty}`;
+      };
       if (this.deplacement) {
         if (p.rightButtonDown()) this.finirDeplacement(true);
-        else { this.deplacement.souris = true; this.majDeplacement(); this.confirmerDeplacement(); }
+        else if (viseDeja(this.deplacement, () => this.majDeplacement())) this.confirmerDeplacement();
         return;
       }
       if (!this.placement) return;
       if (p.rightButtonDown()) this.finirPlacement();
-      else { this.placement.souris = true; this.majPlacement(); this.confirmerPlacement(); }
+      else if (viseDeja(this.placement, () => this.majPlacement())) this.confirmerPlacement();
     });
     this.input.mouse?.disableContextMenu();
     const surPlacer = (id: string) => this.commencerPlacement(id);
@@ -1174,13 +1207,19 @@ export class Monde extends Phaser.Scene {
     this.majPlacement();
   }
 
+  /** Le point du monde sous la souris (la vue bouge avec le lapin : on le recalcule à chaque image). */
+  private pointVise() {
+    const souris = this.input.mousePointer ?? this.input.activePointer;
+    return souris.positionToCamera(this.cameras.main) as Phaser.Math.Vector2;
+  }
+
   private majPlacement() {
     const pl = this.placement;
     if (!pl) return;
     const def = MEUBLE[pl.id];
     let tx: number, ty: number;
     if (pl.souris) {
-      const p = this.input.activePointer.positionToCamera(this.cameras.main) as Phaser.Math.Vector2;
+      const p = pl.doigt ?? this.pointVise();
       tx = Math.floor(p.x / TUILE - (def.pieds.l - 1) / 2);
       ty = Math.floor(p.y / TUILE - (def.pieds.h - 1));
     } else {
@@ -1249,7 +1288,7 @@ export class Monde extends Phaser.Scene {
     if (!d) return;
     let tx: number, ty: number;
     if (d.souris) {
-      const p = this.input.activePointer.positionToCamera(this.cameras.main) as Phaser.Math.Vector2;
+      const p = d.doigt ?? this.pointVise();
       tx = Math.floor(p.x / TUILE);
       ty = Math.floor(p.y / TUILE);
     } else {
@@ -1313,8 +1352,12 @@ export class Monde extends Phaser.Scene {
       if (t.RIGHT.isDown || t.D.isDown) vx += 1;
       if (t.UP.isDown || t.Z.isDown || t.W.isDown) vy -= 1;
       if (t.DOWN.isDown || t.S.isDown) vy += 1;
+      // Stick, croix ou joystick tactile : un stick à demi penché fait marcher moins vite.
+      const a = entrees.axe();
+      vx += a.x; vy += a.y;
     }
-    const v = new Phaser.Math.Vector2(vx, vy).normalize().scale(this.vitesse);
+    const force = Math.min(1, Math.hypot(vx, vy) * 1.15);
+    const v = new Phaser.Math.Vector2(vx, vy).normalize().scale(this.vitesse * force);
     const glace = this.carte.glace;
     const surGlace = !!glace && !this.occupe && !!glace[Math.floor((this.joueur.y + 3) / TUILE) * this.carte.l + Math.floor(this.joueur.x / TUILE)];
     if (surGlace) {
@@ -1333,7 +1376,7 @@ export class Monde extends Phaser.Scene {
     }
     // L'Élan : une ruée sur Maj, quand la Course a atteint le niveau 5.
     const course = jeu.niveauAptitude('course');
-    if (!bloque && !this.occupe && course >= NIVEAU_ELAN && t.SHIFT.isDown && temps >= this.ruee.pret && (vx || vy)) {
+    if (!bloque && !this.occupe && course >= NIVEAU_ELAN && (t.SHIFT.isDown || entrees.tenu('elan')) && temps >= this.ruee.pret && (vx || vy)) {
       const d = new Phaser.Math.Vector2(vx, vy).normalize();
       this.ruee = { pret: temps + dureeRecharge(course), fin: temps + 170, x: d.x, y: d.y };
       ctx.son('cloth1', 0.35);
@@ -1385,7 +1428,7 @@ export class Monde extends Phaser.Scene {
     this.cible = meilleur;
     ctx.ui.invite(bloque ? null : meilleur?.libelle() ?? null);
 
-    const action = t.E.isDown || t.SPACE.isDown;
+    const action = t.E.isDown || t.SPACE.isDown || entrees.tenu('agir');
     const justeAppuye = this.actionDemandee;
     this.actionDemandee = false;
     if (!bloque && this.cible && !this.occupe && (justeAppuye || (action && this.cible.repeter && temps > this.prochainCoup))) {

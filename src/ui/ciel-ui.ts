@@ -4,7 +4,9 @@
 import { ANNEAUX, ETOILE, ETOILES, FIGURE, FIGURES, LIENS, decrireEffet, type Etoile } from '../data/constellation.ts';
 import { RESSOURCE } from '../data/ressources.ts';
 import type { EtatEtoile, Jeu } from '../jeu/jeu.ts';
+import { entrees, type Physique } from '../entrees.ts';
 import { urlIcone } from './icones.ts';
+import { touche, glyphe } from './touches.ts';
 
 const ic = (id: string) => `<img class="ic" src="${urlIcone(id)}" alt="">`;
 const echapper = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -33,6 +35,10 @@ export class CielUI {
   private survol: string | null = null;
   private pos = { x: 0, y: 0 };
   private clavier = (e: KeyboardEvent) => this.surTouche(e);
+  /** Manette : l'étoile sous le viseur, au centre de la carte. */
+  private visee: string | null = null;
+  /** « Éteindre le ciel » demande une confirmation (un second appui dans les 4 secondes). */
+  private confirmeEteindre = 0;
 
   constructor(private jeu: Jeu, private son: (cle: string, v?: number) => void) {
     this.racine = document.createElement('div');
@@ -40,6 +46,7 @@ export class CielUI {
     this.racine.className = 'cache';
     document.body.append(this.racine);
     jeu.bus.on('change', () => { if (this.ouvert) this.majEtats(); });
+    entrees.quandChange((quoi) => { if (quoi === 'mode' && this.ouvert) this.majCote(); });
   }
 
   estOuvert() { return this.ouvert; }
@@ -51,7 +58,9 @@ export class CielUI {
     this.racine.classList.remove('cache');
     const w = window.innerWidth, h = window.innerHeight;
     // On commence en voyant tout le ciel proche, centré sur le Bourg.
-    this.cam = { x: 0, y: 0, k: Math.min(w - 320, h) / 1100 };
+    this.cam = { x: 0, y: 0, k: Math.min(w > 900 ? w - 320 : w, h) / 1100 };
+    this.visee = null;
+    this.confirmeEteindre = 0;
     this.appliquerCamera();
     window.addEventListener('keydown', this.clavier, true);
     this.son('flute_3', 0.5);
@@ -128,8 +137,9 @@ export class CielUI {
       <div class="ciel-bulle cache"></div>
       <div class="ciel-commandes">
         <button data-c="plus" title="Rapprocher (+)">+</button><button data-c="moins" title="Éloigner (−)">−</button>
-        <button data-c="centre" title="Revenir au Bourg">⌂</button><button data-c="fermer" class="fermer-ciel" title="Fermer (Échap)">✕</button>
-      </div>`;
+        <button data-c="centre" title="Revenir au Bourg">⌂</button><button data-c="infos" class="infos-ciel" title="La Constellation : ton profil, les anneaux, les figures">ⓘ</button><button data-c="fermer" class="fermer-ciel" title="Fermer (Échap)">✕</button>
+      </div>
+      <div class="viseur-ciel"></div>`;
     this.svg = this.racine.querySelector('svg')!;
     this.vue = this.racine.querySelector('.vue')!;
     this.bulle = this.racine.querySelector('.ciel-bulle')!;
@@ -139,14 +149,36 @@ export class CielUI {
 
   private brancher() {
     const svg = this.svg;
+    // Doigts posés sur la carte : un seul la fait glisser, deux la pincent pour zoomer.
+    const doigts = new Map<number, { x: number; y: number }>();
+    let pince: number | null = null;
+    let pincee = false;
     svg.addEventListener('pointerdown', (e) => {
       svg.setPointerCapture(e.pointerId);
+      doigts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (doigts.size === 2) {
+        const [a, b] = [...doigts.values()];
+        pince = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+        pincee = true;
+        this.glisse = null;
+        this.cacherBulle();
+        return;
+      }
+      if (doigts.size === 1) pincee = false;
       this.glisse = { x: e.clientX, y: e.clientY, cx: this.cam.x, cy: this.cam.y, bouge: false };
     });
     svg.addEventListener('pointermove', (e) => {
+      if (doigts.has(e.pointerId)) doigts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pince !== null && doigts.size >= 2) {
+        const [a, b] = [...doigts.values()];
+        const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+        this.zoomer(d / pince, (a.x + b.x) / 2, (a.y + b.y) / 2);
+        pince = d;
+        return;
+      }
       if (this.glisse) {
         const dx = e.clientX - this.glisse.x, dy = e.clientY - this.glisse.y;
-        if (Math.hypot(dx, dy) > 4) this.glisse.bouge = true;
+        if (Math.hypot(dx, dy) > (e.pointerType === 'mouse' ? 4 : 10)) this.glisse.bouge = true;
         if (this.glisse.bouge) {
           this.cam.x = this.glisse.cx + dx;
           this.cam.y = this.glisse.cy + dy;
@@ -155,18 +187,27 @@ export class CielUI {
           return;
         }
       }
+      if (e.pointerType !== 'mouse') return;
       const g = (document.elementFromPoint(e.clientX, e.clientY) as Element | null)?.closest('.etoile') as SVGGElement | null;
       if (g) this.montrerBulle(g.dataset.id!, e.clientX, e.clientY);
       else this.cacherBulle();
     });
-    svg.addEventListener('pointerup', (e) => {
+    const lever = (e: PointerEvent) => {
+      doigts.delete(e.pointerId);
+      if (doigts.size < 2) pince = null;
       const g = this.glisse;
       this.glisse = null;
-      if (g?.bouge) return;
+      if (e.type === 'pointercancel' || g?.bouge || pincee) { if (!doigts.size) pincee = false; return; }
       const cible = (document.elementFromPoint(e.clientX, e.clientY) as Element | null)?.closest('.etoile') as SVGGElement | null;
-      if (cible) this.cliquer(cible.dataset.id!, e.clientX, e.clientY);
-    });
-    svg.addEventListener('pointerleave', () => this.cacherBulle());
+      if (!cible) { if (e.pointerType !== 'mouse') this.cacherBulle(); return; }
+      const id = cible.dataset.id!;
+      // Au doigt, pas de survol : un premier appui montre l'étoile, un second l'allume.
+      if (e.pointerType !== 'mouse' && this.survol !== id && this.jeu.etatEtoile(id) === 'possible') { this.montrerBulle(id, e.clientX, e.clientY); return; }
+      this.cliquer(id, e.clientX, e.clientY);
+    };
+    svg.addEventListener('pointerup', lever);
+    svg.addEventListener('pointercancel', lever);
+    svg.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') this.cacherBulle(); });
     svg.addEventListener('wheel', (e) => {
       e.preventDefault();
       this.zoomer(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX, e.clientY);
@@ -179,10 +220,75 @@ export class CielUI {
       else if (c === 'moins') this.zoomer(0.8);
       else if (c === 'centre') { this.cam.x = 0; this.cam.y = 0; this.appliquerCamera(); }
       else if (c === 'fermer') this.fermer();
-      else if (c === 'eteindre') {
-        if (window.confirm('Éteindre toutes les étoiles ? Tout ce qu’elles ont coûté te sera rendu.')) this.jeu.eteindreCiel();
-      }
+      else if (c === 'infos') this.racine.querySelector('.ciel-cote')?.classList.toggle('ouverte');
+      else if (c === 'eteindre') this.eteindre();
     });
+  }
+
+  /** Éteindre tout le ciel : un premier appui demande confirmation, un second (dans les 4 s) éteint. */
+  private eteindre() {
+    if (!this.jeu.etat.songes.constellation.length) return;
+    if (Date.now() < this.confirmeEteindre) {
+      this.confirmeEteindre = 0;
+      this.jeu.eteindreCiel();
+      this.son('boo_1', 0.4);
+    } else {
+      this.confirmeEteindre = Date.now() + 4000;
+      this.son('bip_1', 0.4);
+      setTimeout(() => { if (this.ouvert) this.majCote(); }, 4100);
+    }
+    this.majCote();
+  }
+
+  // ─── La manette : le stick gauche promène la carte sous un viseur ───
+  manette(dt: number, g: { x: number; y: number }, d: { x: number; y: number }) {
+    if (!this.ouvert) return;
+    const vitesse = 0.75 * dt;
+    let bouge = false;
+    if (g.x || g.y) { this.cam.x -= g.x * vitesse; this.cam.y -= g.y * vitesse; bouge = true; }
+    if (Math.abs(d.y) > 0.1) { this.zoomer(1 - d.y * dt * 0.0022); bouge = true; }
+    const centre = this.centreCarte();
+    // L'étoile la plus proche du viseur (à l'écran) ; sans mouvement, la carte s'y aimante doucement.
+    let meilleur: string | null = null, dMin = 46;
+    for (const e of ETOILES) {
+      if (this.jeu.etatEtoile(e.id) === 'cache') continue;
+      const sx = centre.x + this.cam.x + e.x * this.cam.k, sy = centre.y + this.cam.y + e.y * this.cam.k;
+      const dd = Math.hypot(sx - centre.x, sy - centre.y);
+      if (dd < dMin) { dMin = dd; meilleur = e.id; }
+    }
+    if (meilleur && !bouge) {
+      const e = ETOILE[meilleur];
+      const f = Math.min(1, dt * 0.012);
+      this.cam.x += (-e.x * this.cam.k - this.cam.x) * f;
+      this.cam.y += (-e.y * this.cam.k - this.cam.y) * f;
+      bouge = true;
+    }
+    if (bouge) this.appliquerCamera();
+    if (meilleur !== this.visee) {
+      this.racine.querySelector('.etoile.visee')?.classList.remove('visee');
+      this.visee = meilleur;
+      if (meilleur) {
+        this.racine.querySelector(`.etoile[data-id="${meilleur}"]`)?.classList.add('visee');
+        this.montrerBulle(meilleur, centre.x + 24, centre.y + 24);
+      } else this.cacherBulle();
+    }
+  }
+
+  boutonManette(p: Physique) {
+    const centre = this.centreCarte();
+    if (p === 'A' && this.visee) this.cliquer(this.visee, centre.x + 24, centre.y + 24);
+    else if (p === 'B' || p === 'START') this.fermer();
+    else if (p === 'LB' || p === 'LT') this.zoomer(0.8);
+    else if (p === 'RB' || p === 'RT') this.zoomer(1.25);
+    else if (p === 'X' || p === 'L3' || p === 'R3') { this.cam.x = 0; this.cam.y = 0; this.appliquerCamera(); }
+    else if (p === 'Y') this.eteindre();
+    else if (p === 'SELECT') this.racine.querySelector('.ciel-cote')?.classList.toggle('ouverte');
+  }
+
+  /** Le centre de la carte à l'écran (là où se tient le viseur). */
+  private centreCarte() {
+    const r = this.svg.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   }
 
   private zoomer(f: number, sx = window.innerWidth / 2, sy = window.innerHeight / 2) {
@@ -250,8 +356,16 @@ export class CielUI {
       <h3>Le lapin dans les songes</h3><div class="profil-ciel">${lignes}</div>
       <h3>Les anneaux du ciel</h3><ul class="anneaux-ciel">${anneaux}</ul>
       <h3>Les figures</h3><ul class="figures">${parFigure}</ul>
-      <button data-c="eteindre" class="eteindre" ${allumees ? '' : 'disabled'}>Éteindre le ciel (tout est rendu)</button>
-      <p class="petit aide">Glisse pour te déplacer · molette pour zoomer · Échap pour fermer</p>`;
+      <button data-c="eteindre" class="eteindre ${Date.now() < this.confirmeEteindre ? 'confirmer' : ''}" ${allumees ? '' : 'disabled'}>${Date.now() < this.confirmeEteindre ? 'Sûr ? Appuie encore pour tout éteindre' : `Éteindre le ciel (tout est rendu)${entrees.mode === 'manette' ? ` ${glyphe('Y')}` : ''}`}</button>
+      <p class="petit aide">${this.aide()}</p>`;
+  }
+
+  private aide() {
+    if (entrees.mode === 'manette') {
+      return `${glyphe('A')} allumer l’étoile visée · stick gauche : se déplacer · ${glyphe('LB')} ${glyphe('RB')} ou stick droit : zoomer · ${glyphe('X')} revenir au Bourg · ${glyphe('B')} fermer`;
+    }
+    if (entrees.mode === 'tactile') return 'Glisse pour te déplacer · pince pour zoomer · touche une étoile pour la lire, touche-la encore pour l’allumer';
+    return `Glisse pour te déplacer · molette pour zoomer · ${touche('retour')} pour fermer`;
   }
 
   private cliquer(id: string, x: number, y: number) {
@@ -276,10 +390,11 @@ export class CielUI {
       : `<div class="prix">${Object.entries(this.jeu.prixEtoile(id)).map(([r, n]) => `<span class="${this.jeu.a(r) >= n ? '' : 'manque'}">${ic(r)}${n}</span>`).join('')}</div>`;
     const figure = FIGURE[e.figure]?.nom ?? (e.figure === 'pont' ? 'Entre deux figures' : 'Autour du Bourg');
     this.bulle.innerHTML = `<small>${NOM_TYPE[e.type]} · ${echapper(figure)} · ${echapper(ANNEAUX[e.anneau].nom)}</small>
-      <b>${echapper(e.nom)}</b><p>${e.type === 'origine' ? 'Là où tout commence. Elle brille toujours.' : echapper(decrireEffet(e.effet))}</p>${prix}<em class="${etat}">${ETAT_TEXTE[etat]}</em>`;
+      <b>${echapper(e.nom)}</b><p>${e.type === 'origine' ? 'Là où tout commence. Elle brille toujours.' : echapper(decrireEffet(e.effet))}</p>${prix}<em class="${etat}">${etat === 'possible' ? (entrees.mode === 'manette' ? `${glyphe('A')} pour l’allumer.` : entrees.mode === 'tactile' ? 'Touche encore pour l’allumer.' : ETAT_TEXTE[etat]) : ETAT_TEXTE[etat]}</em>`;
     this.bulle.classList.remove('cache');
     const bw = this.bulle.offsetWidth, bh = this.bulle.offsetHeight;
-    this.bulle.style.left = `${Math.min(window.innerWidth - bw - 300, x + 16)}px`;
+    const marge = window.innerWidth > 900 ? 300 : 8;
+    this.bulle.style.left = `${Math.max(8, Math.min(window.innerWidth - bw - marge, x + 16))}px`;
     this.bulle.style.top = `${Math.min(window.innerHeight - bh - 8, y + 16)}px`;
   }
 

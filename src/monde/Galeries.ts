@@ -2,6 +2,7 @@
 // Graphismes : pack HUGE de s4m_ur4i (tuiles de 8 px). Le héros reste le lapin du Bourg (Sprout Lands), vu de profil.
 // Les règles (récolte, apaisement, quêtes) restent celles du jeu.
 import Phaser from 'phaser';
+import { entrees } from '../entrees.ts';
 import { ctx } from '../contexte.ts';
 import { CREATURE, ROYAUME } from '../data/monde.ts';
 import { obscuriteDe } from '../data/passages.ts';
@@ -153,12 +154,23 @@ export class Galeries extends Phaser.Scene {
     k.on(evE, agir);
     k.on(evH, retour);
     for (const ev of evSauts) k.on(ev, sauter);
+    // Manette et tactile (v1.4) : A saute (comme dans un jeu de plateformes), X agit.
+    const retirer = [
+      entrees.definir([
+        { action: 'saut', manette: ['A'], tactile: { libelle: 'Sauter', icone: '⤒', principal: true } },
+        { action: 'agir', manette: ['X'], tactile: { libelle: 'Agir' } },
+        { action: 'foyer', manette: ['SELECT'], tactile: { libelle: 'Bourg', icone: '⌂', haut: true, visible: () => jeu.pouvoir('retour') } },
+        { action: 'menu', manette: ['START'], tactile: { libelle: 'Menu', icone: '☰', haut: true } },
+      ]),
+      entrees.sur('saut', sauter), entrees.sur('agir', agir), entrees.sur('foyer', retour), entrees.sur('menu', () => ctx.ui.menu()),
+    ];
     // Le panneau des Mines (porte du haut) : changer de palier ou remonter.
     const surPalier = (p: number) => this.changerDePalier(p);
     const surRemonter = () => this.voyager('bourg');
     jeu.bus.on('mines:descendre', surPalier);
     jeu.bus.on('mines:remonter', surRemonter);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      retirer.forEach((f) => f());
       k.off(evE, agir);
       k.off(evH, retour);
       for (const ev of evSauts) k.off(ev, sauter);
@@ -506,10 +518,11 @@ export class Galeries extends Phaser.Scene {
     const corps = this.joueur.body as Phaser.Physics.Arcade.Body;
     const bloque = ctx.ui.panneauOuvert();
     const libre = !bloque && !this.occupe;
-    const gauche = libre && (t.LEFT.isDown || t.Q.isDown || t.A.isDown);
-    const droite = libre && (t.RIGHT.isDown || t.D.isDown);
-    const haut = libre && (t.UP.isDown || t.Z.isDown || t.W.isDown);
-    const bas = libre && (t.DOWN.isDown || t.S.isDown);
+    const a = entrees.axe();
+    const gauche = libre && (t.LEFT.isDown || t.Q.isDown || t.A.isDown || a.x < -0.35);
+    const droite = libre && (t.RIGHT.isDown || t.D.isDown || a.x > 0.35);
+    const haut = libre && (t.UP.isDown || t.Z.isDown || t.W.isDown || a.y < -0.5);
+    const bas = libre && (t.DOWN.isDown || t.S.isDown || a.y > 0.5);
     const saut = this.sautDemande && libre;
     this.sautDemande = false;
     const auSol = corps.blocked.down || corps.touching.down;
@@ -568,7 +581,7 @@ export class Galeries extends Phaser.Scene {
 
     const justeAppuye = this.actionDemandee;
     this.actionDemandee = false;
-    if (!bloque && this.cible && !this.occupe && !this.grimpe && (justeAppuye || (t.E.isDown && this.cible.repeter && temps > this.prochainCoup))) {
+    if (!bloque && this.cible && !this.occupe && !this.grimpe && (justeAppuye || ((t.E.isDown || entrees.tenu('agir')) && this.cible.repeter && temps > this.prochainCoup))) {
       this.prochainCoup = temps + 420 * ctx.jeu.cadenceRecolte(this.cible.metier);
       this.cible.agir();
     }

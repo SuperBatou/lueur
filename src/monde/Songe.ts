@@ -17,6 +17,7 @@ import { Baguette, type CoupRune } from './baguette.ts';
 import { jouerFx } from './fx.ts';
 import { EMPLACEMENTS_SONGE_MAX, RANG_MAX, RUNES, baseRune, idRang, rangRune, runeDe, type Element } from '../data/runes.ts';
 import { NIVEAU_ELAN, dureeRecharge } from '../data/talents.ts';
+import { entrees } from '../entrees.ts';
 import {
   ALTERATION, PV_GARDIEN, SONGE_SANS_FOND, coutManaRune, echosProfondeur, fmt, forceRune, genererProfondeur, type Profondeur,
 } from '../data/abysse.ts';
@@ -236,7 +237,17 @@ export class Songe extends Phaser.Scene {
     k.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'TAB', surAtelier);
     k.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'B', surAtelier);
     ctx.songeUi.surAtelier = surAtelier;
+    // Manette et tactile (v1.4) : le bâton vise tout seul, il reste l'élan, l'atelier et la pause.
+    const retirer = [
+      entrees.definir([
+        { action: 'elan', manette: ['A', 'RB', 'RT'], tactile: { libelle: 'Élan', principal: true, visible: () => this.profil.course >= NIVEAU_ELAN } },
+        { action: 'atelier', manette: ['Y', 'SELECT'] },
+        { action: 'pause', manette: ['START'], tactile: { libelle: 'Pause', icone: '❚❚', haut: true } },
+      ]),
+      entrees.sur('atelier', surAtelier), entrees.sur('pause', surEchap),
+    ];
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      retirer.forEach((f) => f());
       k.off(Phaser.Input.Keyboard.Events.KEY_DOWN + 'ESC', surEchap);
       k.off(Phaser.Input.Keyboard.Events.KEY_DOWN + 'TAB', surAtelier);
       k.off(Phaser.Input.Keyboard.Events.KEY_DOWN + 'B', surAtelier);
@@ -450,8 +461,12 @@ export class Songe extends Phaser.Scene {
     if (t.RIGHT.isDown || t.D.isDown) vx += 1;
     if (t.UP.isDown || t.Z.isDown || t.W.isDown) vy -= 1;
     if (t.DOWN.isDown || t.S.isDown) vy += 1;
+    // Stick, croix ou joystick tactile : un stick à demi penché fait avancer moins vite.
+    const a = entrees.axe();
+    vx += a.x; vy += a.y;
+    const force = Math.min(1, Math.hypot(vx, vy) * 1.15);
     // L'Élan (Course niveau 5) : une ruée sur Maj, un court instant intouchable.
-    if (this.profil.course >= NIVEAU_ELAN && t.SHIFT.isDown && this.tms >= this.elan.pret) {
+    if (this.profil.course >= NIVEAU_ELAN && (t.SHIFT.isDown || entrees.tenu('elan')) && this.tms >= this.elan.pret) {
       const d = vx || vy ? new Phaser.Math.Vector2(vx, vy).normalize() : this.dir.clone();
       this.elan = { pret: this.tms + dureeRecharge(this.profil.course), fin: this.tms + 160, vx: d.x, vy: d.y };
       this.invulnerable = Math.max(this.invulnerable, this.tms + 260);
@@ -467,7 +482,7 @@ export class Songe extends Phaser.Scene {
     if (vx || vy) {
       const v = new Phaser.Math.Vector2(vx, vy).normalize();
       this.dir.copy(v);
-      const d = this.vitesse() * dt / 1000;
+      const d = this.vitesse() * force * dt / 1000;
       this.joueur.x += v.x * d;
       this.joueur.y += v.y * d;
       this.dirAnim = Math.abs(vx) > Math.abs(vy) ? (vx < 0 ? 'gauche' : 'droite') : (vy < 0 ? 'haut' : 'bas');
@@ -599,7 +614,7 @@ export class Songe extends Phaser.Scene {
     this.tweens.add({ targets: halo, alpha: 0.3, duration: 900, yoyo: true, repeat: -1 });
     const fx = jouerFx(this, 'breche', bx, by - 4, { teinte: 'givre', taille: 70, boucle: true, ajout: true, important: true, profondeur: by - 20 });
     this.breche = { x: bx, y: by, objets: fx ? [halo, fx] : [halo] };
-    ctx.songeUi.annonce(`Une brèche s’ouvre vers la profondeur ${this.prof!.p + 1}… Entres-y, ou réveille-toi (Échap) pour remonter avec tes Échos.`);
+    ctx.songeUi.annonce(`Une brèche s’ouvre vers la profondeur ${this.prof!.p + 1}… Entres-y, ou réveille-toi (${entrees.mode === 'manette' ? 'Start, puis Se réveiller' : entrees.mode === 'tactile' ? 'Pause, puis Se réveiller' : 'Échap'}) pour remonter avec tes Échos.`);
     ctx.son('flute_4', 0.6);
     this.cameras.main.flash(300, 160, 220, 255);
   }
