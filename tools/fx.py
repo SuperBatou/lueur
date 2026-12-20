@@ -27,6 +27,7 @@ BDRAGON = {
     'griffes': ('rpg-effect', 945),        # ronces qui griffent
     'vrilles': ('effect-fx-pixel', 655),   # vrilles qui poussent
     'pointes': ('rpg-effect', 1176),       # pointes qui jaillissent
+    'breche': ('rpg-effect', 1782),        # tourbillon : la brèche du Songe sans fond
 }
 
 GIGAPACK = {

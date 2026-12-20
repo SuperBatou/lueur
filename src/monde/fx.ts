@@ -7,7 +7,7 @@ export type TeinteFx = Element | 'blanc';
 /** Ordre des rangées dans les planches à éléments (voir tools/fx.py). */
 const ORDRE: TeinteFx[] = ['lumiere', 'givre', 'braise', 'foudre', 'nature', 'blanc'];
 
-export type FxId = 'eclat' | 'scintille' | 'anneau' | 'explosion' | 'nova' | 'cristal' | 'vapeur' | 'griffes' | 'vrilles' | 'pointes'
+export type FxId = 'eclat' | 'scintille' | 'anneau' | 'explosion' | 'nova' | 'cristal' | 'vapeur' | 'griffes' | 'vrilles' | 'pointes' | 'breche'
   | 'foudre' | 'aura' | 'flamme';
 
 interface DefFx { l: number; h: number; images: number; ips: number; elements: boolean }
@@ -22,6 +22,7 @@ const FX: Record<FxId, DefFx> = {
   griffes: { l: 64, h: 64, images: 12, ips: 30, elements: true },
   vrilles: { l: 64, h: 64, images: 15, ips: 30, elements: true },
   pointes: { l: 64, h: 64, images: 9, ips: 26, elements: true },
+  breche: { l: 64, h: 64, images: 18, ips: 14, elements: true },
   foudre: { l: 32, h: 32, images: 8, ips: 24, elements: false },
   aura: { l: 48, h: 48, images: 16, ips: 18, elements: false },
   flamme: { l: 40, h: 64, images: 5, ips: 12, elements: false },

@@ -275,7 +275,7 @@ export interface Lecture { noeuds: Noeud[]; mana: number; delai: number; recharg
  * Lit les runes à partir de `index`, comme le bâton le fait pour un tir. Sans effet de bord : la scène et l'aperçu
  * du grimoire s'en servent tous les deux. `boucle` : la suite est arrivée au bout (le bâton se recharge).
  */
-export function lireTir(suite: (string | null)[], index: number, lancer: number): Lecture {
+export function lireTir(suite: (string | null)[], index: number, lancer: number, coutMana?: (id: string) => number): Lecture {
   const n = suite.length;
   let i = index, boucle = false, lues = 0, tours = 0;
   const lecture: Lecture = { noeuds: [], mana: 0, delai: 0, recharge: 0, index, boucle: false, lues: 0 };
@@ -294,7 +294,7 @@ export function lireTir(suite: (string | null)[], index: number, lancer: number)
     for (;;) {
       const r = suivante();
       if (!r) return null;
-      lecture.mana += r.mana;
+      lecture.mana += coutMana ? r.mana * coutMana(r.id) : r.mana;
       lecture.delai += r.delai;
       lecture.recharge += r.recharge ?? 0;
       if (r.type === 'modif') { mods = fusionner(mods, r.mods ?? {}); continue; }
@@ -319,6 +319,7 @@ export function lireTir(suite: (string | null)[], index: number, lancer: number)
     if (x) lecture.noeuds.push(x);
     else break;
   }
+  lecture.mana = Math.round(lecture.mana);
   lecture.index = i >= n ? 0 : i;
   lecture.boucle = boucle || i >= n;
   lecture.lues = lues;

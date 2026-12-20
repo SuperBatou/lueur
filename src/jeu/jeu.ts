@@ -27,6 +27,7 @@ import { DECORATION, NIVEAUX_MAISON, PALIERS_CONFORT } from '../data/maison.ts';
 import { ACHATS, ECHOPPE, RACHAT_PAR_CATEGORIE, TROCS, VITRINE, type Troc } from '../data/echoppe.ts';
 import { AMELIORATIONS, EAUX, LIGNE_PAR_CANNE, POISSON_PECHE, PROFONDEUR_MAX, type AmeliorationId, type EauId } from '../data/peche.ts';
 import { BRASERO } from '../data/givre.ts';
+import * as ABYSSE from '../data/abysse.ts';
 import { ETOILE_FILANTE, PIERRE_ETOILE } from '../data/astral.ts';
 import { AUTOMATE, AUTOMATES, CADENCE, COUT_AMELIORATION, FETE, HEURES_DE_STOCK, HEURES_MAX_RATTRAPAGE, type Automate } from '../data/automates.ts';
 import { EFFET_RELIQUE, ENSEMBLE, ENSEMBLES, type EffetRelique, type PouvoirEnsemble } from '../data/reliques.ts';
@@ -49,7 +50,12 @@ export interface ResultatSonge {
   butin: Record<string, number>; // ramassé pendant le songe (poussière, larmes, cristaux, essences)
   sortsMax: number;       // plus grand nombre de sorts tenus en même temps
   intactMax: number;      // plus longue durée sans être touché (secondes)
+  /** Songe sans fond : profondeur atteinte, profondeur de départ, Échos remontés (avant multiplicateurs), gardiens vaincus. */
+  profondeur?: number; depart?: number; echos?: number; gardiens?: number;
 }
+
+/** Bilan d'une descente dans le Songe sans fond. */
+export interface BilanAbysse { echos: number; profondeur: number; record: number; nouveauRecord: boolean; recordCycle: number }
 
 /** Tout ce que l'équipement et la Constellation changent pour un songe. Pourcentages en points. */
 export interface ProfilSonge {
@@ -1357,7 +1363,7 @@ export class Jeu {
   /** Veille d'un songe : la plus haute permise est celle d'après la meilleure victoire (10 au plus). */
   veilleMaxPermise(id: SongeId) {
     const rec = this.etat.songes.parSonge[id];
-    if (!rec?.victoires) return 0;
+    if (!rec?.victoires || id === ABYSSE.SONGE_SANS_FOND) return 0;
     return Math.min(10, (rec.veilleMax ?? 0) + 1);
   }
   veilleSonge(id: SongeId) { return Math.min(this.etat.songes.veille[id] ?? 0, this.veilleMaxPermise(id)); }
@@ -1464,12 +1470,17 @@ export class Jeu {
   }
 
   /** Fin d'un songe : on garde tout ce qui a été ramassé, avec un bonus au temps tenu et à la victoire. */
-  terminerSonge(r: ResultatSonge): { gains: Record<string, number>; savoirs: string[]; xp: number } {
+  terminerSonge(r: ResultatSonge): { gains: Record<string, number>; savoirs: string[]; xp: number; abysse?: BilanAbysse } {
     const s = this.etat.songes;
     const prof = this.profilSonge();
     const songe = SONGE[r.songe];
     const base = (r.butin.poussiere_songe ?? 0) + Math.round((Math.floor(r.temps / 60) * POUSSIERE_PAR_MINUTE + (r.victoire ? POUSSIERE_VICTOIRE : 0)) * songe.butin);
     const gains: Record<string, number> = { ...r.butin, poussiere_songe: Math.round(base * (1 + prof.poussiere / 100 + this.maitrise('arcanes').poussiere + 0.05 * this.talent('r_poussiere'))) };
+    const abysse = r.songe === ABYSSE.SONGE_SANS_FOND && r.profondeur ? this.terminerAbysse(r) : undefined;
+    if (abysse) {
+      const m = this.bonusAbysse().butin;
+      for (const k of ['poussiere_songe', 'larme_ombre', 'eclat_runique']) if (gains[k]) gains[k] = Math.round(gains[k] * m);
+    }
     for (const k of Object.keys(gains)) if (!gains[k]) delete gains[k];
     this.donner(gains, 'autre');
     s.stats.songes++;
@@ -1506,7 +1517,132 @@ export class Jeu {
     }
     this.changer();
     this.sauvegarder();
-    return { gains, savoirs: nouveaux, xp };
+    return { gains, savoirs: nouveaux, xp, abysse };
+  }
+
+  // ─── Le Songe sans fond (après-jeu incrémental) ───────────────────────
+  niveauAbysse(id: ABYSSE.AmeliorationId) { return this.etat.abysse.niveaux[id] ?? 0; }
+  /** Prix du prochain niveau, ou null au plafond. */
+  coutAbysse(id: ABYSSE.AmeliorationId): number | null {
+    const a = ABYSSE.AMELIORATION[id];
+    const n = this.niveauAbysse(id);
+    return a.max !== undefined && n >= a.max ? null : ABYSSE.coutAmelioration(a, n);
+  }
+  /** Achète un niveau (ou autant que possible). Renvoie le nombre de niveaux achetés. */
+  acheterAbysse(id: ABYSSE.AmeliorationId, tout = false) {
+    const ab = this.etat.abysse;
+    let achats = 0;
+    for (let k = 0; k < (tout ? 1000 : 1); k++) {
+      const c = this.coutAbysse(id);
+      if (c === null || ab.echos < c) break;
+      ab.echos -= c;
+      ab.niveaux[id] = this.niveauAbysse(id) + 1;
+      achats++;
+    }
+    if (achats) { this.bus.emit('son', 'bing_1'); this.changer(); }
+    return achats;
+  }
+  niveauRuneAbysse(id: string) { return this.etat.abysse.runes[id] ?? 0; }
+  coutRuneAbysse(id: string) { return ABYSSE.coutElevation(id, this.niveauRuneAbysse(id)); }
+  /** Élève une rune qu'on possède : un sort frappe plus fort, une autre rune coûte moins de mana. */
+  eleverRune(id: string, tout = false) {
+    if (!RUNE[id] || this.a(id) < 1) return 0;
+    const ab = this.etat.abysse;
+    let n = 0;
+    for (let k = 0; k < (tout ? 1000 : 1); k++) {
+      const c = this.coutRuneAbysse(id);
+      if (ab.echos < c) break;
+      ab.echos -= c;
+      ab.runes[id] = this.niveauRuneAbysse(id) + 1;
+      n++;
+    }
+    if (n) { this.bus.emit('son', 'bing_1'); this.changer(); }
+    return n;
+  }
+  /** Multiplicateurs du Songe sans fond : améliorations du Puits et Lucidité. */
+  bonusAbysse() {
+    const L = this.etat.abysse.lucidite;
+    const n = (id: ABYSSE.AmeliorationId) => this.niveauAbysse(id);
+    return {
+      degats: Math.pow(1.12, n('force')) * ABYSSE.lucidite.degats(L),
+      pv: Math.pow(1.1, n('vie')) * ABYSSE.lucidite.pv(L),
+      mana: Math.pow(1.08, n('mana')),
+      delai: Math.pow(0.96, n('hate')),
+      echos: Math.pow(1.15, n('moisson')) * ABYSSE.lucidite.echos(L),
+      butin: Math.pow(1.2, n('butin')),
+      niveauDepart: n('savoir'),
+    };
+  }
+  /** Profondeurs où l'on peut commencer : de 5 en 5, jusqu'à l'Ancre et sans dépasser le record du cycle. */
+  departsAbysse(): number[] {
+    const ab = this.etat.abysse;
+    const max = Math.min(1 + 5 * this.niveauAbysse('ancre'), Math.max(1, ab.recordCycle - 4));
+    const l: number[] = [];
+    for (let p = 1; p <= max; p += 5) l.push(p);
+    return l;
+  }
+  departAbysse() {
+    const d = this.departsAbysse();
+    return d.includes(this.etat.abysse.depart) ? this.etat.abysse.depart : 1;
+  }
+  choisirDepartAbysse(p: number) {
+    if (!this.departsAbysse().includes(p)) return;
+    this.etat.abysse.depart = p;
+    this.changer();
+  }
+  productionPuits() {
+    return ABYSSE.productionPuitsParHeure(this.etat.abysse.recordCycle, this.bonusAbysse().echos, this.niveauAbysse('murmure'));
+  }
+  /** Échos accumulés par le Puits depuis la dernière récolte (12 h au plus). */
+  echosDuPuits() {
+    const ab = this.etat.abysse;
+    if (!ab.murmure) return 0;
+    const h = Math.min(ABYSSE.HEURES_PUITS, Math.max(0, (Date.now() - ab.murmure) / 3600000));
+    return Math.floor(this.productionPuits() * h);
+  }
+  recolterPuits() {
+    const n = this.echosDuPuits();
+    this.etat.abysse.murmure = Date.now();
+    if (n > 0) {
+      this.gagnerEchos(n);
+      this.bus.emit('toast', { texte: `Le Puits t’a gardé ${ABYSSE.fmt(n)} Échos.`, icone: 'eclat_runique', type: 'rare' });
+      this.bus.emit('son', 'flute_2');
+    }
+    this.changer();
+    return n;
+  }
+  private gagnerEchos(n: number) {
+    const ab = this.etat.abysse;
+    ab.echos += n; ab.totalCycle += n; ab.total += n;
+  }
+  /** L'Éveil : on remet les Échos, le Puits et les runes élevées à zéro, contre de la Lucidité pour toujours. */
+  eveiller() {
+    const ab = this.etat.abysse;
+    const l = ABYSSE.luciditeGagnee(ab.recordCycle);
+    if (l <= 0) return 0;
+    ab.lucidite += l; ab.eveils++;
+    ab.echos = 0; ab.totalCycle = 0; ab.niveaux = {}; ab.runes = {}; ab.recordCycle = 0; ab.depart = 1;
+    ab.murmure = Date.now();
+    this.bus.emit('toast', { texte: `Éveil ! +${l} Lucidité (${ab.lucidite} en tout). Le Songe sans fond t’attend, plus clair qu’avant.`, icone: 'cristal_reve', type: 'rare' });
+    this.bus.emit('son', 'flute_4');
+    this.changer();
+    this.sauvegarder();
+    return l;
+  }
+  private terminerAbysse(r: ResultatSonge): BilanAbysse {
+    const ab = this.etat.abysse;
+    const echos = Math.round((r.echos ?? 0) * this.bonusAbysse().echos);
+    this.gagnerEchos(echos);
+    const p = r.profondeur ?? 1;
+    const nouveauRecord = p > ab.record;
+    ab.record = Math.max(ab.record, p);
+    ab.recordCycle = Math.max(ab.recordCycle, p);
+    ab.descentes++;
+    if (!ab.murmure) ab.murmure = Date.now();
+    ab.meilleures.push({ p, depart: r.depart ?? 1, temps: Math.floor(r.temps), niveau: r.niveau, echos, date: Date.now(), eveil: ab.eveils });
+    ab.meilleures.sort((a, b) => b.p - a.p || a.temps - b.temps);
+    ab.meilleures = ab.meilleures.slice(0, 8);
+    return { echos, profondeur: p, record: ab.record, nouveauRecord, recordCycle: ab.recordCycle };
   }
 
   // ─── Quêtes du jour ─────────────────────────────────────────────────

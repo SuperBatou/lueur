@@ -220,6 +220,7 @@ RECETTES.push(
   r('baton_fou', 'baton_fou', 1, { bois_spectral: 4, larme_ombre: 6, eclat_runique: 6, cristal_reve: 1 }, 'autel', 8, 34, 'arcanes'),
   r('baton_lueur', 'baton_lueur', 1, { lingot_lueur: 2, cristal_lueur: 3, eclat_runique: 10, cristal_reve: 2 }, 'autel', 12, 60, 'arcanes', 'insomnie'),
   r('pierre_insomnie', 'pierre_insomnie', 1, { pierre_taillee: 8, cristal_reve: 3, larme_ombre: 8, eclat_runique: 4, lingot_or: 2 }, 'autel', 9, 40, 'arcanes', 'reine'),
+  r('pierre_sans_fond', 'pierre_sans_fond', 1, { pierre_taillee: 10, cristal_reve: 5, larme_ombre: 12, eclat_runique: 8, lingot_or: 3 }, 'autel', 9, 50, 'arcanes', 'insomnie'),
 );
 
 export const RECETTE: Record<string, Recette> = Object.fromEntries(RECETTES.map((x) => [x.id, x]));

@@ -1,7 +1,8 @@
 // Interface des Songes, en HTML par-dessus le canvas : PV, XP, minuteur, sorts, choix de niveau, pause et bilan.
 import { RESSOURCE } from '../data/ressources.ts';
 import { NIVEAU_MAX_PASSIF, NIVEAU_MAX_SORT, OMBRE, PASSIF, SAVOIR, SONGE, SORT, type PassifId, type SortId } from '../data/songes.ts';
-import type { ResultatSonge } from '../jeu/jeu.ts';
+import type { BilanAbysse, ResultatSonge } from '../jeu/jeu.ts';
+import { fmt } from '../data/abysse.ts';
 import { urlIcone } from './icones.ts';
 import { COULEUR_TYPE, NOM_TYPE, RUNE } from '../data/runes.ts';
 
@@ -14,6 +15,8 @@ export interface EtatHudSonge {
   nomBoss: string; tempsBoss: number;
   baton: { suite: (string | null)[]; index: number; mana: number; manaMax: number; alerte: string };
   veille: number;
+  /** Songe sans fond : profondeur, altérations, brèche ouverte. */
+  profondeur?: number; alterations?: string[]; breche?: boolean;
 }
 
 /** La suite du bâton en petites cases : la prochaine rune lue est entourée. */
@@ -74,7 +77,7 @@ export class SongeUI {
       <div class="songe-haut">
         <div class="songe-pv"><label>${ic('coeur')}<b>${Math.ceil(Math.max(0, e.pv))} / ${Math.round(e.pvMax)}</b>${e.egide === null ? '' : `<em class="${e.egide ? 'pret' : ''}" title="Égide">◈</em>`}</label>
           <div class="barre rouge"><div style="width:${Math.max(0, e.pv / e.pvMax * 100)}%"></div></div></div>
-        <div class="songe-temps"><b>${mmss(e.temps)}</b>${e.veille ? `<em class="veille">Veille ${e.veille}</em>` : ''}<small>${restant > 0 ? `${echapper(e.nomBoss)} dans ${mmss(restant)}` : `${echapper(e.nomBoss)} !`}</small></div>
+        <div class="songe-temps"><b>${mmss(e.temps)}</b>${e.profondeur ? `<em class="veille profondeur">Profondeur ${e.profondeur}</em>` : e.veille ? `<em class="veille">Veille ${e.veille}</em>` : ''}<small>${e.breche ? 'La brèche est ouverte !' : restant > 0 ? `${echapper(e.nomBoss)} dans ${mmss(restant)}` : `${echapper(e.nomBoss)} !`}</small>${e.alterations?.length ? `<small class="alterations">${e.alterations.map(echapper).join(' · ')}</small>` : ''}</div>
         <div class="songe-compte"><span title="Ombres dissipées">${ic('songes')}<b>${e.ombres}</b></span>
           <span title="Poussière de songe ramassée">${ic('poussiere_songe')}<b>${e.butin.poussiere_songe ?? 0}</b></span>
           ${e.butin.larme_ombre ? `<span title="Larmes d’ombre">${ic('larme_ombre')}<b>${e.butin.larme_ombre}</b></span>` : ''}</div>
@@ -154,12 +157,12 @@ export class SongeUI {
   }
 
   /** Pause : true si on choisit de se réveiller. */
-  pause(baton?: { suite: () => (string | null)[]; echanger: (a: number, b: number) => void }): Promise<boolean> {
+  pause(baton?: { suite: () => (string | null)[]; echanger: (a: number, b: number) => void }, texte?: string): Promise<boolean> {
     let choisie = -1;
     const rendre = () => {
       const edition = baton ? `<div class="songe-edition"><h3>Ton bâton</h3><p class="petit">Clique une rune, puis une autre case, pour les échanger. L’ordre compte : une modification change le sort qui la suit.</p>
         <div class="cases">${casesBaton(baton.suite(), -1, choisie, 'case')}</div></div>` : '';
-      this.ouvrirModale(`<div class="songe-boite petite"><h2>Pause</h2><p>Le songe attend. Si tu te réveilles maintenant, tu gardes tout ce que tu as ramassé.</p>${edition}
+      this.ouvrirModale(`<div class="songe-boite petite"><h2>Pause</h2><p>${texte ?? 'Le songe attend. Si tu te réveilles maintenant, tu gardes tout ce que tu as ramassé.'}</p>${edition}
         <div class="actions"><button data-a="reprendre" class="grand">Reprendre</button><button data-a="quitter">Se réveiller</button></div></div>`);
     };
     rendre();
@@ -182,14 +185,19 @@ export class SongeUI {
   }
 
   /** Bilan du songe : ce qui a été gagné, les savoirs appris. Se ferme sur « Se réveiller ». */
-  resultat(r: ResultatSonge, bilan: { gains: Record<string, number>; savoirs: string[]; xp: number }): Promise<void> {
+  resultat(r: ResultatSonge, bilan: { gains: Record<string, number>; savoirs: string[]; xp: number; abysse?: BilanAbysse }): Promise<void> {
     const gains = Object.entries(bilan.gains).map(([id, n]) => `<div class="case" title="${echapper(RESSOURCE[id]?.nom ?? id)}">${ic(id)}<b>${n}</b></div>`).join('');
     const savoirs = bilan.savoirs.map((id) => `<li><b>${echapper(SAVOIR[id].titre)}</b><p>${echapper(SAVOIR[id].texte)}</p></li>`).join('');
+    const ab = bilan.abysse;
+    const titre = ab ? `Tu remontes de la profondeur ${ab.profondeur}` : r.victoire ? 'Le songe est rallumé !' : 'Tu te réveilles…';
+    const texte = ab
+      ? (ab.nouveauRecord ? `<b class="record">Nouveau record : profondeur ${ab.profondeur} !</b> Le Puits s’en souviendra.` : `Ton record reste la profondeur ${ab.record}.`) + ` Tu rapportes <b>${fmt(ab.echos)} Échos</b> pour le Puits des échos.`
+      : r.victoire ? `${echapper(OMBRE[SONGE[r.songe].boss].nom)} s’est dissipé. Les rêves du Bourg sont plus doux cette nuit.` : 'Les Ombres t’ont rattrapé, mais tu gardes tout ce que tu as ramassé.';
     this.ouvrirModale(`<div class="songe-boite">
-      <h2>${r.victoire ? 'Le songe est rallumé !' : 'Tu te réveilles…'}</h2>
+      <h2>${titre}</h2>
       <p class="songe-lieu">${echapper(SONGE[r.songe].nom)}</p>
-      <p>${r.victoire ? `${echapper(OMBRE[SONGE[r.songe].boss].nom)} s’est dissipé. Les rêves du Bourg sont plus doux cette nuit.` : 'Les Ombres t’ont rattrapé, mais tu gardes tout ce que tu as ramassé.'}</p>
-      <div class="bilan"><div><b>${mmss(r.temps)}</b>tenu</div><div><b>${r.niveau}</b>niveau</div><div><b>${r.ombres}</b>Ombres dissipées</div><div><b>+${bilan.xp}</b>XP d’arcanes</div></div>
+      <p>${texte}</p>
+      <div class="bilan"><div><b>${mmss(r.temps)}</b>tenu</div><div><b>${r.niveau}</b>niveau</div><div><b>${r.ombres}</b>Ombres dissipées</div>${ab ? `<div><b>${fmt(ab.echos)}</b>Échos</div>` : `<div><b>+${bilan.xp}</b>XP d’arcanes</div>`}</div>
       <h3>Rapporté au Bourg</h3><div class="grille">${gains || '<p class="vide">Rien cette fois.</p>'}</div>
       ${savoirs ? `<h3>Savoirs appris</h3><ul class="savoirs">${savoirs}</ul>` : ''}
       <div class="actions"><button data-a="reveil" class="grand">Se réveiller</button></div></div>`);

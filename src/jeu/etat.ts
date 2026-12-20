@@ -54,6 +54,24 @@ export interface EtatSonges {
 
 export interface RecordSonge { tentatives: number; victoires: number; meilleurTemps: number; meilleurNiveau: number; veilleMax?: number }
 
+/** Une descente mémorable dans le Songe sans fond (les meilleures sont gardées). */
+export interface DescenteAbysse { p: number; depart: number; temps: number; niveau: number; echos: number; date: number; eveil: number }
+export interface EtatAbysse {
+  echos: number;                       // à dépenser dans le Puits
+  totalCycle: number;                  // gagnés depuis le dernier Éveil
+  total: number;                       // gagnés depuis toujours
+  lucidite: number;                    // gagnée par les Éveils
+  eveils: number;
+  niveaux: Record<string, number>;     // améliorations du Puits (remises à zéro par l'Éveil)
+  runes: Record<string, number>;       // runes élevées (remises à zéro par l'Éveil)
+  record: number;                      // profondeur la plus basse atteinte, depuis toujours
+  recordCycle: number;                 // depuis le dernier Éveil
+  depart: number;                      // profondeur de départ choisie
+  murmure: number;                     // dernière récolte du Puits (ms)
+  descentes: number;
+  meilleures: DescenteAbysse[];
+}
+
 export interface Etat {
   version: number;
   graine: number;
@@ -111,6 +129,8 @@ export interface Etat {
   fin: boolean;
   /** Moulin des automates : niveau de chaque machine, transformeurs en marche, stock (fractions comprises), dernière mise à jour. */
   automates: { niveaux: Record<string, number>; arretes: string[]; stock: Record<string, number>; maj: number };
+  /** Le Songe sans fond (après-jeu incrémental), voir src/data/abysse.ts. */
+  abysse: EtatAbysse;
   /** Chapiteau des fêtes : jour de la dernière fête. */
   fete: string;
   /** Bourg étendu : arbres, rochers et décors déplacés (`g12` gisement n° 12, `d40` décor n° 40) -> nouvelle case. */
@@ -180,6 +200,7 @@ export function etatInitial(): Etat {
     etoiles: 0,
     fin: false,
     automates: { niveaux: {}, arretes: [], stock: {}, maj: 0 },
+    abysse: { echos: 0, totalCycle: 0, total: 0, lucidite: 0, eveils: 0, niveaux: {}, runes: {}, record: 0, recordCycle: 0, depart: 1, murmure: 0, descentes: 0, meilleures: [] },
     fete: '',
     deplaces: {},
     repose: { jour: '', fin: 0 },
@@ -245,6 +266,7 @@ export function chargerEtat(): Etat | null {
     etat.maison = { ...etatInitial().maison, ...etat.maison };
     etat.peche = { ...etatInitial().peche, ...etat.peche };
     etat.automates = { ...etatInitial().automates, ...etat.automates };
+    etat.abysse = { ...etatInitial().abysse, ...etat.abysse };
     return etat;
   } catch {
     return null;

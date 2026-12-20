@@ -160,7 +160,7 @@ export interface Vague { de: number; a: number; ombres: string[]; cadence: numbe
 /** Décor d'une salle de songe : une image de l'atlas 0x72 (public/assets/songes/donjon.json). */
 export interface DecorSonge { cadre: string; poids: number; bloque?: boolean; lumiere?: boolean }
 
-export type SongeId = 'jardin' | 'brumes' | 'abime' | 'etoiles' | 'insomnie';
+export type SongeId = 'jardin' | 'brumes' | 'abime' | 'etoiles' | 'insomnie' | 'sans_fond';
 export interface Songe {
   id: SongeId;
   nom: string;
@@ -308,6 +308,24 @@ export const SONGES: Songe[] = [
       decors: [...DECORS_BASE, { cadre: 'skull', poids: 6 }, { cadre: 'hole', poids: 2 }], colonnes: 1.4,
     },
   },
+  {
+    // Le Songe sans fond : ce gabarit sert à la carte du panneau ; chaque profondeur est générée (src/data/abysse.ts).
+    id: 'sans_fond', nom: 'Le Songe sans fond', accroche: 'Sous le Puits, le rêve continue de descendre. Chaque profondeur est neuve, et toujours plus dure. Jusqu’où iras-tu ?',
+    pierre: 'pierre_sans_fond', difficulte: 6, taille: { l: 48, h: 32 },
+    pv: 3, degats: 1.8, vitesse: 1, densite: 1.2, butin: 3,
+    vagues: [
+      { de: 0, a: 40, ombres: ['grinche', 'lutin', 'diablotin'], cadence: 1100, lot: 2 },
+      { de: 40, a: 76, ombres: ['grinche', 'brute', 'masque'], cadence: 900, lot: 3 },
+      { de: 76, a: 99999, ombres: ['brute', 'grinche', 'masque'], cadence: 800, lot: 3 },
+    ],
+    majeures: [{ t: 50, id: 'ogre' }],
+    boss: 'grand_cauchemar', tempsBoss: 76, recompense: { cristal_reve: 1, larme_ombre: 3, eclat_runique: 2 }, musique: 'calme6',
+    theme: {
+      fond: '#03010a', sol: 0x7a86b8, mur: 0x8a94c8, bannieres: ['blue'], fontaine: 'blue',
+      lumieres: [0x7fe0ff, 0xb48cff, 0xffffff], brume: 0x3a4a8f, densiteBrume: 0.6,
+      decors: [...DECORS_BASE, { cadre: 'skull', poids: 4 }, { cadre: 'hole', poids: 3 }], colonnes: 1.3,
+    },
+  },
 ];
 /** Les Ombres de World of Solaria se mêlent aux vagues de chaque songe, de plus en plus coriaces. */
 const MELANGE: Record<SongeId, string[][]> = {
@@ -315,6 +333,7 @@ const MELANGE: Record<SongeId, string[][]> = {
   brumes: [['sol_chauve_souris'], ['sol_fantome', 'sol_chauve_souris'], ['sol_fantome_vert', 'sol_zombie'], ['sol_squelette_bleu', 'sol_zombie'], ['sol_fantome_vert', 'sol_squelette_bleu']],
   abime: [['sol_chauve_givre', 'sol_champignon_bleu'], ['sol_slime_bleu', 'sol_champignon_bleu'], ['sol_orbe', 'sol_gobelin'], ['sol_zombie_bleu', 'sol_orbe'], ['sol_gobelin', 'sol_zombie_bleu']],
   insomnie: [['sol_fantome_mauve', 'sol_orbe_feu'], ['sol_champignon_feu', 'sol_serpent'], ['sol_orbe_feu', 'sol_zombie_bleu'], ['sol_slime_feu', 'sol_orbe'], ['sol_gobelin', 'sol_fantome_mauve', 'sol_orbe_feu']],
+  sans_fond: [[]],
   etoiles: [['sol_fantome_mauve', 'sol_chauve_braise'], ['sol_champignon_mauve', 'sol_serpent'], ['sol_orbe_feu', 'sol_slime_feu'], ['sol_champignon_feu', 'sol_orbe_feu'], ['sol_slime_feu', 'sol_fantome_mauve']],
 };
 for (const s of SONGES) {
@@ -397,6 +416,8 @@ export const SAVOIRS: Savoir[] = [
     texte: 'Les rêveurs du Bourg dorment mieux depuis que tu veilles. Pour les veilleurs, on cousait jadis l’Habit étoilé.' },
   { id: 'insomnie', titre: 'Celle qui ne dort jamais', indice: 'Vaincs l’Insomnie, au fond du Puits de l’insomnie.', condition: { type: 'boss', songe: 'insomnie' },
     texte: 'L’Insomnie s’est enfin couchée. Dans le silence, tu entends les runes chanter entre elles : elles se répondent, se portent, se multiplient. Le Bâton de lueur peut naître.' },
+  { id: 'sans_fond', titre: 'Le fond n’a pas de fond', indice: 'Vaincs un gardien du Songe sans fond.', condition: { type: 'boss', songe: 'sans_fond' },
+    texte: 'Le gardien s’efface, et sous lui la nuit continue. Le Puits ne finit pas : il répond. Chaque Écho que tu remontes le fait chanter un peu plus fort.' },
   { id: 'runes', titre: 'La grammaire des runes', indice: 'Survis dix minutes dans un même songe.', condition: { type: 'temps', s: 600 },
     texte: 'Une rune seule est un mot. Plusieurs runes à la suite sont une phrase : la modification parle au sort qui la suit, le déclencheur fait naître un sort d’un autre. Tu sais tailler le Bâton jumeau.' },
   { id: 'dix_songes', titre: 'Dix nuits', indice: 'Termine dix songes.', condition: { type: 'songes', n: 10 },

@@ -650,3 +650,29 @@ body.en-peche #hud-gauche, body.en-peche #hud-droite, body.en-peche #menu { disp
 .grimoire .reaction { display: flex; flex-direction: column; margin: 4px 0; font-size: 13px; }
 .grimoire .reaction i { font-style: normal; text-shadow: 0 0 1px #2a1d3d, 0 0 2px #2a1d3d; }
 .grimoire .reaction span { opacity: 0.85; }
+
+/* Le Songe sans fond et le Puits des échos (v1.1) */
+.veille-songe.sans-fond { flex-wrap: wrap; background: rgba(43, 35, 64, 0.08); border: 2px solid rgba(95, 208, 255, 0.45); border-radius: 10px; padding: 6px 8px; }
+.veille-songe.sans-fond small { width: 100%; font-size: 12px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.veille-songe.sans-fond .ic { width: 16px; height: 16px; }
+.departs { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+.departs button { padding: 2px 8px; }
+.departs button.choisi { background: #5fd0ff; color: #1b1630; border-color: #2c7da0; }
+.contenu.abysse .stats { margin-bottom: 6px; }
+.contenu.abysse h3 { margin: 12px 0 4px; }
+.contenu.abysse .ligne-boutique { grid-template-columns: 1fr auto auto; }
+.contenu.abysse .ligne-boutique > span:first-child { flex-wrap: wrap; gap: 2px 6px; }
+.contenu.abysse .ligne-boutique small { text-align: left; }
+.contenu.abysse .cout-ligne { display: flex; align-items: center; gap: 3px; min-width: 70px; justify-content: flex-end; }
+.contenu.abysse .cout-ligne .ic { width: 16px; height: 16px; }
+.contenu.abysse .manque { color: #b5413b; }
+.contenu.abysse .boutons { display: flex; gap: 4px; }
+.contenu.abysse .boutons button { padding: 2px 8px; }
+.contenu.abysse .grand { background: #9fe0ff; margin: 4px 0; }
+.contenu.abysse > button:last-child { margin-top: 10px; }
+table.records { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.records th { text-align: left; font-size: 12px; opacity: 0.75; padding: 2px 4px; }
+table.records td { padding: 2px 4px; border-top: 1px solid rgba(122, 85, 65, 0.15); }
+.songe-temps em.veille.profondeur { color: #5fd0ff; font-size: 13px; font-weight: 700; }
+.songe-temps small.alterations { display: block; margin-top: 3px; color: #ffb38a; max-width: 240px; }
+b.record { color: #5fd0ff; }

@@ -16,6 +16,9 @@ import { Baguette, type CoupRune } from './baguette.ts';
 import { jouerFx } from './fx.ts';
 import { EMPLACEMENTS_SONGE_MAX, RUNES, type Element } from '../data/runes.ts';
 import { NIVEAU_ELAN, dureeRecharge } from '../data/talents.ts';
+import {
+  ALTERATION, PV_GARDIEN, SONGE_SANS_FOND, coutManaRune, echosProfondeur, fmt, forceRune, genererProfondeur, type Profondeur,
+} from '../data/abysse.ts';
 
 const T = 16;
 const VITESSE_BASE = 92;
@@ -45,6 +48,18 @@ interface Ennemi {
   marque?: { el: Element; fin: number };
   gel?: number;        // pris dans la glace jusqu'à (réaction Gel)
   fragile?: number;    // armure ignorée jusqu'à (réaction Supraconduction)
+  petit?: boolean;     // né d'une scission (Songe sans fond) : ne se scinde plus
+}
+
+/** Ce qu'une descente emporte d'une profondeur à la suivante du Songe sans fond. */
+export interface DescenteSansFond {
+  profondeur: number; depart: number; graine: number; echos: number; gardiens: number; tmsTotal: number;
+  report?: {
+    niveau: number; xp: number; niveauxEnAttente: number; sorts: [SortId, number][]; passifs: [PassifId, number][];
+    pv: number; pvMax: number; suite: (string | null)[]; emplacementsSonge: number; butin: Record<string, number>;
+    ombres: number; majeures: number; relances: number; secondeChance: boolean; egide: boolean;
+    sortsMax: number; intactMax: number; degats: number; tirs: number; reactions: Record<string, number>;
+  };
 }
 
 interface Projectile {
@@ -128,13 +143,24 @@ export class Songe extends Phaser.Scene {
   private emplacementsSonge = 0;     // emplacements ajoutés au bâton pendant cette nuit
   private degatsEncaisses = 0;
   private elan = { pret: 0, fin: 0, vx: 0, vy: 0 };   // ruée (aptitude Course)
+  // Songe sans fond
+  private descente: DescenteSansFond | null = null;
+  private prof: Profondeur | null = null;
+  private bonusAb = { degats: 1, pv: 1, mana: 1, delai: 1, echos: 1, butin: 1, niveauDepart: 0 };
+  private breche: { x: number; y: number; objets: Phaser.GameObjects.GameObject[] } | null = null;
+  private descendu = false;
 
   constructor() {
     super('Songe');
   }
 
-  init(data?: { songe?: SongeId }) {
+  init(data?: { songe?: SongeId; descente?: DescenteSansFond }) {
     this.idSonge = data?.songe && SONGE[data.songe] ? data.songe : 'jardin';
+    if (this.idSonge === SONGE_SANS_FOND) {
+      const depart = ctx.jeu.departAbysse();
+      this.descente = data?.descente ?? { profondeur: depart, depart, graine: (Math.random() * 2 ** 32) >>> 0, echos: 0, gardiens: 0, tmsTotal: 0 };
+    } else this.descente = null;
+    this.prof = null; this.breche = null; this.descendu = false;
     this.tms = 0; this.niveau = 1; this.xp = 0; this.niveauxEnAttente = 0;
     this.sorts = new Map(); this.passifs = new Map();
     this.ennemis = []; this.projectiles = []; this.eclats = []; this.ramassables = []; this.brumes = []; this.orbes = []; this.obstacles = [];
@@ -146,7 +172,11 @@ export class Songe extends Phaser.Scene {
   }
 
   create() {
-    this.songe = SONGE[this.idSonge];
+    if (this.descente) {
+      this.prof = genererProfondeur(this.descente.profondeur, this.descente.graine);
+      this.songe = this.prof.songe;
+      this.bonusAb = ctx.jeu.bonusAbysse();
+    } else this.songe = SONGE[this.idSonge];
     this.profil = ctx.jeu.profilSonge();
     this.veille = ctx.jeu.veilleSonge(this.idSonge);
     this.baguette = new Baguette({
@@ -158,17 +188,22 @@ export class Songe extends Phaser.Scene {
       blesser: (e, degats, coup) => this.blesser(e as Ennemi, degats, coup.recul ?? 0, true, coup),
       soigner: (pv) => { this.pv = Math.min(this.pvMax, this.pv + pv); },
       bonusDegats: () => this.bonusDegats(),
-      facteurDelai: () => Math.max(0.3, 1 - (this.profil.recharge + this.profil.rythme + (this.passifs.get('sablier') ?? 0) * 4 + (this.passifs.get('celerite') ?? 0) * 8) / 100),
+      facteurDelai: () => Math.max(0.3, 1 - (this.profil.recharge + this.profil.rythme + (this.passifs.get('sablier') ?? 0) * 4 + (this.passifs.get('celerite') ?? 0) * 8) / 100) * (this.descente ? this.bonusAb.delai : 1),
       facteurZone: () => this.facteurZone(),
-      bonusMana: () => 1 + (this.passifs.get('puits') ?? 0) * 0.2 + this.profil.mana / 100,
+      bonusMana: () => (1 + (this.passifs.get('puits') ?? 0) * 0.2 + this.profil.mana / 100) * (this.descente ? this.bonusAb.mana : 1),
+      facteurRegen: () => (this.prof?.alterations.includes('mana_tari') ? 0.65 : 1),
+      forceRune: (id) => (this.descente ? forceRune(ctx.jeu.niveauRuneAbysse(id)) : 1),
+      coutRune: (id) => (this.descente ? coutManaRune(ctx.jeu.niveauRuneAbysse(id)) : 1),
       resonance: () => this.profil.resonance,
     }, ctx.jeu.statsBaton(), ctx.jeu.suiteRunes());
-    this.pvMax = this.pv = this.profil.pv;
+    this.pvMax = this.pv = Math.round(this.profil.pv * (this.descente ? this.bonusAb.pv : 1));
     this.secondeChance = this.profil.secondeChance;
     this.relances = this.profil.relances;
     if (this.profil.egide) this.egide = 1;
     for (const s of this.profil.depart) this.sorts.set(s, { niveau: 1, prochain: 600 });
-    if (this.profil.niveauDepart > 0) { this.niveau += this.profil.niveauDepart; this.niveauxEnAttente += this.profil.niveauDepart; }
+    const niveauDepart = this.profil.niveauDepart + (this.descente && !this.descente.report ? this.bonusAb.niveauDepart : 0);
+    if (niveauDepart > 0) { this.niveau += niveauDepart; this.niveauxEnAttente += niveauDepart; }
+    this.reprendreDescente();
     this.majOrbes();
 
     textureHalo(this);
@@ -218,8 +253,13 @@ export class Songe extends Phaser.Scene {
     ctx.songeUi.montrer();
     jouerMusique(this, this.songe.musique);
     ctx.ui.apparition();
-    const duBoss = OMBRE[this.songe.boss].nom.replace(/^Le /, 'du ').replace(/^La /, 'de la ');
-    ctx.songeUi.annonce(`${this.songe.nom}… Tiens jusqu’au lever ${duBoss}.`);
+    if (this.prof) {
+      const alt = this.prof.alterations.map((id) => ALTERATION[id].nom).join(', ');
+      ctx.songeUi.annonce(`Profondeur ${this.prof.p}${this.prof.gardien ? ` : ${OMBRE[this.prof.gardien].nom} t’attend` : ''}${alt ? ` · ${alt}` : ''}`);
+    } else {
+      const duBoss = OMBRE[this.songe.boss].nom.replace(/^Le /, 'du ').replace(/^La /, 'de la ');
+      ctx.songeUi.annonce(`${this.songe.nom}… Tiens jusqu’au lever ${duBoss}.`);
+    }
     this.majHud(true);
   }
 
@@ -399,7 +439,8 @@ export class Songe extends Phaser.Scene {
     this.ramasser(dt);
     this.toucherJoueur();
 
-    if (this.profil.regen > 0 && this.pv < this.pvMax) this.pv = Math.min(this.pvMax, this.pv + this.profil.regen * dt / 1000);
+    if (this.breche && !this.descendu && Math.hypot(this.joueur.x - this.breche.x, this.joueur.y - this.breche.y) < 14) { this.descendre(); return; }
+    if (this.profil.regen > 0 && this.pv < this.pvMax && !this.sansRepit) this.pv = Math.min(this.pvMax, this.pv + this.profil.regen * dt / 1000);
     if (this.egideImg) this.egideImg.setPosition(this.joueur.x, this.joueur.y - 4).setVisible(this.egide > 0 && this.tms >= this.egide);
     this.intactMax = Math.max(this.intactMax, (this.tms - this.dernierCoup) / 1000);
     this.sortsMax = Math.max(this.sortsMax, this.sorts.size);
@@ -461,7 +502,10 @@ export class Songe extends Phaser.Scene {
       ctx.songeUi.annonce('Une Ombre majeure s’éveille…');
       ctx.son('boo_1', 0.5);
     }
-    if (!this.boss && sec >= this.songe.tempsBoss) this.leverBoss(sec);
+    if (sec >= this.songe.tempsBoss) {
+      if (this.prof && !this.prof.gardien) { if (!this.breche) this.ouvrirBreche(); }
+      else if (!this.boss) this.leverBoss(sec);
+    }
   }
 
   /** Un point d'apparition : au bord de la salle, hors de la vue si possible ; sinon loin du lapin, dans une bouffée d'ombre. */
@@ -502,8 +546,105 @@ export class Songe extends Phaser.Scene {
       this.tweens.add({ targets: s, alpha: 1, duration: 380 });
       this.fumee.explode(def.boss ? 30 : 8, p.x, p.y - 6);
     }
+    if (this.prof) this.alterer(e);
     this.ennemis.push(e);
     return e;
+  }
+
+  // ─── Songe sans fond ────────────────────────────────────────────────
+  private get sansRepit() { return !!this.prof?.alterations.includes('sans_repit'); }
+
+  /** Les altérations de la profondeur sur une Ombre qui naît. */
+  private alterer(e: Ennemi) {
+    const pr = this.prof!, a = pr.alterations;
+    if (a.includes('carapaces')) e.armure += 3;
+    if (a.includes('boucliers') && !e.def.boss) e.bouclier += 2;
+    const tireur = a.includes('eclats_noirs') && !e.def.boss && !e.def.tireur && (e.def.majeure || Math.random() < 0.2);
+    if (pr.resiste || tireur) {
+      const def: Ombre = { ...e.def };
+      if (pr.resiste) def.resiste = [...new Set([...(def.resiste ?? []), pr.resiste])];
+      if (tireur) {
+        def.tireur = { toutes: 3200, degats: Math.max(6, def.degats * 0.7), vitesse: 78 };
+        e.tir = this.tms + 1500 + Math.random() * 2000;
+      }
+      e.def = def;
+    }
+  }
+
+  /** Reprend ce que la descente a emporté de la profondeur précédente. */
+  private reprendreDescente() {
+    const rp = this.descente?.report;
+    if (!rp) return;
+    this.niveau = rp.niveau; this.xp = rp.xp; this.niveauxEnAttente = rp.niveauxEnAttente;
+    this.sorts = new Map(rp.sorts.map(([id, n]) => [id, { niveau: n, prochain: 600 }]));
+    this.passifs = new Map(rp.passifs);
+    this.pvMax = rp.pvMax;
+    this.pv = Math.min(rp.pvMax, rp.pv + rp.pvMax * 0.25);   // descendre soigne un peu
+    this.baguette.suite = [...rp.suite];
+    this.emplacementsSonge = rp.emplacementsSonge;
+    this.butin = { ...rp.butin };
+    this.ombresDissipees = rp.ombres; this.majeuresDissipees = rp.majeures;
+    this.relances = rp.relances; this.secondeChance = rp.secondeChance;
+    if (rp.egide) this.egide = 1;
+    this.sortsMax = rp.sortsMax; this.intactMax = rp.intactMax; this.degatsEncaisses = rp.degats;
+    this.baguette.tirs = rp.tirs; this.baguette.reactions = { ...rp.reactions };
+  }
+
+  /** La brèche vers la profondeur suivante : un portail au centre de la salle (ou près du lapin si une colonne y est). */
+  private ouvrirBreche(x?: number, y?: number) {
+    const { l: W, h: H } = this.songe.taille;
+    let bx = x ?? W * T / 2, by = y ?? H * T / 2;
+    const libre = (px: number, py: number) => this.obstacles.every((o) => Math.hypot(o.x - px, o.y - py) > o.r + 14);
+    if (!libre(bx, by)) {
+      for (let k = 0; k < 24; k++) {
+        const a = k / 24 * Math.PI * 2, d = 50 + (k % 3) * 20;
+        const px = this.joueur.x + Math.cos(a) * d, py = this.joueur.y + Math.sin(a) * d;
+        if (libre(px, py) && this.zone.contains(px, py)) { bx = px; by = py; break; }
+      }
+    }
+    const halo = this.add.image(bx, by, 'halo_doux').setTint(0x7fe0ff).setDisplaySize(96, 96).setBlendMode(Phaser.BlendModes.ADD).setDepth(by - 30).setAlpha(0.7);
+    this.tweens.add({ targets: halo, alpha: 0.3, duration: 900, yoyo: true, repeat: -1 });
+    const fx = jouerFx(this, 'breche', bx, by - 4, { teinte: 'givre', taille: 70, boucle: true, ajout: true, important: true, profondeur: by - 20 });
+    this.breche = { x: bx, y: by, objets: fx ? [halo, fx] : [halo] };
+    ctx.songeUi.annonce(`Une brèche s’ouvre vers la profondeur ${this.prof!.p + 1}… Entres-y, ou réveille-toi (Échap) pour remonter avec tes Échos.`);
+    ctx.son('flute_4', 0.6);
+    this.cameras.main.flash(300, 160, 220, 255);
+  }
+
+  /** Le gardien d'une profondeur tombe : la salle se calme et la brèche s'ouvre là où il était. */
+  private gardienVaincu(x: number, y: number) {
+    this.descente!.gardiens++;
+    this.charge = null;
+    ctx.son('flute_4', 0.9);
+    this.cameras.main.flash(500, 255, 240, 200);
+    for (const e of [...this.ennemis]) this.blesser(e, 99999, 0, false);
+    for (const e of this.eclats) e.img.destroy();
+    this.eclats = [];
+    this.ouvrirBreche(x, y);
+  }
+
+  /** Entrer dans la brèche : les Échos de la profondeur sont gagnés, et on descend en gardant tout (niveau, sorts, runes…). */
+  private descendre() {
+    const d = this.descente!, pr = this.prof!;
+    this.descendu = true;
+    this.fini = true;
+    for (const r of [...this.ramassables]) if (r.type === 'objet' && r.id) this.prendre(r);
+    const gain = echosProfondeur(pr.p, pr.bonusEchos);
+    const suivante: DescenteSansFond = {
+      ...d, profondeur: pr.p + 1, echos: d.echos + gain, tmsTotal: d.tmsTotal + this.tms,
+      report: {
+        niveau: this.niveau, xp: this.xp, niveauxEnAttente: this.niveauxEnAttente,
+        sorts: [...this.sorts.entries()].map(([id, x]) => [id, x.niveau]), passifs: [...this.passifs.entries()],
+        pv: this.pv, pvMax: this.pvMax, suite: [...this.baguette.suite], emplacementsSonge: this.emplacementsSonge, butin: { ...this.butin },
+        ombres: this.ombresDissipees, majeures: this.majeuresDissipees, relances: this.relances, secondeChance: this.secondeChance,
+        egide: this.egide > 0, sortsMax: this.sortsMax, intactMax: this.intactMax, degats: this.degatsEncaisses,
+        tirs: this.baguette.tirs, reactions: { ...this.baguette.reactions },
+      },
+    };
+    ctx.songeUi.annonce(`+${fmt(gain * this.bonusAb.echos)} Échos · tu descends vers la profondeur ${pr.p + 1}…`);
+    ctx.son('flute_3', 0.7);
+    this.cameras.main.fadeOut(500, 3, 1, 10);
+    this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.scene.restart({ songe: SONGE_SANS_FOND, descente: suivante }));
   }
 
   private deplacerEnnemis(dt: number) {
@@ -556,7 +697,7 @@ export class Songe extends Phaser.Scene {
 
   // ─── Le boss du songe ───────────────────────────────────────────────
   private leverBoss(sec: number) {
-    const def = OMBRE[this.songe.boss];
+    const def = this.prof ? { ...OMBRE[this.songe.boss], pv: PV_GARDIEN } : OMBRE[this.songe.boss];
     const { l: W } = this.songe.taille;
     this.boss = this.creerEnnemi(def, sec, { x: W * T / 2, y: 3 * T, cache: false });
     this.motifs = (def.motifs ?? []).map((m, i) => ({ m, prochain: this.tms + 3500 + i * 1800 }));
@@ -678,6 +819,14 @@ export class Songe extends Phaser.Scene {
     if (e.def.xp) this.lacher('xp', x, y, e.def.xp);
     const chance = this.chance();
     const poussiere = Math.max(1, Math.round(this.songe.butin));
+    if (this.prof?.alterations.includes('scission') && !e.def.boss && !e.def.majeure && !e.petit && this.ennemis.length < MAX_OMBRES) {
+      for (let k = 0; k < 2; k++) {
+        const petit = this.creerEnnemi(e.def, this.tms / 1000, { x: x + (k - 0.5) * 10, y: y + (Math.random() - 0.5) * 6, cache: true });
+        petit.pv = petit.pvMax = e.pvMax * 0.4;
+        petit.petit = true;
+        petit.s.setScale((e.def.echelle ?? 1) * 0.75);
+      }
+    }
     if (e.def.scinde && this.ennemis.length < MAX_OMBRES) {
       for (let k = 0; k < e.def.scinde.n; k++) {
         const petit = this.creerEnnemi(OMBRE[e.def.scinde.id], this.tms / 1000, { x: x + (k - 0.5) * 12, y: y + (Math.random() - 0.5) * 8, cache: true });
@@ -704,7 +853,7 @@ export class Songe extends Phaser.Scene {
     }
     const soin = this.profil.soin <= -100 ? 0 : 0.012 * chance * (1 + this.profil.soin / 100);
     if (Math.random() < 0.06 * chance) this.lacher('objet', x + 4, y, poussiere, 'poussiere_songe');
-    else if (Math.random() < soin) this.lacher('soin', x, y, 20);
+    else if (Math.random() < soin && !this.sansRepit) this.lacher('soin', x, y, 20);
   }
 
   private lacher(type: Ramassable['type'], x: number, y: number, valeur: number, id?: string) {
@@ -1066,12 +1215,14 @@ export class Songe extends Phaser.Scene {
     if (this.enPause || this.fini) return;
     this.enPause = true;
     const b = this.baguette;
-    const quitter = await ctx.songeUi.pause({ suite: () => b.suite, echanger: (x, y) => { [b.suite[x], b.suite[y]] = [b.suite[y], b.suite[x]]; b.index = 0; } });
+    const quitter = await ctx.songeUi.pause({ suite: () => b.suite, echanger: (x, y) => { [b.suite[x], b.suite[y]] = [b.suite[y], b.suite[x]]; b.index = 0; } },
+      this.prof ? `La profondeur ${this.prof.p} attend. Si tu te réveilles, tu remontes avec tout ce que tu as ramassé et tes Échos (ceux de cette profondeur à 30 %).` : undefined);
     this.enPause = false;
     if (quitter) void this.finir();
   }
 
   private gagner() {
+    if (this.prof) { const b = this.boss; this.gardienVaincu(b?.s.x ?? this.joueur.x, b?.s.y ?? this.joueur.y); return; }
     if (this.victoire) return;
     this.victoire = true;
     this.charge = null;
@@ -1092,6 +1243,12 @@ export class Songe extends Phaser.Scene {
       temps: this.tms / 1000, niveau: this.niveau, ombres: this.ombresDissipees, majeures: this.majeuresDissipees, songe: this.idSonge, veille: this.veille,
       victoire: this.victoire, butin: { ...this.butin }, sortsMax: this.sortsMax, intactMax: this.intactMax,
     };
+    if (this.descente && this.prof) {
+      const d = this.descente, pr = this.prof;
+      // La profondeur en cours compte un peu, au prorata du temps tenu.
+      const partiel = Math.round(echosProfondeur(pr.p, pr.bonusEchos) * Math.min(1, this.tms / 1000 / pr.duree) * 0.3);
+      Object.assign(res, { profondeur: pr.p, depart: d.depart, echos: d.echos + partiel, gardiens: d.gardiens, temps: (d.tmsTotal + this.tms) / 1000, victoire: d.gardiens > 0 });
+    }
     ctx.jeu.pratiquer('vitalite', Math.round(this.degatsEncaisses));
     ctx.jeu.pratiquer('concentration', this.baguette.tirs);
     const bilan = ctx.jeu.terminerSonge(res);
@@ -1108,7 +1265,8 @@ export class Songe extends Phaser.Scene {
       passifs: [...this.passifs.entries()].map(([id, n]) => ({ id, niveau: n })),
       boss: this.boss && !this.boss.mort ? this.boss.pv / this.boss.pvMax : null,
       egide: this.egide > 0 ? this.tms >= this.egide : null,
-      nomBoss: OMBRE[this.songe.boss].nom, tempsBoss: this.songe.tempsBoss,
+      nomBoss: this.prof ? (this.prof.gardien ? OMBRE[this.prof.gardien].nom : 'La brèche') : OMBRE[this.songe.boss].nom, tempsBoss: this.songe.tempsBoss,
+      profondeur: this.prof?.p, alterations: this.prof?.alterations.map((id) => ALTERATION[id].nom), breche: !!this.breche,
       baton: { suite: this.baguette.suite, index: this.baguette.index, mana: this.baguette.mana, manaMax: this.baguette.manaMax(), alerte: this.baguette.alerte },
       veille: this.veille,
     }, force);

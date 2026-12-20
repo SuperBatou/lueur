@@ -10,6 +10,7 @@ import { CREATURES, GISEMENT, GISEMENTS, RELIQUES, ROYAUME, ROYAUMES } from '../
 import { CHARME_MAX_EXEMPLAIRES, MEUBLE, MEUBLES, PALIERS_CHARME } from '../data/meubles.ts';
 import { EPINGLES_MAX, PNJ, PNJS, QUETE_SECONDAIRE, QUETES_SECONDAIRES } from '../data/pnj.ts';
 import { EQUIPEMENTS, OMBRE, SAVOIR, SAVOIRS, SONGE, SONGES, SORT, type Emplacement, type SongeId } from '../data/songes.ts';
+import * as ABYSSE from '../data/abysse.ts';
 import { ETOILES } from '../data/constellation.ts';
 import { CielUI } from './ciel-ui.ts';
 import { METIERS, PALIERS_SERIE, QUETES_PRINCIPALES, xpPourNiveau } from '../data/quetes.ts';
@@ -29,7 +30,7 @@ import { COULEUR_ELEMENT, COULEUR_TYPE, NOM_ELEMENT, NOM_TYPE, REACTIONS, RUNE, 
 import { casesBaton } from './songe-ui.ts';
 import { APTITUDES, PRIX_OUBLI, SEUILS_PALIER, TALENTS, pratiquePourNiveau } from '../data/talents.ts';
 
-type Panneau = 'sac' | 'carnet' | 'quetes' | 'codex' | 'profil' | 'songes' | 'offrandes' | 'options' | 'echoppe' | 'maison' | 'pecheur' | 'mines' | 'moulin' | `chantier:${string}`;
+type Panneau = 'sac' | 'carnet' | 'quetes' | 'codex' | 'profil' | 'songes' | 'abysse' | 'offrandes' | 'options' | 'echoppe' | 'maison' | 'pecheur' | 'mines' | 'moulin' | `chantier:${string}`;
 type FiltreSac = 'tout' | 'matieres' | 'fabrique' | 'outils' | 'meubles' | 'arcanes' | 'collections';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -117,6 +118,8 @@ export class UI implements Interface {
   private rechercheCarnet = '';
   /** Recette mise en avant un instant (après « Aller à la recette »). */
   private surligne: string | null = null;
+  /** L'Éveil demande un second clic. */
+  private confirmeEveil = false;
   /** Grimoire : emplacement choisi (pour échanger deux runes). */
   private caseRune = -1;
   private ongletProfil: 'apercu' | 'aptitudes' | MetierId = 'apercu';
@@ -361,6 +364,7 @@ export class UI implements Interface {
     else if (p === 'codex') html = this.panneauCodex();
     else if (p === 'profil') html = this.panneauProfil();
     else if (p === 'songes') html = this.panneauSonges();
+    else if (p === 'abysse') html = this.panneauAbysse();
     else if (p === 'offrandes') html = this.panneauOffrandes();
     else if (p === 'options') html = this.panneauOptions();
     else if (p === 'echoppe') html = this.panneauEchoppe();
@@ -1059,10 +1063,13 @@ export class UI implements Interface {
         : connue ? `<span class="etat-songe">Fabrique la ${echapper(RESSOURCE[s.pierre].nom)} à l’Autel</span>`
         : `<span class="etat-songe">Vaincs ${echapper(art(OMBRE[SONGES[i - 1]?.boss ?? s.boss].nom))} pour trouver la pierre</span>`;
       const rec = e.songes.parSonge[s.id];
-      const record = rec ? `<small>${rec.victoires} victoire${rec.victoires > 1 ? 's' : ''} · ${rec.tentatives} nuit${rec.tentatives > 1 ? 's' : ''} · record ${mmss(rec.meilleurTemps)}</small>` : '<small>Jamais visité</small>';
+      const sansFond = s.id === ABYSSE.SONGE_SANS_FOND;
+      const record = sansFond
+        ? (e.abysse.record ? `<small>Record : profondeur ${e.abysse.record} · ${e.abysse.descentes} descente${e.abysse.descentes > 1 ? 's' : ''}</small>` : '<small>Jamais visité</small>')
+        : rec ? `<small>${rec.victoires} victoire${rec.victoires > 1 ? 's' : ''} · ${rec.tentatives} nuit${rec.tentatives > 1 ? 's' : ''} · record ${mmss(rec.meilleurTemps)}</small>` : '<small>Jamais visité</small>';
       return `<button class="carte-songe ${s.id === choisi.id ? 'choisi' : ''} ${ouvert ? '' : 'ferme'}" data-action="choisir-songe" data-id="${s.id}" title="${echapper(s.accroche)}">
         <b>${echapper(s.nom)}</b><span class="etoiles-diff">${'★'.repeat(s.difficulte)}${'☆'.repeat(Math.max(0, 5 - s.difficulte))}</span>
-        <small>${echapper(s.accroche)}</small><small>Boss : ${echapper(OMBRE[s.boss].nom)} à ${mmss(s.tempsBoss)} · butin ×${s.butin}</small>${record}${etat}</button>`;
+        <small>${echapper(s.accroche)}</small><small>${sansFond ? `Profondeurs sans fin · un gardien toutes les ${ABYSSE.PALIER_GARDIEN} · des Échos à chaque descente` : `Boss : ${echapper(OMBRE[s.boss].nom)} à ${mmss(s.tempsBoss)} · butin ×${s.butin}`}</small>${record}${etat}</button>`;
     }).join('');
     const prof = j.profilSonge();
     const emplacements = (['baton', 'tenue', 'grimoire'] as Emplacement[]).map((emp) => {
@@ -1086,13 +1093,77 @@ export class UI implements Interface {
       : `<p class="petit">La Constellation se lit à la Lunette des songes. ${e.songes.savoirs.eveil ? 'Fabrique-la à la Forge (verre, cuivre, planches, poussière de songe), puis pose-la dans le Bourg.' : `Termine un premier songe : le savoir « ${echapper(SAVOIR.eveil.titre)} » t’apprendra à la fabriquer.`}</p>`;
     return `<h2>${ic('songes')} Les Songes</h2><div class="contenu songes">
       ${intro}
-      <h3>Les songes</h3><div class="songes-liste">${cartes}</div>${this.blocVeille(choisi.id)}${partir}
+      <h3>Les songes</h3><div class="songes-liste">${cartes}</div>${choisi.id === ABYSSE.SONGE_SANS_FOND ? this.blocSansFond() : this.blocVeille(choisi.id)}${partir}
       <h3>Équipement des arcanes</h3><div class="emplacements">${emplacements}</div>${resume}
       ${this.blocGrimoire()}
       <h3>La Constellation</h3>${ciel}
       <h3>Tes nuits</h3><div class="stats"><div><b>${st.songes}</b>songes</div><div><b>${st.victoires}</b>boss vaincus</div>
         <div><b>${mmss(st.meilleurTemps)}</b>plus longue nuit</div><div><b>${st.meilleurNiveau}</b>meilleur niveau</div><div><b>${st.ombres}</b>Ombres dissipées</div>
         <div><b>${Object.keys(e.songes.savoirs).length} / ${SAVOIRS.length}</b>savoirs (Codex)</div></div></div>`;
+  }
+
+  /** Le Songe sans fond, dans le panneau des Songes : départ, Échos, et le Puits. */
+  private blocSansFond() {
+    const j = this.jeu, ab = j.etat.abysse;
+    const departs = j.departsAbysse();
+    const choix = departs.map((p) => `<button class="${p === j.departAbysse() ? 'choisi' : ''}" data-action="depart-abysse" data-id="${p}">${p}</button>`).join('');
+    const attente = j.echosDuPuits();
+    return `<div class="veille-songe sans-fond"><b>Départ : profondeur ${j.departAbysse()}</b>${departs.length > 1 ? `<span class="departs">${choix}</span>` : ''}
+      <small>${ic('eclat_runique')} ${ABYSSE.fmt(ab.echos)} Échos · record ${ab.record || '—'}${ab.lucidite ? ` · Lucidité ${ab.lucidite}` : ''}${attente > 0 ? ` · le Puits t’attend avec ${ABYSSE.fmt(attente)} Échos` : ''}</small>
+      <button data-action="ouvrir-puits">Le Puits des échos</button></div>`;
+  }
+
+  /** Le Puits des échos : améliorations sans plafond, runes élevées, Éveil, production pendant l'absence, records. */
+  private panneauAbysse() {
+    const j = this.jeu, ab = j.etat.abysse;
+    const f = ABYSSE.fmt;
+    const b = j.bonusAbysse();
+    const lignes = ABYSSE.AMELIORATIONS.map((a) => {
+      const n = j.niveauAbysse(a.id);
+      const cout = j.coutAbysse(a.id);
+      const max = a.max !== undefined ? `/${a.max}` : '';
+      const suite = cout === null ? '' : ` → ${a.effet(n + 1)}`;
+      return `<div class="ligne-boutique materiel"><span><b>${ic(a.icone)} ${echapper(a.nom)}</b> <small>niv. ${n}${max} — ${echapper(a.effet(n))}${echapper(suite)}</small></span>
+        <span class="cout-ligne">${cout === null ? '<small>au plafond</small>' : `${ic('eclat_runique')}<b class="${ab.echos >= cout ? '' : 'manque'}">${f(cout)}</b>`}</span>
+        <span class="boutons"><button data-action="acheter-abysse" data-id="${a.id}" ${cout !== null && ab.echos >= cout ? '' : 'disabled'}>+1</button><button data-action="acheter-abysse" data-id="${a.id}" data-tout="1" ${cout !== null && ab.echos >= cout ? '' : 'disabled'}>Max</button></span></div>`;
+    }).join('');
+    const runes = RUNES.filter((r) => j.a(r.id) > 0).map((r) => {
+      const n = j.niveauRuneAbysse(r.id);
+      const cout = j.coutRuneAbysse(r.id);
+      const effet = r.type === 'sort' ? `dégâts ×${f(ABYSSE.forceRune(n))}` : `mana ×${f(ABYSSE.coutManaRune(n))}`;
+      return `<div class="ligne-boutique materiel"><span><b>${ic(r.id)} ${echapper(r.nom)}</b> <small>niv. ${n} — ${effet}</small></span>
+        <span class="cout-ligne">${ic('eclat_runique')}<b class="${ab.echos >= cout ? '' : 'manque'}">${f(cout)}</b></span>
+        <span class="boutons"><button data-action="elever-rune" data-id="${r.id}" ${ab.echos >= cout ? '' : 'disabled'}>+1</button><button data-action="elever-rune" data-id="${r.id}" data-tout="1" ${ab.echos >= cout ? '' : 'disabled'}>Max</button></span></div>`;
+    }).join('');
+    const prod = j.productionPuits();
+    const attente = j.echosDuPuits();
+    const gainEveil = ABYSSE.luciditeGagnee(ab.recordCycle);
+    const eveil = gainEveil > 0
+      ? `<p>Ton record de ce cycle est la profondeur <b>${ab.recordCycle}</b> : un Éveil maintenant donnerait <b>+${gainEveil} Lucidité</b> (${ab.lucidite + gainEveil} en tout : dégâts ×${f(ABYSSE.lucidite.degats(ab.lucidite + gainEveil))}, PV ×${f(ABYSSE.lucidite.pv(ab.lucidite + gainEveil))}, Échos ×${f(ABYSSE.lucidite.echos(ab.lucidite + gainEveil))}).</p>
+        <button class="${this.confirmeEveil ? 'danger' : ''}" data-action="eveil">${this.confirmeEveil ? 'Confirmer l’Éveil (Échos, Puits et runes élevées repartent de zéro)' : 'S’éveiller'}</button>`
+      : `<p class="petit">L’Éveil s’ouvre quand tu atteins la profondeur ${ABYSSE.PROFONDEUR_EVEIL} dans un même cycle (record du cycle : ${ab.recordCycle || '—'}).</p>`;
+    const descentes = ab.meilleures.length
+      ? `<table class="records"><tr><th>Profondeur</th><th>Départ</th><th>Temps</th><th>Niveau</th><th>Échos</th><th>Cycle</th></tr>${ab.meilleures.map((d) => `<tr><td><b>${d.p}</b></td><td>${d.depart}</td><td>${Math.floor(d.temps / 60)}:${String(d.temps % 60).padStart(2, '0')}</td><td>${d.niveau}</td><td>${f(d.echos)}</td><td>${d.eveil + 1}</td></tr>`).join('')}</table>`
+      : '<p class="vide">Aucune descente pour l’instant.</p>';
+    return `<h2>${ic('eclat_runique')} Le Puits des échos</h2><div class="contenu abysse">
+      <p class="desc">Sous le Puits de l’insomnie, le Songe sans fond descend sans fin. Chaque profondeur est générée à nouveau, plus dure que la précédente, avec ses altérations ; un gardien veille toutes les ${ABYSSE.PALIER_GARDIEN} profondeurs. Chaque brèche franchie rapporte des Échos, que tu changes ici en puissance, sans plafond. Les Échos ne résonnent que dans le Songe sans fond.</p>
+      <div class="stats"><div><b>${f(ab.echos)}</b>Échos</div><div><b>${ab.record || '—'}</b>record</div><div><b>${ab.recordCycle || '—'}</b>record du cycle</div>
+        <div><b>${ab.lucidite}</b>Lucidité</div><div><b>×${f(b.degats)}</b>dégâts</div><div><b>×${f(b.pv)}</b>PV</div><div><b>×${f(b.echos)}</b>Échos</div><div><b>${f(ab.total)}</b>Échos depuis toujours</div></div>
+      <h3>Le Puits murmure</h3>
+      <p class="petit">${prod > 0 ? `Même quand tu ne joues pas, le Puits garde <b>${f(prod)} Échos par heure</b> (selon ton record du cycle), jusqu’à ${ABYSSE.HEURES_PUITS} h.` : 'Descends jusqu’à la profondeur 3 pour que le Puits se mette à murmurer.'}</p>
+      <button class="grand" data-action="recolter-puits" ${attente > 0 ? '' : 'disabled'}>Récolter ${attente > 0 ? `${f(attente)} Échos` : ''}</button>
+      <h3>Profondeur de départ</h3>
+      <p class="petit">L’Ancre de profondeur te laisse partir plus bas, de 5 en 5, jusqu’à ton record du cycle moins 4. Tu sautes les premiers Échos, mais tu vas plus loin.</p>
+      <div class="departs">${j.departsAbysse().map((p) => `<button class="${p === j.departAbysse() ? 'choisi' : ''}" data-action="depart-abysse" data-id="${p}">Profondeur ${p}</button>`).join('')}</div>
+      <h3>Améliorations</h3>${lignes}
+      <h3>Runes élevées</h3>
+      <p class="petit">Une rune de sort élevée frappe ×1,15 plus fort par niveau. Les autres runes coûtent 5 % de mana en moins par niveau (jusqu’à −65 %). Tu peux élever les runes que tu possèdes.</p>
+      ${runes || '<p class="vide">Fabrique des runes pour les élever.</p>'}
+      <h3>L’Éveil</h3>
+      <p class="petit">L’Éveil remet à zéro tes Échos, le Puits, tes runes élevées et le record du cycle. En échange, tu gagnes de la Lucidité pour toujours : chaque point donne dégâts ×1,05, PV ×1,03 et Échos ×1,06, et ils se multiplient entre eux. Plus tu descends avant de t’éveiller, plus tu en gagnes.</p>
+      ${eveil}
+      <h3>Tes plus belles descentes</h3>${descentes}
+      <button data-action="retour-songes">Retour aux Songes</button></div>`;
   }
 
   /** Veille du songe choisi : plus dur, plus de butin. */
@@ -1261,6 +1332,18 @@ export class UI implements Interface {
       case 'epingler': { const r = j.epingler(id); if (r.message) this.toast(r.message, undefined, 'info'); break; }
       case 'choisir-songe': j.etat.songes.choisi = id as SongeId; this.son('bip_1', 0.3); this.rendrePanneau(); break;
       case 'ouvrir-ciel': this.ouvrirCiel(); break;
+      case 'ouvrir-puits': this.confirmeEveil = false; this.ouvrir('abysse'); break;
+      case 'retour-songes': this.ouvrir('songes'); break;
+      case 'depart-abysse': j.choisirDepartAbysse(Number(id)); this.son('bip_1', 0.3); this.rendrePanneau(); break;
+      case 'acheter-abysse': j.acheterAbysse(id as ABYSSE.AmeliorationId, b.dataset.tout === '1'); this.rendrePanneau(); break;
+      case 'elever-rune': j.eleverRune(id, b.dataset.tout === '1'); this.rendrePanneau(); break;
+      case 'recolter-puits': j.recolterPuits(); this.rendrePanneau(); break;
+      case 'eveil':
+        if (!this.confirmeEveil) { this.confirmeEveil = true; this.rendrePanneau(); break; }
+        this.confirmeEveil = false;
+        j.eveiller();
+        this.rendrePanneau();
+        break;
       case 'carnet-faisable': this.carnetFaisable = (b as HTMLInputElement).checked; this.rendrePanneau(); break;
       case 'entrer-songe': { const s = j.etat.songes.choisi; this.fermer(); j.bus.emit('songe:entrer', s); break; }
       case 'descendre-palier': this.fermer(); j.bus.emit('mines:descendre', Number(id)); break;

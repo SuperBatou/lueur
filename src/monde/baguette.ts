@@ -41,6 +41,10 @@ export interface HoteBaguette {
   bonusMana(): number;
   /** Chance qu'un tir parte deux fois (talent Résonance). */
   resonance(): number;
+  /** Songe sans fond : régénération du mana (altération), force d'une rune de sort élevée, coût en mana d'une rune élevée. */
+  facteurRegen?(): number;
+  forceRune?(id: string): number;
+  coutRune?(id: string): number;
 }
 
 interface Proj {
@@ -117,7 +121,7 @@ export class Baguette {
   }
 
   manaMax() { return Math.round(this.stats.mana * this.h.bonusMana()); }
-  regen() { return this.stats.regen * this.h.bonusMana(); }
+  regen() { return this.stats.regen * this.h.bonusMana() * (this.h.facteurRegen?.() ?? 1); }
   aDesSorts() { return this.suite.some((id) => id && RUNE[id]?.type === 'sort'); }
 
   /** Ajoute une rune de songe : dans un emplacement libre, sinon dans un emplacement de plus. */
@@ -157,7 +161,7 @@ export class Baguette {
   // ─── Lecture et tir ─────────────────────────────────────────────────
   private tirer(t: number) {
     if (!this.aDesSorts()) { this.alerte = 'Ton bâton n’a aucune rune de sort.'; this.prochain = t + 1000; return; }
-    const l = lireTir(this.suite, this.index, this.stats.lancer);
+    const l = lireTir(this.suite, this.index, this.stats.lancer, this.h.coutRune);
     if (!l.noeuds.length) { this.index = 0; this.prochain = t + 300; return; }
     if (l.mana > this.manaMax()) {
       // Comme un sort trop lourd pour le bâton : on le saute, et on le dit.
@@ -236,7 +240,7 @@ export class Baguette {
     }
     angles.forEach((a0, k) => {
       const a = m.chaos ? Math.random() * Math.PI * 2 : a0;
-      const degats = (s.degats + m.degats) * m.multDegats * mult * this.h.bonusDegats();
+      const degats = (s.degats + m.degats) * m.multDegats * mult * this.h.bonusDegats() * (n.sort ? this.h.forceRune?.(n.sort.id) ?? 1 : 1);
       const element = m.prisme ? ELEMENTS_PRISME[(this.tirs + k) % ELEMENTS_PRISME.length] : m.element ?? s.element;
       const forme = m.orbite && (s.forme === 'projectile' || s.forme === 'orbite') ? 'orbite' : s.forme;
       switch (forme) {
