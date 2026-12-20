@@ -302,9 +302,11 @@ export class Baguette {
   private etiquette(texte: string, x: number, y: number, couleur: number) {
     const sc = this.h.scene;
     const txt = sc.add.text(x, y, texte, {
-      fontFamily: 'monospace', fontSize: '8px', color: '#' + couleur.toString(16).padStart(6, '0'), stroke: '#1b1630', strokeThickness: 3,
+      fontFamily: 'monospace', fontSize: '9px', fontStyle: 'bold', color: '#' + couleur.toString(16).padStart(6, '0'), stroke: '#1b1630', strokeThickness: 3,
     }).setOrigin(0.5, 1).setDepth(100000).setResolution(4);
-    sc.tweens.add({ targets: txt, y: y - 12, alpha: { from: 1, to: 0 }, duration: 700, ease: 'Cubic.easeOut', onComplete: () => txt.destroy() });
+    // Lisible un instant, puis s'efface en montant.
+    sc.tweens.add({ targets: txt, y: y - 6, duration: 380, ease: 'Cubic.easeOut' });
+    sc.tweens.add({ targets: txt, y: y - 14, alpha: 0, delay: 380, duration: 520, ease: 'Cubic.easeIn', onComplete: () => txt.destroy() });
   }
 
   /** Petite pastille de couleur au-dessus d'une Ombre marquée. */

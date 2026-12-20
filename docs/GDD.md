@@ -217,6 +217,17 @@ Chaque niveau de métier compte, et le panneau Métiers dit ce qu’il apporte e
 - **Artisanat** : +0,5 % par niveau (25 % au plus) de fabriquer un lot en plus pour les objets raffinés et les composants (« Main sûre »).
 - **Arcanes** : un point de souffle de moins pour apaiser une créature tous les 10 niveaux, et +1 % de poussière de songe par niveau (50 % au plus).
 
+### Talents et aptitudes (v1.0)
+Dans le profil (P), chaque métier a son onglet et son **arbre de talents** (`src/data/talents.ts`) : 6 talents par métier (4 pour la pêche) sur **4 paliers**, ouverts à 0, 6, 16 et 30 points dépensés dans ce métier. Chaque niveau de métier donne un point (niveau − 1). Les talents jouent sur l’efficacité (récolte double, lots en plus), la vitesse (couper, miner, cueillir), la repousse, les trouvailles rares, et un talent ultime par métier (« Tempête de bûches », « Cœur de filon », « Main d’or », « Résonance »…). Les Arcanes ont des talents pour le bâton runique (mana, rythme, PV dans les Songes). **Oublier** un arbre rend ses points contre 15 éclats.
+
+Quatre **aptitudes** montent toutes seules avec la pratique (20 niveaux chacune) :
+| Aptitude | Pratique | Effets |
+|---|---|---|
+| Course | marcher et courir | +1,5 % de vitesse par niveau, puis l’**Élan** au niveau 5 (Maj : une ruée, recharge de 2,6 s qui descend jusqu’à 0,9 s) |
+| Souffle | apaiser des créatures | +1 de souffle maximum par niveau |
+| Vitalité | encaisser des coups dans les Songes | +3 PV dans les Songes par niveau |
+| Concentration | lancer des sorts avec le bâton runique | +3 % de mana et de régénération du bâton par niveau |
+
 ### Ton personnage
 Le lapin reste le héros par défaut. Dans les Options, on peut prendre à la place Charlie, Zoé ou Odderf (World of Solaria) ; le même héros t’accompagne partout : Bourg, royaumes, Mines en vue de côté, pêche et Songes. Hache et pioche changent de couleur avec le palier de l’outil (pierre, cuivre, fer, or).
 
@@ -224,7 +235,7 @@ Le lapin reste le héros par défaut. Dans les Options, on peut prendre à la pl
 Une survie en arène, façon « survivors » : le lapin se déplace, ses sorts partent tout seuls, les Ombres arrivent par vagues de plus en plus denses. On ramasse des fragments de lumière (XP) ; à chaque niveau, on choisit une lumière parmi 3 (ou plus) : un nouveau sort, un sort renforcé ou un passif. Des Ombres majeures ponctuent la nuit, puis **le boss se lève** ; le dissiper termine le songe en victoire. Tomber ou se réveiller (Échap) termine aussi le songe, et **on garde tout ce qui a été ramassé**.
 
 - **Des salles fermées** (44×30 à 50×34 cases) : sol de dalles, murs avec bannières, deux fontaines animées, colonnes et caisses en miroir qui bloquent les Ombres et leurs éclats, crânes, fioles et champignons lumineux, nappes de brume, et un ciel étoilé au-delà des murs. Les Ombres entrent par les bords hors de vue, ou dans un nuage de fumée si elles apparaissent plus près.
-- **Quatre songes**, chacun avec sa pierre, ses vagues, son décor, son boss et ses multiplicateurs (PV, dégâts, vitesse, densité, butin) :
+- **Cinq songes**, chacun avec sa pierre, ses vagues, son décor, son boss et ses multiplicateurs (PV, dégâts, vitesse, densité, butin) :
 
   | Songe | Pierre | Difficulté | Boss (attaques) | Butin |
   |---|---|---|---|---|
@@ -232,15 +243,28 @@ Une survie en arène, façon « survivors » : le lapin se déplace, ses sorts p
   | La Crypte des brumes | Pierre des brumes | ★★ | Dormeur pâle à 8:00 (charge, appelle 7 rôdeurs) | ×1,6 |
   | Les Grottes de cristal | Pierre d’abîme | ★★★ | Gardien de cristal à 8:30 (charge, salve de 14 éclats) | ×2,3 |
   | La Nef des étoiles | Pierre étoilée | ★★★★ | Reine des Ombres à 9:00 (charge, salve de 18 éclats, appelle 8 grinches) | ×3,2 |
+  | Le Puits de l’insomnie (v1.0) | Pierre d’insomnie | ★★★★★ | L’Insomnie à 10:00 (30 000 PV) | 4 cristaux de rêve, 8 larmes, 6 éclats runiques |
 
   Chaque boss vaincu donne le savoir qui débloque la pierre suivante (et le Dormeur, le Miroir des étoiles). Records par songe (victoires, nuits, meilleur temps et niveau) dans le panneau des Songes.
 - **23 Ombres** (pack 0x72) : 10 d’origine, 7 nouvelles (rôdeur, boue, grande limace, tisseur qui tire, citrouille, brute, grinche), 2 majeures, 4 boss (teintés et agrandis). Le chaman et le tisseur lancent des éclats.
-- **Entrée** : fabriquer une pierre (Autel), la poser dans le Bourg, la toucher. Le panneau montre les quatre songes ; on choisit celui où entrer.
+- **Entrée** : fabriquer une pierre (Autel), la poser dans le Bourg, la toucher. Le panneau montre les cinq songes ; on choisit celui où entrer, et sa **Veille**.
+- **Veilles (v1.0)** : chaque songe gagné ouvre la Veille suivante (jusqu’à 10). Chaque Veille ajoute +25 % de PV, +15 % de dégâts, +6 % d’Ombres, +20 % de boucliers et de l’armure, et plus d’éclats runiques au butin.
 - **8 sorts** (Étincelle, Onde de lueur, Orbes gardiens, Pétales tranchants, Brume dévorante, Éclats de cristal, Lucioles, Étoile filante), 5 niveaux chacun, 4 sorts au plus. **6 passifs** (bottes, cœur, anneau-aimant, sablier, prisme, trèfle). L’Étincelle et l’Onde sont connues d’office ; chaque **grimoire** équipé enseigne un sort de plus et le donne dès le départ.
 - **Équipement** fabriqué dans le Bourg : 4 bâtons (dégâts, recharge, projectiles), 4 tenues (PV, vitesse, régénération, protection), 6 grimoires.
 - **Ce qu’on rapporte** : poussière de songe (3 par minute tenue, +25 en cas de victoire, et des gouttes, le tout multiplié par le butin du songe), larmes d’ombre (Ombres majeures, 2 à partir des Grottes), cristal de rêve (boss), essences des royaumes (étoile « Moisson des songes »), XP d’arcanes (1 pour 8 Ombres).
 - **13 savoirs** (onglet « Savoirs » du Codex) : les 10 d’origine, plus le Dormeur, le Gardien et la Reine. Onze débloquent une recette ou une pierre.
 - **Quêtes** : trois quêtes principales (« Un peu de douceur », « La Pierre des songes », « Le premier songe ») et une quête du jour « Dissiper N Ombres ».
+
+### Le bâton runique (v1.0)
+Le cœur du « bac à sable » des sorts, façon Noita ou Magicraft (`src/data/runes.ts`, moteur dans `src/monde/baguette.ts`). Le bâton lit sa **suite de runes** de gauche à droite et lance ce qu’elle compose, en plus des sorts automatiques. On compose la suite dans le **grimoire** (panneau Équipement), avec un aperçu de chaque tir.
+
+- **46 runes** en quatre familles : **14 sorts** (Étincelle, Dard de givre, Boule de braise, Arc de foudre, Rayon de lune, Ronce, Orbe gardien…), **26 modifications** posées avant un sort (Puissance, Hâte, Perçant, Rebond, Œil chercheur, Éventail, Géant, Fission, Orbite, Retour, Chaos, Écho, Sang de lune, enchantements d’élément, Prisme, Catalyse…), **3 multi-lancers** (Double, Triple, Quadruple : les sorts suivants partent ensemble) et **3 déclencheurs** (Déclencheur à l’impact, Minuteur, Testament à la disparition : le sort porte le suivant et le relâche).
+- **Le bâton** : mana, régénération, délai entre deux sorts, recharge en fin de suite, nombre de sorts lancés par tour, nombre de cases. **8 bâtons** de 3 à 12 cases : Branche de rêve (de base), novice, cerisier, Baguette du colibri (rapide, peu de mana), spectral, cristal, **Bâton jumeau** (2 lancers), **Bâton du rêveur fou** (12 cases qui se mélangent à chaque tour), Bâton de lueur.
+- **Les Ombres résistent** : éléments auxquels elles résistent, armure (retire des dégâts par coup), boucliers (absorbent des coups), et certaines se scindent. Un seul sort ne suffit plus en Veille haute : il faut un bâton pensé.
+- **Réactions élémentaires** : un coup de givre, braise, foudre ou nature **marque** l’Ombre 3 s (pastille de couleur). Un autre élément la fait réagir : **Fonte** (givre + braise, ×2,5), **Surcharge** (braise + foudre, explosion qui brise les boucliers), **Embrasement** (braise + nature, brûlure qui se propage à deux voisines), **Supraconduction** (givre + foudre, armure ignorée 4 s), **Gel** (givre + nature, immobilisée 1,5 s, moins pour un boss), **Ronces électriques** (foudre + nature, chaîne vers trois Ombres). **Prisme** change d’élément à chaque tir et chaque copie, **Catalyse** double les réactions, **Sève** rend un sort nature et soigne un peu. L’aide est dans le grimoire.
+- **Fabriquer les runes** : une rune vierge + poussière de songe + une matière liée à l’effet (charbon, glace, quartz, larmes, gemmes…), à l’Autel ou à la Bibliothèque. Les plus fortes demandent des **éclats runiques**, lâchés par les Ombres majeures et les boss (plus en Veille haute).
+- **Runes de songe** : en montant de niveau dans un songe, on peut ramasser une rune pour la nuit (jusqu’à 4 cases de plus) et réordonner la suite en pause.
+- **Ysolde la runiste** enseigne tout cela par ses six quêtes, qui donnent Rebond, Double, Déclencheur, Œil chercheur, le Bâton jumeau et le Bâton du rêveur fou.
 
 ### La Constellation
 Un grand arbre de passifs en forme de ciel, dans [src/data/constellation.ts](../src/data/constellation.ts). On l’ouvre en posant la **Lunette des songes** (Forge, après le premier songe) dans le Bourg.
@@ -260,24 +284,30 @@ Les habitants (PNJ) vivent dans des maisonnettes Sprout Lands, posées près de 
 |---|---|---|---|
 | Pipette, souris grise collectionneuse | `little_grey_mouse` (extension halloween), ×2 | dès le début | Un nid pour l’hiver (fibre, chêne) → Le cabinet de curiosités (20 matières au Codex) → Un trésor d’autrefois (1 relique) → Confiture des deux royaumes (fraises, miel ; après les Cerisiers) |
 | Marguerite, vache amie des jolies choses | `Free Cow Sprites` (pack de base) | Foyer étape 1 (elle arrive en cours de partie, avec un message) | Un coin pour rêvasser (poser un banc) → Des fleurs aux fenêtres (2 pots de fleurs) → Un Bourg accueillant (Charme 30) → Le goût du miel (5 miels) |
+| Anselme, gardien du Grand Phare (humain, v1.0) | `habitants/anselme.png` | Bibliothèque étape 1 (il dormait entre les rayonnages) | La tisane du réveil → une quête par royaume (Brumes, Mines, Givre, Rivage, Plaine) → Le puits sans fond → Un vrai sommeil (après l’Insomnie). Chaque quête rend une **page de son journal** (7 pages, onglet Collection) qui raconte la longue nuit. |
+| Ysolde, runiste (humaine, v1.0) | `habitants/ysolde.png` | après « Le premier songe » | Première rune → Les ombres solides → Les éléments → La première Veille → Les Grottes de cristal → Le bâton du rêveur fou (Veille 3) |
+| Élise, cartographe (humaine, v1.0) | `habitants/elise.png` | après la Lueur rallumée | Une quête par île agrandie (planches et cordes, pétales éternels, soie de lune, glace éternelle, pièces anciennes, poussière de nébuleuse) → L’atlas complet (Codex 220) |
 
-- **Objectifs possibles** : livrer des objets (repris en rendant la quête), récolter, fabriquer, apaiser, dissiper des Ombres (compteurs qui partent de zéro), poser des meubles, atteindre un Charme, remplir le Codex, trouver des reliques. Récompenses : éclats, meubles, matières, tisanes.
+- **Objectifs possibles** : livrer des objets (repris en rendant la quête), récolter, fabriquer, apaiser, dissiper des Ombres (compteurs qui partent de zéro), poser des meubles, atteindre un Charme, remplir le Codex, trouver des reliques, gagner un songe (un songe précis, à une Veille minimale).
+- **Les humains (v1.0)** : leurs sprites sont dérivés des héros Charlie et Zoé (`tools/habitants.py`, changement de palette). Leur arrivée peut dépendre d’une étape de chantier, d’une quête de Mira ou d’une victoire dans un songe. Récompenses : éclats, meubles, matières, tisanes.
 - **Épingler** : une quête acceptée s’épingle d’office s’il reste de la place. Elle s’affiche à droite de l’écran, sous la quête de Mira, avec sa jauge. Le journal (J) a une section « Quêtes secondaires » avec Épingler / Désépingler, **3 épingles au plus** (`EPINGLES_MAX`). Une quête rendue se désépingle.
 - **Codex** : onglet « Habitants » (jauge sur tous les habitants, prévus compris).
 - **Habitants prévus** (12, `actif: false`, avec leur sprite repéré et des idées de quêtes) : Cocotte la poule postière, Tilio l’apprenti (Bourg) ; Neige la souris poétesse, Maître Coassin le crapaud (Cerisiers) ; Brumaille le petit fantôme, Filomène l’araignée tisserande (Brumes) ; Charbonnette la souris noire, Grisou le mineur (Mines) ; Flocon (Toundra), Capitaine Bigorneau (Rivage), Sélène (Plaine Astrale), le Marchand de sable (Songes).
 - Pour activer un habitant : remplir `visuel`, `maison`, `desc`, `bavardages`, passer `actif: true`, écrire ses quêtes, importer son sprite (`tools/importer-assets.py`), puis `npm run check:eco`. Un habitant hors du Bourg attendra que les maisonnettes existent dans les autres royaumes (et en vue de côté pour les Mines).
 
 ### Ressources et recettes
-231 ressources en 17 catégories : outils, équipement, bois, minéraux, végétaux, produits animaux, essences, collections (poissons du Rivage, gemmes des Mines), objets raffinés, composants, tisanes, clés, monnaie (Éclats de Lueur), reliques, meubles, arcanes (équipement des Songes) et matières des Songes. 75 recettes réparties sur 8 stations : Établi, Autel des portails, Scierie, Herboristerie, Bibliothèque, Forge, Métier à tisser, Observatoire. 42 types de gisements. Règles et validateur : skill `lueur-economie`.
+336 ressources en 18 catégories : outils, équipement, bois, minéraux, végétaux, produits animaux, essences, collections (poissons du Rivage, gemmes des Mines), objets raffinés, composants, tisanes, clés, monnaie (Éclats de Lueur), reliques, meubles, arcanes (équipement des Songes), matières des Songes et runes. 181 recettes réparties sur 8 stations : Établi, Autel des portails, Scierie, Herboristerie, Bibliothèque, Forge, Métier à tisser, Observatoire. 42 types de gisements. Règles et validateur : skill `lueur-economie`.
+
+**Le Carnet d’artisan (C, v1.0)** : une **recherche** filtre les recettes par nom de l’objet ou d’un ingrédient. Le **clic droit** sur une recette ouvre un menu : épingler ou désépingler, fabriquer, et pour chaque ingrédient qui manque, « Aller à la recette ». Les **recettes épinglées** s’affichent à droite de l’écran avec ce qu’il faut et ce qu’on a.
 
 ## 6. Jauges et récompenses
 Lueur du Bourg, étapes de chantier, 6 métiers, Harmonie par royaume (paliers à 25/50/75/100 %), Codex, Souffle, Flamme du Foyer (paliers à 3/7/14/30 jours). Détails et règles : skill `lueur-progression`.
 
 **Quêtes du jour** : trois quêtes faisables tirées chaque jour parmi 24 modèles de six types (récolter, fabriquer, apaiser, déposer, gagner de l’XP, visiter). +3 éclats chacune, coffre de 5 éclats pour les trois.
 
-**Quêtes secondaires** : 16 quêtes confiées par Pipette, Marguerite, Flocon et le Capitaine Bigorneau, à épingler dans le HUD (voir « Habitants et quêtes secondaires »).
+**Quêtes secondaires** : 37 quêtes confiées par Pipette, Marguerite, Flocon, le Capitaine Bigorneau, Anselme, Ysolde et Élise, à épingler dans le HUD (voir « Habitants et quêtes secondaires »).
 
-**Quêtes principales** : quarante et une quêtes racontées par Mira, de « Premiers pas » à « Vers la Plaine Astrale » (Brumes, esprits égarés, soie, métier à tisser, encre, grimoires, Mines, chauves-souris, charbon et fer, Forge, lingots, puis Toundra, braseros, Rivage, Coque du Lumen, ponton du Port et Clé astrale).
+**Quêtes principales** : soixante-deux quêtes racontées par Mira, de « Premiers pas » à « L’aube » (Brumes, esprits égarés, soie, métier à tisser, encre, grimoires, Mines, chauves-souris, charbon et fer, Forge, lingots, puis Toundra, braseros, Rivage, Coque du Lumen, ponton du Port, Clé astrale, Plaine Astrale, Grand Phare, royaumes étendus, Bourg après le phare). **v1.0** : six quêtes s’insèrent dans le récit (« La runiste », « Le dormeur », « Les voiles », puis le dernier chapitre : « Le gardien ne dort pas », « La dernière nuit » contre l’Insomnie et « L’aube »). Le journal d’Anselme dit ce que Mira ne savait pas : la Lueur se nourrissait des rêves du Bourg, et l’Insomnie, née des soucis, les boit. Une sauvegarde v6 reprend juste après la dernière quête faite.
 
 **Restauration visible** : un bâtiment en ruine ne montre que le bas de ses murs, gris et entouré de gravats. Chaque étape le relève, lui rend ses couleurs et ajoute ses décors (âtre allumé, piles de bois, fleurs, bougies…). Terminé, il brille doucement.
 
@@ -295,10 +325,10 @@ Lueur du Bourg, étapes de chantier, 6 métiers, Harmonie par royaume (paliers �
 Une tâche terminée, une session de concentration, une habitude tenue ou du sport deviennent une Offrande : Inspiration (+50 % d’XP pendant 10 min), Souffle et un éclat, dans la limite de 8 par jour. Saisie à la main, import JSON, ou `window.lueur.offrande()` pour un futur connecteur d’agenda, de liste de tâches ou de santé. Règles et format : skill `lueur-vie-reelle`.
 
 ## 8. Commandes
-ZQSD, WASD ou flèches pour se déplacer · E ou Espace pour agir (et parler aux habitants) (garder pour récolter en continu) · **en vue de côté** : gauche/droite pour courir, Espace (ou haut) pour sauter, haut/bas pour grimper aux échelles, E pour agir · R ranger un meuble (et, après la fin, déplacer un arbre, un rocher ou un décor du Bourg) · H rentrer au Bourg (avec le Trousseau du gardien) · I Sac · C Artisanat · J Quêtes · K Codex · P Métiers · N Songes · O Offrandes · Échap Options ou fermer. **Options** : « Distance de la caméra » (Très loin, Loin, Normale, Proche, Très proche) éloigne ou rapproche la vue du jeu dans le Bourg, les royaumes, les Mines et les Songes ; l’interface garde sa taille. **Dans les Songes** : ZQSD, WASD ou flèches pour bouger, 1 à 4 ou clic pour choisir une lumière, Échap pour la pause.
+ZQSD, WASD ou flèches pour se déplacer · E ou Espace pour agir (et parler aux habitants) (garder pour récolter en continu) · **en vue de côté** : gauche/droite pour courir, Espace (ou haut) pour sauter, haut/bas pour grimper aux échelles, E pour agir · R ranger un meuble (et, après la fin, déplacer un arbre, un rocher ou un décor du Bourg) · Maj Élan (une ruée, dès Course 5) · H rentrer au Bourg (avec le Trousseau du gardien) · I Sac · C Artisanat (recherche, clic droit sur une recette) · J Quêtes · K Codex · P Métiers · N Songes · O Offrandes · Échap Options ou fermer. **Options** : « Distance de la caméra » (Très loin, Loin, Normale, Proche, Très proche) éloigne ou rapproche la vue du jeu dans le Bourg, les royaumes, les Mines et les Songes ; l’interface garde sa taille. **Dans les Songes** : ZQSD, WASD ou flèches pour bouger, 1 à 4 ou clic pour choisir une lumière, Échap pour la pause.
 
 ## 9. Technique
-Phaser 4.3 + TypeScript + Vite. Moteur de règles indépendant de Phaser (`src/jeu`), contenu déclaratif (`src/data`), rendu Phaser (`src/monde`), interface HTML (`src/ui`). Cartes générées à partir d’une graine propre à chaque sauvegarde (île, autotile, gisements). Sauvegarde automatique dans le navigateur, export et import en JSON.
+Phaser 4.3 + TypeScript + Vite. Moteur de règles indépendant de Phaser (`src/jeu`), contenu déclaratif (`src/data`), rendu Phaser (`src/monde`), interface HTML (`src/ui`). Cartes générées à partir d’une graine propre à chaque sauvegarde (île, autotile, gisements). Sauvegarde automatique dans le navigateur, export et import en JSON (version 7). Sprites : chaque décor a un rectangle exact dans sa planche, et un bâtiment peut avoir un `pied` (perron ou marches qui dépassent devant les murs) qui ne compte pas dans son emprise sur la carte.
 
 ## 10. Feuille de route
 - **v0.2 (faite)** : Forêt des Brumes jouable (sol automnal, brume, lucioles, esprits égarés, soie, ambre), restauration visible de tous les bâtiments, sept nouvelles quêtes principales.
@@ -316,6 +346,8 @@ Phaser 4.3 + TypeScript + Vite. Moteur de règles indépendant de Phaser (`src/j
 - **v0.6.5 (faite)** : pêche refaite (fil souple, canne qui plie, poissons animés, interface en papier), Mines de 30 étages en 6 paliers avec portes et choix du palier, 7 nouveaux filons et 7 matières, noms et état au-dessus des bâtiments, clés fabriquées une seule fois, effets des 28 reliques et 7 pouvoirs de collection.
 - **v0.8 (faite)** : royaumes étendus après la fin (New Game+) : toutes les cartes plus grandes et plus fournies, 13 nouveaux gisements, 20 nouvelles matières, outils de lueur (palier 5), Couronne du Grand Phare en trois étapes, quatre quêtes de Mira.
 - **v0.9 (faite)** : le Bourg après le phare : Moulin des automates (6 machines à 5 niveaux), Grande Halle, Chapiteau des fêtes, déplacer arbres, rochers et décors du Bourg, 12 meubles de l’Aube, 2 tisanes, 5 créatures des îles étendues, 5 quêtes de Mira.
+- **v1.0 (faite)** : Carnet avec recherche, clic droit et recettes épinglées ; talents de métier (arbres de 4 paliers) et aptitudes de pratique (Course et son Élan, Souffle, Vitalité, Concentration) ; bâton runique à 46 runes et 8 bâtons, réactions élémentaires, Ombres à résistances, armure et boucliers, Veilles 0 à 10, Puits de l’insomnie ; trois habitants humains (Anselme, Ysolde, Élise) et 21 quêtes, journal du gardien, six quêtes de Mira jusqu’à « L’aube » ; décors coupés corrigés partout.
+- **Suite possible de la v1.0** : runes trouvées dans les coffres et les passages, un autel pour fusionner deux runes, défis de la semaine dans les Songes (bâton imposé), habitants humains dans les autres royaumes.
 - **Suite possible de la v0.9** : automates dans les autres îles (une pompe à corail, une ruche mécanique), clairières secrètes dans les grandes cartes, déplacer aussi les bâtiments.
 - **v0.6 (faite)** : Toundra Givrée (lac gelé et glissade, cinq braseros, pêche sous la glace, neige qui monte, esprits du givre) et Rivage Englouti (plage de sable, marée en temps réel, estran, ponton et pêche en mer, ondins), Flocon et le Capitaine Bigorneau avec 8 quêtes secondaires, Grotte de givre et Coque du Lumen, 17 nouvelles matières, sept quêtes de Mira jusqu’à la Clé astrale.
 - **Suite possible de la v0.6** : bateau pour rejoindre un îlot au large à marée basse, aurores boréales la nuit dans la Toundra, coquillages de collection.
