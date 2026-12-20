@@ -1,3 +1,4 @@
+import type { MetierId } from '../data/types.ts';
 // Outils partagés par les deux façons de jouer un royaume : vue de dessus (Monde) et vue de côté (Galeries).
 import Phaser from 'phaser';
 import { ctx } from '../contexte.ts';
@@ -71,6 +72,7 @@ export interface Interactif {
   agir: () => void;
   ranger?: () => void; // meuble posé : touche R pour le remettre dans le sac
   repeter?: boolean; // l'action se répète si on garde la touche enfoncée (récolte)
+  metier?: MetierId;  // récolte : le métier (sa cadence dépend des talents)
 }
 
 /** Scène qui joue un royaume, selon sa vue. Un royaume pas encore jouable renvoie au Bourg. */

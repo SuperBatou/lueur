@@ -30,6 +30,8 @@ export interface HoteBaguette {
   facteurDelai(): number;
   facteurZone(): number;
   bonusMana(): number;
+  /** Chance qu'un tir parte deux fois (talent Résonance). */
+  resonance(): number;
 }
 
 interface Proj {
@@ -78,6 +80,8 @@ export class Baguette {
   /** Dernier message pour l'interface (mana trop court, bâton vide…). */
   alerte = '';
   dernierTir = 0;
+  /** Tirs lancés pendant la nuit (aptitude Concentration). */
+  tirs = 0;
 
   constructor(private h: HoteBaguette, public stats: StatsBaton, suite: (string | null)[]) {
     this.suite = [...suite];
@@ -133,6 +137,8 @@ export class Baguette {
     const j = this.h.joueur();
     const angle = this.viser(j.x, j.y);
     for (const n of l.noeuds) this.lancer(n, j.x, j.y - 6, angle, 0, 1);
+    if (Math.random() < this.h.resonance()) this.h.scene.time.delayedCall(110, () => { for (const n of l.noeuds) this.lancer(n, j.x, j.y - 6, angle, 0, 1); });
+    this.tirs++;
     const f = this.h.facteurDelai();
     let attente = Math.max(35, (this.stats.delai + l.delai) * f);
     if (l.boucle) {

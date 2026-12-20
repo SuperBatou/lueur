@@ -1,6 +1,7 @@
 // Le cœur du jeu, sans Phaser : inventaire, métiers, chantiers, quêtes, série, offrandes.
 // Le monde (Phaser) et l'interface (DOM) appellent ces méthodes et écoutent le bus.
 import { RESSOURCE, RESSOURCES } from '../data/ressources.ts';
+import { APTITUDE, PRIX_OUBLI, SEUILS_PALIER, TALENT, TALENTS, pratiquePourNiveau, type AptitudeId } from '../data/talents.ts';
 import { BATONS, BATON_DE_BASE, RUNE, type StatsBaton } from '../data/runes.ts';
 import { RECETTE, RECETTES, STATIONS } from '../data/recettes.ts';
 import { CHANTIER, CHANTIERS, NB_ETAPES_TOTAL } from '../data/chantiers.ts';
@@ -57,6 +58,8 @@ export interface ProfilSonge {
   perce: number; zone: number; critique: number; esquive: number; epines: number; chance: number; soin: number; niveauDepart: number;
   sorts: Partial<Record<SortId, number>>;
   egide: boolean; secondeChance: boolean; depart: SortId[]; pool: SortId[];
+  /** Bâton runique : % de mana et de régénération, % de délai en moins, chance qu'un tir parte deux fois. Élan (ruée) : niveau de Course. */
+  mana: number; rythme: number; resonance: number; course: number;
 }
 /** Effets chiffrés des étoiles qui s'additionnent tels quels au profil. */
 const EFFETS_CHIFFRES = [
@@ -126,7 +129,7 @@ export class Jeu {
   // ─── Souffle (magie) et effets ──────────────────────────────────────
   souffleMax() {
     return 40 + (this.etat.bonus.includes('souffle_max') ? 10 : 0) + (this.etat.bonus.includes('couronne_souffle') ? 20 : 0) + (this.etat.metiers.arcanes.niveau - 1) * 2 + (this.palierCharme() >= 0 ? 5 : 0)
-      + this.bonusRelique('souffle_max');
+      + this.bonusRelique('souffle_max') + this.talent('c_souffle') * 3 + this.niveauAptitude('souffle');
   }
 
   effetActif(id: string) { return this.etat.effets.some((e) => e.id === id && e.fin > Date.now()); }
@@ -190,6 +193,7 @@ export class Jeu {
     if (this.etat.bonus.includes(`xp_${metier}`)) m += 0.1;
     if (this.etat.bonus.includes('couronne_xp')) m += 0.1;
     if (this.palierCharme() >= 1) m += 0.1;
+    if (metier === 'artisanat') m += 0.06 * this.talent('a_xp');
     if (this.bienRepose()) m += 0.1;
     m += this.bonusRelique('xp', metier);
     return m;
@@ -326,7 +330,7 @@ export class Jeu {
   automateEnMarche(id: string): boolean { return !this.etat.automates.arretes.includes(id); }
   /** Cadence d'une machine (niveau, Grande Halle). */
   private cadenceAutomate(id: string): number {
-    return CADENCE[this.niveauAutomate(id) - 1] * (this.etat.bonus.includes('halle_vitesse') ? 1.25 : 1) * (this.palierCharme() >= 4 ? 1.25 : 1);
+    return CADENCE[this.niveauAutomate(id) - 1] * (this.etat.bonus.includes('halle_vitesse') ? 1.25 : 1) * (this.palierCharme() >= 4 ? 1.25 : 1) * (1 + 0.05 * this.talent('a_automates'));
   }
   private heuresDeStock() { return HEURES_DE_STOCK * (this.etat.bonus.includes('halle_stock') ? 2 : 1); }
 
@@ -537,7 +541,8 @@ export class Jeu {
 
   frapper(cle: string, g: Gisement): { termine: boolean; coups: number; butin: { id: string; n: number }[] } {
     if (this.estEpuise(cle) || this.outilManquant(g)) return { termine: false, coups: 0, butin: [] };
-    const coups = (this.etat.coupsEnCours[cle] ?? 0) + 1;
+    const force = (g.metier === 'bucheronnage' || g.metier === 'minage') ? this.talentMetier(g.metier, 'force') * 0.05 : 0;
+    const coups = (this.etat.coupsEnCours[cle] ?? 0) + (Math.random() < force ? 2 : 1);
     if (coups < this.coupsNecessaires(g)) {
       this.etat.coupsEnCours[cle] = coups;
       return { termine: false, coups, butin: [] };
@@ -545,15 +550,18 @@ export class Jeu {
     delete this.etat.coupsEnCours[cle];
     const mt = this.maitrise(g.metier);
     const fleurs = g.metier === 'cueillette' && this.pouvoir('fleurs') ? 0.5 : 1;
-    this.etat.epuises[cle] = Date.now() + g.repousse * 1000 * mt.repousse * Math.max(0.3, 1 - this.bonusRelique('repousse')) * fleurs;
+    const talentRepousse = Math.max(0.4, 1 - 0.05 * this.talentMetier(g.metier, 'repousse'));
+    this.etat.epuises[cle] = Date.now() + g.repousse * 1000 * mt.repousse * Math.max(0.3, 1 - this.bonusRelique('repousse')) * fleurs * talentRepousse;
+    if (g.metier === 'minage' && this.talent('m_coeur') && Math.random() < 0.15) delete this.etat.epuises[cle];
     const butin: { id: string; n: number }[] = [];
     const double = (g.metier === 'cueillette' && this.etat.bonus.includes('cueillette_double'))
       || (g.metier === 'minage' && this.etat.bonus.includes('minage_double'))
       || (g.metier === 'peche' && this.etat.bonus.includes('peche_double'))
       || this.etat.bonus.includes('couronne_double');
     const nebuleuse = this.effetActif('tisane_nebuleuse') ? 0.2 : 0;
-    const fois = Math.random() < (double ? 0.1 : 0) + nebuleuse + mt.double + this.bonusRelique('double', g.metier) ? 2 : 1;
-    const rares = mt.rares * (1 + this.bonusRelique('rares', g.metier)) * (this.filonGorge(cle) ? 3 : 1);
+    const tempete = g.metier === 'bucheronnage' && this.talent('b_tempete') && Math.random() < 0.1 ? 3 : 1;
+    const fois = tempete * (Math.random() < (double ? 0.1 : 0) + nebuleuse + mt.double + this.bonusRelique('double', g.metier) + 0.02 * this.talentMetier(g.metier, 'double') ? 2 : 1);
+    const rares = mt.rares * (1 + this.bonusRelique('rares', g.metier)) * (this.filonGorge(cle) ? 3 : 1) * (1 + 0.1 * this.talentMetier(g.metier, 'rare'));
     for (const b of g.butin) {
       let n = b.min + Math.floor(Math.random() * (b.max - b.min + 1));
       if (g.metier === 'bucheronnage' && RESSOURCE[b.ressource]?.categorie === 'bois' && this.etat.bonus.includes('bois_plus')) n += 1;
@@ -569,6 +577,7 @@ export class Jeu {
       }
     }
     this.etat.stats.recoltes++;
+    if (g.metier === 'cueillette' && this.talent('c_essaim') && Math.random() < 0.2) butin.push({ id: Math.random() < 0.5 ? 'pollen' : 'miel', n: 1 });
     for (const b of butin) this.ajouter(b.id, b.n, 'recolte');
     this.gagnerXp(g.metier, g.xp);
     this.ajouterHarmonie(g.royaume, 0.5);
@@ -586,6 +595,7 @@ export class Jeu {
     const cout = this.coutApaiser(c);
     if (this.etat.souffle < cout) return { ok: false, raison: `Il te faut ${cout} de souffle (tu en as ${Math.floor(this.etat.souffle)}).` };
     this.etat.souffle -= cout;
+    this.pratiquer('souffle', cout);
     this.etat.repos[cle] = Date.now() + c.repos * 1000;
     this.etat.stats.apaisees++;
     this.etat.creaturesApaisees[c.id] = (this.etat.creaturesApaisees[c.id] ?? 0) + 1;
@@ -598,7 +608,7 @@ export class Jeu {
 
   /** Souffle demandé pour apaiser une créature (la maîtrise des Arcanes en épargne). */
   coutApaiser(c: Creature) {
-    return Math.max(1, Math.round((c.souffle - this.maitrise('arcanes').souffleEpargne) * (1 - Math.min(0.6, this.bonusRelique('souffle')))));
+    return Math.max(1, Math.round((c.souffle - this.maitrise('arcanes').souffleEpargne - this.talent('r_voix')) * (1 - Math.min(0.6, this.bonusRelique('souffle')))));
   }
 
   // ─── Reliques : effets un par un, et pouvoirs des collections complètes ──
@@ -649,6 +659,57 @@ export class Jeu {
   /** Ce que le niveau d'un métier apporte (src/data/maitrise.ts). */
   maitrise(metier: MetierId): Maitrise { return maitrise(metier, this.etat.metiers[metier].niveau); }
 
+  // ─── Talents et aptitudes (v1.0) ────────────────────────────────────
+  talent(id: string) { return this.etat.talents[id] ?? 0; }
+  /** Rang d'un talent de récolte selon le métier : `effet` = double, vitesse, force, repousse ou rare. */
+  talentMetier(metier: MetierId, effet: 'double' | 'vitesse' | 'force' | 'repousse' | 'rare') {
+    const prefixe = { cueillette: 'c', bucheronnage: 'b', minage: 'm', peche: 'p', artisanat: 'a', arcanes: 'r' }[metier];
+    return this.talent(`${prefixe}_${effet}`);
+  }
+  pointsDepenses(metier: MetierId) { return TALENTS.filter((x) => x.metier === metier).reduce((n, x) => n + this.talent(x.id), 0); }
+  pointsLibres(metier: MetierId) { return Math.max(0, this.etat.metiers[metier].niveau - 1 - this.pointsDepenses(metier)); }
+  peutApprendre(id: string) {
+    const x = TALENT[id];
+    return !!x && this.talent(id) < x.rangs && this.pointsLibres(x.metier) > 0 && this.pointsDepenses(x.metier) >= SEUILS_PALIER[x.palier];
+  }
+  apprendreTalent(id: string) {
+    if (!this.peutApprendre(id)) return false;
+    this.etat.talents[id] = this.talent(id) + 1;
+    this.bus.emit('son', 'bing_1');
+    this.changer();
+    return true;
+  }
+  oublierTalents(metier: MetierId) {
+    if (!this.pointsDepenses(metier) || this.a('eclat') < PRIX_OUBLI) return false;
+    this.retirer('eclat', PRIX_OUBLI);
+    for (const x of TALENTS) if (x.metier === metier) delete this.etat.talents[x.id];
+    this.changer();
+    return true;
+  }
+  /** Multiplicateur du temps entre deux coups de récolte. */
+  cadenceRecolte(metier?: MetierId) { return metier ? Math.max(0.5, 1 - 0.06 * this.talentMetier(metier, 'vitesse')) : 1; }
+
+  niveauAptitude(id: AptitudeId) {
+    const a = APTITUDE[id];
+    const p = this.etat.aptitudes[id] ?? 0;
+    let n = 0;
+    while (n < a.max && p >= pratiquePourNiveau(a, n + 1)) n++;
+    return n;
+  }
+  /** On pratique : l'aptitude monte toute seule, et on le dit quand elle passe un niveau. */
+  pratiquer(id: AptitudeId, quantite: number) {
+    if (quantite <= 0) return;
+    const avant = this.niveauAptitude(id);
+    this.etat.aptitudes[id] = (this.etat.aptitudes[id] ?? 0) + quantite;
+    const apres = this.niveauAptitude(id);
+    if (apres > avant) {
+      const a = APTITUDE[id];
+      this.bus.emit('toast', { texte: `${a.nom} niveau ${apres} ! ${a.effets(apres)[apres === 5 && id === 'course' ? 1 : 0]}.`, icone: 'profil', type: 'harmonie' });
+      this.bus.emit('son', 'flute_2');
+      this.changer();
+    }
+  }
+
   // ─── Artisanat ──────────────────────────────────────────────────────
   /**
    * Outils, lampes et équipement des Songes : un seul exemplaire sert. Renvoie l'objet du sac qui rend
@@ -685,11 +746,15 @@ export class Jeu {
     const r = RECETTE[id];
     let faits = 0;
     while (faits < fois && this.etatRecette(r).ok) {
-      for (const [e, n] of Object.entries(r.entrees)) this.retirer(e, n);
+      // Talent « Économe » : parfois, les ingrédients ne sont pas consommés.
+      const econome = Math.random() < 0.03 * this.talent('a_econome');
+      if (!econome) for (const [e, n] of Object.entries(r.entrees)) this.retirer(e, n);
+      else this.bus.emit('toast', { texte: 'Économe : les ingrédients sont restés dans ton sac !', icone: r.produit, type: 'info' });
       this.ajouter(r.produit, r.quantite, 'fabrication');
-      // Maîtrise de l'artisanat : parfois un lot de plus, pour les matériaux seulement.
+      // Maîtrise de l'artisanat : parfois un lot de plus, pour les matériaux seulement (et plus avec « Main d'or »).
       const cat = RESSOURCE[r.produit]?.categorie;
-      if ((cat === 'raffine' || cat === 'composant') && Math.random() < this.maitrise('artisanat').fabrication) {
+      const lot = cat === 'raffine' || cat === 'composant' || (this.talent('a_or') > 0 && (cat === 'rune' || cat === 'tisane' || cat === 'meuble'));
+      if (lot && Math.random() < this.maitrise('artisanat').fabrication + 0.02 * this.talent('a_lot')) {
         this.ajouter(r.produit, r.quantite, 'fabrication');
         this.bus.emit('toast', { texte: `Main sûre : ${r.quantite} ${RESSOURCE[r.produit].nom.toLowerCase()} de plus !`, icone: r.produit, type: 'info' });
       }
@@ -1123,7 +1188,7 @@ export class Jeu {
 
   /** Multiplicateur des belles prises : appât, maîtrise de la pêche, confort 70. */
   chanceBelles() {
-    return (1 + this.amelioration('appat') * 0.25) * this.maitrise('peche').rares * (this.palierConfort() >= 3 ? 1.1 : 1) * (1 + this.bonusRelique('belles'));
+    return (1 + this.amelioration('appat') * 0.25) * this.maitrise('peche').rares * (this.palierConfort() >= 3 ? 1.1 : 1) * (1 + this.bonusRelique('belles')) * (1 + 0.08 * this.talent('p_belles') + 0.1 * this.talent('p_rare'));
   }
 
   etatAmelioration(id: AmeliorationId): { ok: boolean; cout: Record<string, number> | null; raison?: string } {
@@ -1153,7 +1218,8 @@ export class Jeu {
       if (!p) continue;
       // Maîtrise : une prise double de temps en temps (sauf les trouvailles uniques) ; le ponton du Port ajoute 10 % en mer.
       const bonus = p.eau === 'mer' && this.etat.bonus.includes('peche_double') ? 0.1 : 0;
-      const n = !p.eclats && Math.random() < this.maitrise('peche').double + bonus ? 2 : 1;
+      const n = !p.eclats && Math.random() < this.maitrise('peche').double + bonus + 0.02 * this.talent('p_double') ? 2 : 1;
+      if (this.talent('p_tresor') && Math.random() < 0.05) gains.eclat = (gains.eclat ?? 0) + 1;
       gains[id] = (gains[id] ?? 0) + n;
       if (p.eclats) gains.eclat = (gains.eclat ?? 0) + p.eclats;
       this.etat.peche.prises[id] = (this.etat.peche.prises[id] ?? 0) + n;
@@ -1359,7 +1425,10 @@ export class Jeu {
       poussiere: this.palierCharme() >= 3 ? 20 : 0, moisson: false, sortsMax: SORTS_MAX, passifsMax: PASSIFS_MAX, xp: 0,
       perce: 0, zone: 0, critique: 0, esquive: 0, epines: 0, chance: 0, soin: 0, niveauDepart: 0, sorts: {},
       egide: false, secondeChance: false, depart: [], pool: this.sortsConnus(),
+      mana: 6 * this.talent('r_mana') + 3 * this.niveauAptitude('concentration'), rythme: 4 * this.talent('r_rythme'),
+      resonance: this.talent('r_resonance') ? 0.12 : 0, course: this.niveauAptitude('course'),
     };
+    p.pv += 6 * this.talent('r_corps') + 3 * this.niveauAptitude('vitalite');
     for (const emp of ['baton', 'tenue', 'grimoire'] as const) {
       const id = this.equipe(emp);
       const e = id ? EQUIPEMENTS[id] : null;
@@ -1392,7 +1461,7 @@ export class Jeu {
     const prof = this.profilSonge();
     const songe = SONGE[r.songe];
     const base = (r.butin.poussiere_songe ?? 0) + Math.round((Math.floor(r.temps / 60) * POUSSIERE_PAR_MINUTE + (r.victoire ? POUSSIERE_VICTOIRE : 0)) * songe.butin);
-    const gains: Record<string, number> = { ...r.butin, poussiere_songe: Math.round(base * (1 + prof.poussiere / 100 + this.maitrise('arcanes').poussiere)) };
+    const gains: Record<string, number> = { ...r.butin, poussiere_songe: Math.round(base * (1 + prof.poussiere / 100 + this.maitrise('arcanes').poussiere + 0.05 * this.talent('r_poussiere'))) };
     for (const k of Object.keys(gains)) if (!gains[k]) delete gains[k];
     this.donner(gains, 'autre');
     s.stats.songes++;

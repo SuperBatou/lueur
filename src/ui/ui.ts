@@ -27,6 +27,7 @@ import { urlIcone } from './icones.ts';
 import { AUTOMATES } from '../data/automates.ts';
 import { COULEUR_TYPE, NOM_TYPE, RUNE, RUNES, decrireNoeud, lireTir } from '../data/runes.ts';
 import { casesBaton } from './songe-ui.ts';
+import { APTITUDES, PRIX_OUBLI, SEUILS_PALIER, TALENTS, pratiquePourNiveau } from '../data/talents.ts';
 
 type Panneau = 'sac' | 'carnet' | 'quetes' | 'codex' | 'profil' | 'songes' | 'offrandes' | 'options' | 'echoppe' | 'maison' | 'pecheur' | 'mines' | 'moulin' | `chantier:${string}`;
 type FiltreSac = 'tout' | 'matieres' | 'fabrique' | 'outils' | 'meubles' | 'arcanes' | 'collections';
@@ -118,6 +119,7 @@ export class UI implements Interface {
   private surligne: string | null = null;
   /** Grimoire : emplacement choisi (pour échanger deux runes). */
   private caseRune = -1;
+  private ongletProfil: 'apercu' | 'aptitudes' | MetierId = 'apercu';
   private ongletEchoppe: 'comptoir' | 'troc' | 'vitrine' = 'comptoir';
   private dialogueOuvert = false;
   /** Dialogues arrivés pendant qu'un autre était ouvert : ils s'enchaînent. */
@@ -761,6 +763,54 @@ export class UI implements Interface {
   private panneauProfil() {
     const j = this.jeu;
     const e = j.etat;
+    const libres = (m: MetierId) => j.pointsLibres(m);
+    const onglets = [
+      `<button data-action="onglet-profil" data-id="apercu" class="${this.ongletProfil === 'apercu' ? 'actif' : ''}">Aperçu</button>`,
+      ...(Object.keys(METIERS) as MetierId[]).map((m) => `<button data-action="onglet-profil" data-id="${m}" class="${this.ongletProfil === m ? 'actif' : ''}">${ic(`metier:${m}`)} ${METIERS[m].nom}${libres(m) ? ` <small class="pastille">${libres(m)}</small>` : ''}</button>`),
+      `<button data-action="onglet-profil" data-id="aptitudes" class="${this.ongletProfil === 'aptitudes' ? 'actif' : ''}">Aptitudes</button>`,
+    ].join('');
+    const tete = `<h2>${ic('profil')} Métiers et progression</h2><div class="onglets defilant">${onglets}</div>`;
+    if (this.ongletProfil === 'aptitudes') return tete + `<div class="contenu">${this.blocAptitudes()}</div>`;
+    if (this.ongletProfil !== 'apercu') return tete + `<div class="contenu">${this.blocTalents(this.ongletProfil)}</div>`;
+    return tete + this.apercuProfil();
+  }
+
+  private blocTalents(m: MetierId) {
+    const j = this.jeu;
+    const depenses = j.pointsDepenses(m);
+    const paliers = [0, 1, 2, 3].map((p) => {
+      const ouvert = depenses >= SEUILS_PALIER[p];
+      const talents = TALENTS.filter((x) => x.metier === m && x.palier === p).map((x) => {
+        const rang = j.talent(x.id);
+        const peut = j.peutApprendre(x.id);
+        return `<div class="talent ${rang ? 'appris' : ''} ${rang >= x.rangs ? 'max' : ''}">${ic(`talent:${x.id}`)}
+          <div><b>${echapper(x.nom)}</b> <small>${rang} / ${x.rangs}</small><br><small>${echapper(x.desc)}${x.rangs > 1 ? ' (par rang)' : ''}</small></div>
+          <button data-action="talent" data-id="${x.id}" ${peut ? '' : 'disabled'} title="Dépenser un point">+</button></div>`;
+      }).join('');
+      return `<section class="palier-talents ${ouvert ? '' : 'verrou'}"><h4>Palier ${p + 1} ${ouvert ? '' : `<small>— dépense ${SEUILS_PALIER[p]} points dans cet arbre pour l’ouvrir (${depenses} / ${SEUILS_PALIER[p]})</small>`}</h4><div class="talents">${talents}</div></section>`;
+    }).join('');
+    const niveau = j.etat.metiers[m].niveau;
+    return `<p class="desc">Chaque niveau de ${METIERS[m].nom.toLowerCase()} donne un point de talent. Points libres : <b>${j.pointsLibres(m)}</b> · dépensés : ${depenses} · niveau ${niveau}.</p>
+      ${paliers}
+      ${depenses ? `<button data-action="oublier-talents" data-id="${m}" ${j.a('eclat') >= PRIX_OUBLI ? '' : 'disabled'}>Tout oublier et replacer (${PRIX_OUBLI} éclats)</button>` : ''}`;
+  }
+
+  private blocAptitudes() {
+    const j = this.jeu;
+    const lignes = APTITUDES.map((a) => {
+      const n = j.niveauAptitude(a.id);
+      const p = j.etat.aptitudes[a.id] ?? 0;
+      const bas = pratiquePourNiveau(a, n), haut = pratiquePourNiveau(a, n + 1);
+      const avance = n >= a.max ? 1 : (p - bas) / Math.max(1, haut - bas);
+      return `<div class="metier">${ic(`aptitude:${a.id}`)}<div><label>${a.nom} <b>niv. ${n}${n >= a.max ? ' (max)' : ''}</b></label>${barre(avance, 'bleu')}
+        <small>Monte en pratiquant : ${echapper(a.pratique)}.</small><small class="maitrise">${a.effets(n).map(echapper).join(' · ')}</small></div></div>`;
+    }).join('');
+    return `<p class="desc">Les aptitudes montent toutes seules, à force de pratique. Pas de points à dépenser : il suffit de vivre.</p><div class="metiers">${lignes}</div>`;
+  }
+
+  private apercuProfil() {
+    const j = this.jeu;
+    const e = j.etat;
     const metiers = (Object.keys(METIERS) as MetierId[]).map((m) => {
       const s = e.metiers[m];
       const besoin = xpPourNiveau(s.niveau);
@@ -768,11 +818,12 @@ export class UI implements Interface {
       const outil = type ? outilDe(type, j.palierOutil(m)) : null;
       const outilTxt = type ? ` · ${outil ? outil.nom : 'mains nues'}` : '';
       const mt = lignesMaitrise(m, s.niveau);
-      const effets = `<small class="maitrise">${mt.actifs.map(echapper).join(' · ')}${mt.prochain ? `<br><i>Prochain cap — ${echapper(mt.prochain)}</i>` : ''}</small>`;
+      const libres = j.pointsLibres(m);
+      const effets = `<small class="maitrise">${mt.actifs.map(echapper).join(' · ')}${mt.prochain ? `<br><i>Prochain cap — ${echapper(mt.prochain)}</i>` : ''}${libres ? `<br><b>${libres} point${libres > 1 ? 's' : ''} de talent à dépenser</b>` : ''}</small>`;
       return `<div class="metier">${ic(`metier:${m}`)}<div><label>${METIERS[m].nom} <b>niv. ${s.niveau}</b></label>${barre(s.xp / besoin, 'vert')}<small>${s.xp} / ${besoin} XP${outilTxt}</small>${effets}</div></div>`;
     }).join('');
     const fab = Object.values(e.stats.fabriques).reduce((a, b) => a + b, 0);
-    return `<h2>${ic('profil')} Métiers et progression</h2><div class="contenu"><div class="metiers">${metiers}</div>
+    return `<div class="contenu"><div class="metiers">${metiers}</div>
       <h3>Ton parcours</h3><div class="stats">
         <div><b>${pct(j.lueur())}</b>Lueur du Bourg</div><div><b>${e.stats.recoltes}</b>récoltes</div>
         <div><b>${fab}</b>fabrications</div><div><b>${e.stats.apaisees}</b>créatures apaisées</div>
@@ -1171,6 +1222,9 @@ export class UI implements Interface {
       case 'boire': j.boire(id); break;
       case 'fabriquer': this.fabriquer(id, Number(b.dataset.n ?? 1)); break;
       case 'aller-recette': this.allerRecette(id); break;
+      case 'onglet-profil': this.ongletProfil = id as typeof this.ongletProfil; this.rendrePanneau(); this.son('bip_1', 0.3); break;
+      case 'talent': j.apprendreTalent(id); break;
+      case 'oublier-talents': if (confirm(`Oublier tous les talents de ce métier pour ${PRIX_OUBLI} éclats ? Les points reviennent, à replacer.`)) j.oublierTalents(id as MetierId); break;
       case 'placer-rune': j.placerRune(id, this.caseRune >= 0 ? this.caseRune : undefined); this.caseRune = -1; this.son('bip_1', 0.3); break;
       case 'case-rune': {
         const k = Number(id);

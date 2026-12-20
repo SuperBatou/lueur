@@ -86,6 +86,10 @@ export interface Etat {
   secondaires: Record<string, EtatSecondaire>; // quêtes secondaires acceptées (src/data/pnj.ts)
   epinglees: string[];                       // quêtes secondaires affichées dans le HUD (3 au plus)
   recettesEpinglees: string[];               // recettes affichées dans le HUD avec leurs ingrédients (3 au plus)
+  /** Arbres de talents : rang de chaque talent appris. */
+  talents: Record<string, number>;
+  /** Aptitudes : pratique cumulée (pixels marchés, souffle dépensé, dégâts encaissés, tirs du bâton). */
+  aptitudes: Record<string, number>;
   pnjRencontres: string[];                   // habitants à qui l'on a parlé (Codex)
   banc: number;                              // le banc rend tout le souffle : prochain repos possible
   charmePalier: number;                      // plus haut palier de Charme déjà annoncé (-1 : aucun)
@@ -150,6 +154,8 @@ export function etatInitial(): Etat {
     secondaires: {},
     epinglees: [],
     recettesEpinglees: [],
+    talents: {},
+    aptitudes: {},
     pnjRencontres: [],
     banc: 0,
     charmePalier: -1,

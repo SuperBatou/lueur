@@ -387,7 +387,7 @@ export class Galeries extends Phaser.Scene {
       }
       this.objets.push(vivant);
       this.interactifs.push({
-        x: bx, y: by - 8, rayon: 15, repeter: true,
+        x: bx, y: by - 8, rayon: 15, repeter: true, metier: g.metier,
         libelle: () => libelleGisement(g, cle),
         agir: () => this.recolter(vivant),
       });
@@ -569,7 +569,7 @@ export class Galeries extends Phaser.Scene {
     const justeAppuye = this.actionDemandee;
     this.actionDemandee = false;
     if (!bloque && this.cible && !this.occupe && !this.grimpe && (justeAppuye || (t.E.isDown && this.cible.repeter && temps > this.prochainCoup))) {
-      this.prochainCoup = temps + 420;
+      this.prochainCoup = temps + 420 * ctx.jeu.cadenceRecolte(this.cible.metier);
       this.cible.agir();
     }
 

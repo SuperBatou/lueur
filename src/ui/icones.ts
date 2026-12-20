@@ -6,6 +6,7 @@ import { METIERS } from '../data/quetes.ts';
 import { PASSIFS, SORTS } from '../data/songes.ts';
 import type { Recolor } from '../data/types.ts';
 import { COULEUR_TYPE, RUNE } from '../data/runes.ts';
+import { APTITUDES, TALENTS } from '../data/talents.ts';
 
 const COLONNES = 16;
 export const ICONES = new Map<string, { canvas: HTMLCanvasElement; url: string }>();
@@ -91,6 +92,8 @@ export async function preparerIcones(urlPlanche: string, urlRetro: string, urlMe
     ICONES.set(r.id, decouper(source, r.recolor));
   }
   for (const [id, m] of Object.entries(METIERS)) ICONES.set(`metier:${id}`, decouper(S(m.icone)));
+  for (const x of TALENTS) ICONES.set(`talent:${x.id}`, decouper(S(x.icone)));
+  for (const a of APTITUDES) ICONES.set(`aptitude:${a.id}`, decouper(S(a.icone)));
   ICONES.set('souffle', decouper(S(336)));
   ICONES.set('portail', decouper(S(62)));
   ICONES.set('serie', decouper(S(66)));

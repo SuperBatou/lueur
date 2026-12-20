@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { NIVEAU_ELAN, dureeRecharge } from '../data/talents.ts';
 import type { SongeId } from '../data/songes.ts';
 import { ctx } from '../contexte.ts';
 import { LAC } from '../data/givre.ts';
@@ -60,6 +61,9 @@ export class Monde extends Phaser.Scene {
   private perle: Phaser.GameObjects.Sprite | null = null;
   private occupe = false;
   private prochainCoup = 0;
+  /** Élan (aptitude Course) : prochaine ruée possible, fin de la ruée en cours, direction. Pratique de la marche, en attente. */
+  private ruee = { pret: 0, fin: 0, x: 0, y: 0 };
+  private pasEnAttente = 0;
   private prochainPas = 0;
   private prochaineMemoire = 0;
   private actionDemandee = false;
@@ -239,7 +243,7 @@ export class Monde extends Phaser.Scene {
 
     this.preparerPouvoirs(largeur);
     const k = this.input.keyboard!;
-    this.touches = k.addKeys('Z,Q,S,D,W,A,UP,DOWN,LEFT,RIGHT,E,SPACE,R,H', false) as Record<string, Phaser.Input.Keyboard.Key>;
+    this.touches = k.addKeys('Z,Q,S,D,W,A,UP,DOWN,LEFT,RIGHT,E,SPACE,R,H,SHIFT', false) as Record<string, Phaser.Input.Keyboard.Key>;
     // Un appui très bref peut tomber entre deux images : on retient l'événement lui-même.
     const demander = () => { this.actionDemandee = true; };
     k.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'E', demander);
@@ -408,7 +412,7 @@ export class Monde extends Phaser.Scene {
     if (g.id === 'ruche') this.ajouterAbeilles(bx, by - 18);
     const deplacable = this.royaume === 'bourg' && !this.interieur && jeu.peutDeplacer();
     const it: Interactif = {
-      x: bx, y: by - 4, rayon: 14 + g.sprite.largeur * 4, repeter: true,
+      x: bx, y: by - 4, rayon: 14 + g.sprite.largeur * 4, repeter: true, metier: g.metier,
       libelle: () => { const l = libelleGisement(g, cle); return deplacable ? `${l ?? g.nom} · R : déplacer` : l; },
       agir: () => this.recolter(vivant),
       ...(deplacable ? { ranger: () => this.commencerDeplacement(`g${o.index}`, g.sprite, sprite, o.tx, o.ty) } : {}),
@@ -741,7 +745,7 @@ export class Monde extends Phaser.Scene {
   private preparerPouvoirs(largeur: number) {
     const jeu = ctx.jeu;
     const dehors = !this.interieur;
-    this.vitesse = VITESSE * (1 + jeu.bonusRelique('vitesse'));
+    this.vitesse = VITESSE * (1 + jeu.bonusRelique('vitesse')) * (1 + 0.015 * jeu.niveauAptitude('course'));
     // Les Patins d'argent : sur la glace, on file plus vite et on tourne sans glisser.
     const patins = jeu.pouvoir('patins');
     this.vitesseGlace = LAC.vitesse * (patins ? 1.4 : 1) * (1 + jeu.bonusRelique('vitesse'));
@@ -1322,6 +1326,22 @@ export class Monde extends Phaser.Scene {
       this.elan.copy(v);
       corps.setVelocity(v.x, v.y);
     }
+    // L'Élan : une ruée sur Maj, quand la Course a atteint le niveau 5.
+    const course = jeu.niveauAptitude('course');
+    if (!bloque && !this.occupe && course >= NIVEAU_ELAN && t.SHIFT.isDown && temps >= this.ruee.pret && (vx || vy)) {
+      const d = new Phaser.Math.Vector2(vx, vy).normalize();
+      this.ruee = { pret: temps + dureeRecharge(course), fin: temps + 170, x: d.x, y: d.y };
+      ctx.son('cloth1', 0.35);
+    }
+    if (temps < this.ruee.fin) {
+      corps.setVelocity(this.ruee.x * this.vitesse * 3.2, this.ruee.y * this.vitesse * 3.2);
+      this.joueur.setAlpha(0.7);
+    } else if (this.joueur.alpha < 1 && !this.deplacement) this.joueur.setAlpha(1);
+    // La marche fait monter la Course (on compte la distance, on l'envoie de temps en temps).
+    if (vx || vy) {
+      this.pasEnAttente += Math.hypot(corps.velocity.x, corps.velocity.y) * Math.min(delta, 50) / 1000;
+      if (this.pasEnAttente > 400) { jeu.pratiquer('course', Math.round(this.pasEnAttente)); this.pasEnAttente = 0; }
+    }
     if (vx || vy) {
       this.dir = Math.abs(vx) > Math.abs(vy) ? (vx < 0 ? 'gauche' : 'droite') : (vy < 0 ? 'haut' : 'bas');
       if (!this.occupe) this.joueur.play(`marche_${this.dir}`, true);
@@ -1364,7 +1384,7 @@ export class Monde extends Phaser.Scene {
     const justeAppuye = this.actionDemandee;
     this.actionDemandee = false;
     if (!bloque && this.cible && !this.occupe && (justeAppuye || (action && this.cible.repeter && temps > this.prochainCoup))) {
-      this.prochainCoup = temps + 420;
+      this.prochainCoup = temps + 420 * jeu.cadenceRecolte(this.cible.metier);
       this.cible.agir();
     }
     if (this.rangerDemande) {
