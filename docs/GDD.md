@@ -157,6 +157,30 @@ Après l’écran de fin, la Lueur agrandit toutes les cartes pour de bon (`etat
 - **Quêtes de Mira** : « Des terres nouvelles », « Les outils de lueur », « La couronne du phare », « La Lueur éternelle ».
 - Graphismes : `tools/etendu.py` recolore des sprites déjà importés (`public/assets/etendu/`).
 
+### Le Bourg après le phare (v0.9)
+Une fois la Lueur rallumée, l’île principale devient un chantier de bâtisseur : on automatise la première partie du jeu pour financer des constructions qui coûtent des centaines de matières.
+
+- **Le Moulin des automates** (`moulin`, à l’ouest du Bourg, après Phare 3) : ses ailes tournent dès la 1re étape. Six machines (`src/data/automates.ts`) travaillent même quand on ne joue pas (48 h rattrapées au plus) et remplissent le stock du moulin (12 h de production, 24 h avec la Halle). On ramasse tout d’un clic dans le panneau du moulin (E devant le moulin).
+
+| Machine | Étape | Travail (niveau 1, par heure) |
+|---|---|---|
+| Bûcheron mécanique | 1 | 10 bois de chêne |
+| Carrier à vapeur | 1 | 10 pierres |
+| Cueilleur à ressorts | 2 | 10 fibres, 3 pollens, 3 fraises, 2 pommes |
+| Scie du moulin | 3 | 2 bois du stock → 1 planche (4/h) |
+| Tailleur de pierre | 3 | 2 pierres du stock → 1 pierre taillée (4/h) |
+| Cordier | 3 | 3 fibres du stock → 1 corde (3/h) |
+
+  Chaque machine monte jusqu’au niveau 5 (cadence ×1, ×1,6, ×2,4, ×3,5, ×5) contre planches, lingots d’or, planches dorées, lingots de lueur et un cœur d’aube. Les transformeurs peuvent être arrêtés pour garder la matière brute.
+- **La Grande Halle** (`halle`, à l’est, après Moulin 1) : 200 pierres taillées puis 400 planches… Elle double le stock du moulin, accélère les automates de 25 % et double ce que Noisette rachète chaque jour.
+- **Le Chapiteau des fêtes** (`chapiteau`, après Moulin 1) : 200 cordes, 80 tissus, 200 bougies… Une fois monté, une fête par jour sous le chapiteau : 30 min d’inspiration, tout le souffle et 10 éclats.
+- **Déplacer le Bourg** : après la fin, R près d’un arbre, d’un rocher, d’un buisson ou d’un décor du Bourg le soulève ; clic ou E pour le reposer sur une case libre, clic droit ou Échap pour annuler. Les positions sont gardées dans `etat.deplaces`.
+- **Meubles de l’Aube** (12, cadres 100+ dans `public/assets/etendu/meubles.png`) : lampadaire de lueur, banc doré, grande table dorée, fauteuil et lit de lune, tapis d’aurore, lampe de lueur, horloge étoilée, bannière de lueur, puits de corail, et deux meubles qui produisent : la ruche dorée (une gelée royale toutes les 6 h) et la jardinière éternelle (un pétale éternel toutes les 4 h). Ils coûtent surtout des matières du moulin.
+- **Nouveau palier de Charme** : « Un Bourg de lumière » (180) : les automates travaillent 25 % plus vite.
+- **Tisanes de l’Aube** : tisane royale (rend tout le souffle), tisane de nébuleuse (+20 % de récoltes doubles pendant 5 min).
+- **Créatures des îles étendues** : grenouille dorée (pétales de lueur), esprit de lune (soie de lune), esprit d’aurore (résine d’aurore), tortue de corail (corail), follet de nébuleuse (poussière de nébuleuse). Elles n’apparaissent qu’après la fin.
+- **Quêtes de Mira** : « Le Moulin des automates », « La chaîne d’atelier », « La Grande Halle », « Un Bourg de lumière », « La fête de la Lueur ».
+
 ### Les Mines Profondes (v0.6.5)
 Trente étages en six paliers de cinq (`src/data/mines.ts`). Chaque palier a sa roche teintée, son ambiance (de plus en plus sombre, la lampe du lapin perce autour de lui) et ses filons (`etageMin` / `etageMax` dans `src/data/monde.ts`).
 | Palier | Étages | Pour franchir la porte | Filons |
@@ -271,7 +295,7 @@ Lueur du Bourg, étapes de chantier, 6 métiers, Harmonie par royaume (paliers �
 Une tâche terminée, une session de concentration, une habitude tenue ou du sport deviennent une Offrande : Inspiration (+50 % d’XP pendant 10 min), Souffle et un éclat, dans la limite de 8 par jour. Saisie à la main, import JSON, ou `window.lueur.offrande()` pour un futur connecteur d’agenda, de liste de tâches ou de santé. Règles et format : skill `lueur-vie-reelle`.
 
 ## 8. Commandes
-ZQSD, WASD ou flèches pour se déplacer · E ou Espace pour agir (et parler aux habitants) (garder pour récolter en continu) · **en vue de côté** : gauche/droite pour courir, Espace (ou haut) pour sauter, haut/bas pour grimper aux échelles, E pour agir · R ranger un meuble · H rentrer au Bourg (avec le Trousseau du gardien) · I Sac · C Artisanat · J Quêtes · K Codex · P Métiers · N Songes · O Offrandes · Échap Options ou fermer. **Options** : « Distance de la caméra » (Très loin, Loin, Normale, Proche, Très proche) éloigne ou rapproche la vue du jeu dans le Bourg, les royaumes, les Mines et les Songes ; l’interface garde sa taille. **Dans les Songes** : ZQSD, WASD ou flèches pour bouger, 1 à 4 ou clic pour choisir une lumière, Échap pour la pause.
+ZQSD, WASD ou flèches pour se déplacer · E ou Espace pour agir (et parler aux habitants) (garder pour récolter en continu) · **en vue de côté** : gauche/droite pour courir, Espace (ou haut) pour sauter, haut/bas pour grimper aux échelles, E pour agir · R ranger un meuble (et, après la fin, déplacer un arbre, un rocher ou un décor du Bourg) · H rentrer au Bourg (avec le Trousseau du gardien) · I Sac · C Artisanat · J Quêtes · K Codex · P Métiers · N Songes · O Offrandes · Échap Options ou fermer. **Options** : « Distance de la caméra » (Très loin, Loin, Normale, Proche, Très proche) éloigne ou rapproche la vue du jeu dans le Bourg, les royaumes, les Mines et les Songes ; l’interface garde sa taille. **Dans les Songes** : ZQSD, WASD ou flèches pour bouger, 1 à 4 ou clic pour choisir une lumière, Échap pour la pause.
 
 ## 9. Technique
 Phaser 4.3 + TypeScript + Vite. Moteur de règles indépendant de Phaser (`src/jeu`), contenu déclaratif (`src/data`), rendu Phaser (`src/monde`), interface HTML (`src/ui`). Cartes générées à partir d’une graine propre à chaque sauvegarde (île, autotile, gisements). Sauvegarde automatique dans le navigateur, export et import en JSON.
@@ -291,7 +315,8 @@ Phaser 4.3 + TypeScript + Vite. Moteur de règles indépendant de Phaser (`src/j
 - **v0.5 (faite)** : refonte du Bourg avec World of Solaria (herbe, eau animée, chemins tracés entre les bâtiments, place pavée, bâtiments et maisons, animaux), décors plus denses dans tous les royaumes, maîtrise des métiers, l’Échoppe de Noisette (achat, troc, vitrine), ta maison à agrandir et décorer (murs, sols, confort), l’étang et son mini-jeu de pêche avec Papy Nénuphar, un onglet par bâtiment dans le carnet d’artisan, trois héros au choix, 24 nouvelles Ombres.
 - **v0.6.5 (faite)** : pêche refaite (fil souple, canne qui plie, poissons animés, interface en papier), Mines de 30 étages en 6 paliers avec portes et choix du palier, 7 nouveaux filons et 7 matières, noms et état au-dessus des bâtiments, clés fabriquées une seule fois, effets des 28 reliques et 7 pouvoirs de collection.
 - **v0.8 (faite)** : royaumes étendus après la fin (New Game+) : toutes les cartes plus grandes et plus fournies, 13 nouveaux gisements, 20 nouvelles matières, outils de lueur (palier 5), Couronne du Grand Phare en trois étapes, quatre quêtes de Mira.
-- **Suite possible de la v0.8** : une créature de plus par île étendue, des clairières secrètes dans les grandes cartes, de nouveaux meubles en bois doré.
+- **v0.9 (faite)** : le Bourg après le phare : Moulin des automates (6 machines à 5 niveaux), Grande Halle, Chapiteau des fêtes, déplacer arbres, rochers et décors du Bourg, 12 meubles de l’Aube, 2 tisanes, 5 créatures des îles étendues, 5 quêtes de Mira.
+- **Suite possible de la v0.9** : automates dans les autres îles (une pompe à corail, une ruche mécanique), clairières secrètes dans les grandes cartes, déplacer aussi les bâtiments.
 - **v0.6 (faite)** : Toundra Givrée (lac gelé et glissade, cinq braseros, pêche sous la glace, neige qui monte, esprits du givre) et Rivage Englouti (plage de sable, marée en temps réel, estran, ponton et pêche en mer, ondins), Flocon et le Capitaine Bigorneau avec 8 quêtes secondaires, Grotte de givre et Coque du Lumen, 17 nouvelles matières, sept quêtes de Mira jusqu’à la Clé astrale.
 - **Suite possible de la v0.6** : bateau pour rejoindre un îlot au large à marée basse, aurores boréales la nuit dans la Toundra, coquillages de collection.
 - **v0.7 (faite)** : Plaine Astrale jouable (prairie de nuit, étoiles filantes, cinq pierres-étoiles et leur constellation, feux follets), six quêtes de Mira jusqu’au Grand Phare, fin de l’histoire principale avec son écran de fin, phare rallumé avec halo et faisceau.

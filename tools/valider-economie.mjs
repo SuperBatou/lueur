@@ -21,6 +21,7 @@ import { readFileSync } from 'node:fs';
 import { ACHATS, TROCS, VITRINE } from '../src/data/echoppe.ts';
 import { AMELIORATIONS, EAUX, LIGNE_PAR_CANNE, POISSONS_ETANG } from '../src/data/peche.ts';
 import { ETOILE_FILANTE, PIERRE_ETOILE } from '../src/data/astral.ts';
+import { AUTOMATES, COUT_AMELIORATION } from '../src/data/automates.ts';
 import { BRASERO } from '../src/data/givre.ts';
 import { NIVEAUX_MAISON, MURS, SOLS } from '../src/data/maison.ts';
 import { HEROS } from '../src/data/heros.ts';
@@ -94,6 +95,11 @@ for (const e of Object.values(EAUX)) {
   for (const r of e.recompenses) { if (r.especes > e.poissons.length) err(`${e.nom} : récompense à ${r.especes} espèces, il n’y en a que ${e.poissons.length}`); for (const id of Object.keys(r.objets)) existe(id, e.pecheur.nom); }
 }
 for (const id of [...Object.keys(BRASERO.cout), ...Object.keys(BRASERO.gain), ...Object.keys(BRASERO.tous)]) existe(id, 'braseros');
+for (const a of AUTOMATES) {
+  for (const id of [...Object.keys(a.produit ?? {}), ...Object.keys(a.transforme?.entree ?? {}), ...Object.keys(a.transforme?.sortie ?? {})]) existe(id, `automate ${a.id}`);
+  if (a.etape > CHANTIERS.find((c) => c.id === 'moulin').etapes.length) err(`automate ${a.id} : étape du moulin inexistante`);
+}
+for (const c of COUT_AMELIORATION) for (const id of Object.keys(c)) existe(id, 'amélioration des automates');
 for (const id of [...Object.keys(PIERRE_ETOILE.cout), ...Object.keys(PIERRE_ETOILE.gain), ...Object.keys(PIERRE_ETOILE.tous), ...Object.keys(ETOILE_FILANTE.butin), ...ETOILE_FILANTE.rares.map((r) => r.ressource)]) existe(id, 'Plaine Astrale');
 for (const r of RESSOURCES) if (r.ocean && (r.ocean[0] < 0 || r.ocean[0] > 4 || r.ocean[1] < 0 || r.ocean[1] > 9)) err(`${r.id} : icône de l’Ocean Pack hors planche`);
 for (const a of AMELIORATIONS) for (const c of a.couts) for (const id of Object.keys(c)) existe(id, `amélioration ${a.id}`);
@@ -423,7 +429,7 @@ while (change) {
     passages.add(p.id); ordre.push(`lieu ${p.nom}`); change = true;
     for (const id of Object.keys(p.coffre.objets)) gagne(id);
   }
-  for (const c of CREATURES) if (royaumes.has(c.royaume)) gagne(c.essence);
+  for (const c of CREATURES) if (royaumes.has(c.royaume) && (!c.etendu || etapes.has('phare:3'))) gagne(c.essence);
   for (const rel of RELIQUES) if (royaumes.has(rel.royaume)) gagne(rel.id);
   // Une recette à savoir s'apprend dans les Songes : il faut d'abord une Pierre des songes.
   for (const rc of RECETTES) if (stations.has(rc.station) && (!rc.savoir || dispo.has('pierre_songes')) && Object.keys(rc.entrees).every((e) => dispo.has(e))) gagne(rc.produit);

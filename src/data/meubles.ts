@@ -84,7 +84,25 @@ export const MEUBLES: Meuble[] = [
   { id: 'tapis_brode', cadre: 57, pieds: { l: 3, h: 2 }, charme: 5, traversable: true, ou: 'dedans' },
   { id: 'tapis_azur', cadre: 58, pieds: { l: 3, h: 2 }, charme: 5, traversable: true, ou: 'dedans' },
   { id: 'cheminee', cadre: 59, pieds: { l: 2, h: 1 }, charme: 8, lueur: '#ffb070', ou: 'dedans' },
+  // Meubles de l'Aube (v0.9, après la fin) : cadre 100 et plus = public/assets/etendu/meubles.png (tools/etendu.py)
+  { id: 'lampadaire_lueur', cadre: 100, pieds: { l: 1, h: 1 }, charme: 7, lueur: '#9ff0ff', ou: 'dehors' },
+  { id: 'banc_dore', cadre: 101, pieds: { l: 2, h: 1 }, charme: 7, usage: { type: 'repos' }, ou: 'dehors' },
+  { id: 'grande_table_doree', cadre: 102, pieds: { l: 2, h: 1 }, charme: 8 },
+  { id: 'fauteuil_lune', cadre: 103, pieds: { l: 1, h: 1 }, charme: 7, ou: 'dedans' },
+  { id: 'lit_lune', cadre: 104, pieds: { l: 2, h: 2 }, charme: 12, usage: { type: 'repos', lit: true }, ou: 'dedans' },
+  { id: 'tapis_aurore', cadre: 105, pieds: { l: 3, h: 2 }, charme: 9, traversable: true, lueur: '#8ff5d2' },
+  { id: 'ruche_doree', cadre: 106, pieds: { l: 2, h: 1 }, charme: 6, lueur: '#ffd34d', usage: { type: 'production', ressource: 'gelee_royale', heures: 6, max: 2 }, ou: 'dehors' },
+  { id: 'jardiniere_eternelle', cadre: 107, pieds: { l: 1, h: 1 }, charme: 6, usage: { type: 'production', ressource: 'petale_eternel', heures: 4, max: 3 } },
+  { id: 'lampe_lueur', cadre: 108, pieds: { l: 1, h: 1 }, charme: 8, lueur: '#9ff0ff' },
+  { id: 'horloge_etoilee', cadre: 109, pieds: { l: 1, h: 1 }, charme: 9, lueur: '#7d8cff', ou: 'dedans' },
+  { id: 'banniere_lueur', cadre: 110, pieds: { l: 1, h: 1 }, charme: 7, lueur: '#9ff0ff' },
+  { id: 'puits_corail', cadre: 111, pieds: { l: 3, h: 1 }, charme: 12, ou: 'dehors' },
 ];
+
+/** Texture et cadre d'un meuble : les cadres 100 et plus sont dans la planche des meubles de l'Aube. */
+export function plancheMeuble(cadre: number): { cle: string; cadre: number } {
+  return cadre >= 100 ? { cle: 'etendu_meubles', cadre: cadre - 100 } : { cle: 'meubles', cadre };
+}
 
 export const MEUBLE: Record<string, Meuble> = Object.fromEntries(MEUBLES.map((m) => [m.id, m]));
 
@@ -97,4 +115,5 @@ export const PALIERS_CHARME = [
   { seuil: 30, nom: 'Un Bourg accueillant', bonus: '+10 % d’XP dans tous les métiers' },
   { seuil: 60, nom: 'Un Bourg chaleureux', bonus: '+1 éclat par quête du jour réclamée' },
   { seuil: 100, nom: 'Le plus joli des Bourgs', bonus: '+20 % de poussière de songe' },
+  { seuil: 180, nom: 'Un Bourg de lumière', bonus: 'les automates du moulin travaillent 25 % plus vite' },
 ] as const;

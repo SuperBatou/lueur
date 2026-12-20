@@ -120,6 +120,7 @@ export function genererCarte(royaume: RoyaumeId, graine: number, etendu = false)
   if (royaume === 'bourg') {
     reserver(cx - 9, cy - 8, 19, 18);
     for (const c of CHANTIERS) {
+      if (!present(c)) continue;
       const tx = cx + c.position.x, ty = cy + c.position.y;
       chantiers.push({ id: c.id, tx, ty });
       const w = Math.ceil(c.sprite.l / 16), hh = Math.ceil(c.sprite.h / 16);
@@ -390,7 +391,7 @@ export function genererCarte(royaume: RoyaumeId, graine: number, etendu = false)
 
   // 6. Créatures : elles partent d'une case libre et se promènent.
   const creatures: Carte['creatures'] = [];
-  for (const c of CREATURES.filter((x) => x.royaume === royaume)) {
+  for (const c of CREATURES.filter((x) => x.royaume === royaume && (!x.etendu || etendu))) {
     const nombre = etendu ? Math.ceil(c.nombre * 1.6) : c.nombre;
     for (let n = 0, essai = 0; n < nombre && essai < 500; essai++) {
       const k = rng.choix(cases);

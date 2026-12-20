@@ -103,6 +103,7 @@ export interface Creature {
   souffle: number;        // coût en souffle pour l'apaiser
   repos: number;          // secondes avant de pouvoir l'apaiser à nouveau
   nombre: number;         // combien en apparaissent
+  etendu?: boolean;       // n'apparaît que dans les royaumes étendus (après la fin de l'histoire)
   visuel: {
     cle: string;          // planche de la créature
     repos: string;        // animation au repos
@@ -174,6 +175,8 @@ export interface Chantier {
   decors?: { etape: number; sprite: SpriteDef; dx: number; dy: number; anim?: string }[];
   /** Étapes après lesquelles le bâtiment est entier à l'écran (les suivantes l'embellissent). Par défaut : toutes. */
   acheve?: number;
+  /** Bâtiment qui n'existe que dans le Bourg étendu (après la fin de l'histoire). */
+  etendu?: boolean;
 }
 
 export interface Relique {

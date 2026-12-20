@@ -6,7 +6,7 @@ import { creerPlaine, creerRivage, creerToundra, dessinerLac, dessinerSolRivage,
 import { CHANTIER } from '../data/chantiers.ts';
 import { CREATURE, ROYAUME } from '../data/monde.ts';
 import { PNJ } from '../data/pnj.ts';
-import { MEUBLE } from '../data/meubles.ts';
+import { MEUBLE, plancheMeuble } from '../data/meubles.ts';
 import { RESSOURCE, RESSOURCES } from '../data/ressources.ts';
 import { MOTS_FINALE, MOT_ETENDU } from '../data/astral.ts';
 import type { MeublePose } from '../jeu/etat.ts';
@@ -78,6 +78,11 @@ export class Monde extends Phaser.Scene {
     id: string; fantome: Phaser.GameObjects.Image; cases: Phaser.GameObjects.Rectangle[];
     tx: number; ty: number; ok: boolean; souris: boolean;
   } | null = null;
+  /** Bourg étendu : un arbre, un rocher ou un décor qu'on est en train de déplacer. */
+  private deplacement: {
+    cle: string; largeur: number; fantome: Phaser.GameObjects.Image; cases: Phaser.GameObjects.Rectangle[];
+    origine: Phaser.GameObjects.Image; liberees: number[]; tx: number; ty: number; ok: boolean; souris: boolean;
+  } | null = null;
 
   constructor() {
     super('Monde');
@@ -100,6 +105,7 @@ export class Monde extends Phaser.Scene {
     this.occupees = new Set();
     this.meublesVivants = new Map();
     this.placement = null;
+    this.deplacement = null;
   }
 
   create() {
@@ -117,6 +123,11 @@ export class Monde extends Phaser.Scene {
       bord = dessinerInterieur(this, piece, jeu.etat.maison.mur, jeu.etat.maison.sol);
     } else {
       this.carte = genererCarte(this.royaume, jeu.etat.graine, jeu.etendu());
+      // Bourg étendu : arbres, rochers et décors que tu as déplacés.
+      if (this.royaume === 'bourg' && jeu.etendu()) {
+        for (const o of this.carte.objets) { const d = jeu.etat.deplaces[`g${o.index}`]; if (d) { o.tx = d.tx; o.ty = d.ty; } }
+        this.carte.decors.forEach((o, k) => { const d = jeu.etat.deplaces[`d${k}`]; if (d) { o.tx = d.tx; o.ty = d.ty; } });
+      }
       if (this.royaume === 'bourg') bord = dessinerSolBourg(this, this.carte, def.sol);
       else if (this.royaume === 'rivage') { this.solRivage = dessinerSolRivage(this, this.carte); bord = this.solRivage.bord; }
       else { bord = this.solSprout(def.sol); dessinerLac(this, this.carte); }
@@ -133,10 +144,15 @@ export class Monde extends Phaser.Scene {
     for (const c of this.carte.clairieres) this.creerClairiere(c, bloquants);
 
     // Décors (ambiance, sans interaction).
-    for (const d of this.carte.decors) {
+    const deplacable = this.royaume === 'bourg' && !this.interieur && jeu.peutDeplacer();
+    this.carte.decors.forEach((d, k) => {
       const x = d.tx * TUILE + TUILE / 2, y = (d.ty + 1) * TUILE;
-      this.add.image(x, y, d.decor.sprite.cle, nomCadre(d.decor.sprite)).setOrigin(0.5, 1).setDepth(y);
-    }
+      const img = this.add.image(x, y, d.decor.sprite.cle, nomCadre(d.decor.sprite)).setOrigin(0.5, 1).setDepth(y);
+      if (deplacable) this.interactifs.push({
+        x, y: y - 4, rayon: 10, libelle: () => 'R : déplacer', agir: () => {},
+        ranger: () => this.commencerDeplacement(`d${k}`, d.decor.sprite, img, d.tx, d.ty),
+      });
+    });
 
     // Chantiers du Bourg.
     for (const c of this.carte.chantiers) this.creerChantier(c.id, c.tx, c.ty, bloquants);
@@ -230,7 +246,7 @@ export class Monde extends Phaser.Scene {
     k.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'SPACE', demander);
     const ranger = () => { this.rangerDemande = true; };
     k.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'R', ranger);
-    const annuler = () => this.finirPlacement();
+    const annuler = () => { this.finirPlacement(); this.finirDeplacement(true); };
     k.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'ESC', annuler);
     const versLeFoyer = () => this.retourAuFoyer();
     k.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'H', versLeFoyer);
@@ -243,8 +259,13 @@ export class Monde extends Phaser.Scene {
       this.finirPlacement();
     });
     // Pose d'un meuble : la souris (ou la case devant le lapin) choisit l'endroit.
-    this.input.on(Phaser.Input.Events.POINTER_MOVE, () => { if (this.placement) this.placement.souris = true; });
+    this.input.on(Phaser.Input.Events.POINTER_MOVE, () => { if (this.placement) this.placement.souris = true; if (this.deplacement) this.deplacement.souris = true; });
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (p: Phaser.Input.Pointer) => {
+      if (this.deplacement) {
+        if (p.rightButtonDown()) this.finirDeplacement(true);
+        else { this.deplacement.souris = true; this.majDeplacement(); this.confirmerDeplacement(); }
+        return;
+      }
       if (!this.placement) return;
       if (p.rightButtonDown()) this.finirPlacement();
       else { this.placement.souris = true; this.majPlacement(); this.confirmerPlacement(); }
@@ -385,10 +406,12 @@ export class Monde extends Phaser.Scene {
       bloquants.push(z);
     }
     if (g.id === 'ruche') this.ajouterAbeilles(bx, by - 18);
+    const deplacable = this.royaume === 'bourg' && !this.interieur && jeu.peutDeplacer();
     const it: Interactif = {
       x: bx, y: by - 4, rayon: 14 + g.sprite.largeur * 4, repeter: true,
-      libelle: () => libelleGisement(g, cle),
+      libelle: () => { const l = libelleGisement(g, cle); return deplacable ? `${l ?? g.nom} · R : déplacer` : l; },
       agir: () => this.recolter(vivant),
+      ...(deplacable ? { ranger: () => this.commencerDeplacement(`g${o.index}`, g.sprite, sprite, o.tx, o.ty) } : {}),
     };
     this.interactifs.push(it);
     if (g.estran) this.surEstran.push({ sprite, it, alpha: () => (jeu.estEpuise(cle) && !g.epuise ? 0.25 : 1) });
@@ -542,6 +565,11 @@ export class Monde extends Phaser.Scene {
     const accessible = jeu.chantierAccessible(c);
     if (c.forme === 'etang') return; // dessiné par creerEtang
     if (id === 'phare' && fini && c.sprite.h) this.feuDuPhare(x, y - c.sprite.h + 44, etape >= total ? 2 : 1);
+    // Les ailes du moulin tournent dès que les engrenages sont posés.
+    if (id === 'moulin' && etape >= 1) {
+      const ailes = this.add.image(x, y - 104, 'etendu_ailes').setOrigin(64 / 120, 64 / 127).setDepth(y + 1);
+      this.tweens.add({ targets: ailes, angle: 360, duration: 7000 - 1500 * Math.min(2, etape - 1), repeat: -1 });
+    }
 
     // Le bâtiment se relève étape par étape : on ne montre que le bas des murs, puis de plus en plus haut.
     const bat = c.sprite.px
@@ -597,9 +625,20 @@ export class Monde extends Phaser.Scene {
         if (!jeu.chantierAccessible(c)) return `${c.nom} — pas encore accessible`;
         const n = jeu.chantier(id).etape;
         if (id === 'echoppe' && n >= 1) return n >= total ? 'E : Entrer à l’Échoppe de Noisette' : `E : Échoppe de Noisette (chantier ${n + 1}/${total} dans la boutique)`;
+        if (id === 'moulin' && n >= 1) return 'E : Moulin des automates (ramasser, améliorer)';
+        if (id === 'chapiteau' && n >= total) return jeu.feteDisponible() ? 'E : faire la fête !' : 'Chapiteau des fêtes (prochaine fête demain)';
         return n >= total ? `E : ${c.nom} (restauré)` : `E : Chantier — ${c.nom} (étape ${n + 1}/${total})`;
       },
-      agir: () => (id === 'echoppe' && jeu.chantier(id).etape >= 1 ? ctx.ui.ouvrirEchoppe() : ctx.ui.ouvrirChantier(id)),
+      agir: () => {
+        const n = jeu.chantier(id).etape;
+        if (id === 'echoppe' && n >= 1) ctx.ui.ouvrirEchoppe();
+        else if (id === 'moulin' && n >= 1) ctx.ui.ouvrirMoulin();
+        else if (id === 'chapiteau' && n >= total) {
+          const r = jeu.faireLaFete();
+          ctx.ui.message(r.message);
+          if (r.ok) this.cameras.main.flash(400, 255, 220, 160);
+        } else ctx.ui.ouvrirChantier(id);
+      },
     });
   }
 
@@ -1050,7 +1089,8 @@ export class Monde extends Phaser.Scene {
     if (!def) return;
     const x = (m.tx + def.pieds.l / 2) * TUILE, y = (m.ty + def.pieds.h) * TUILE;
     const objets: Phaser.GameObjects.GameObject[] = [];
-    const img = this.add.image(x, y, 'meubles', def.cadre).setOrigin(0.5, 1).setDepth(def.traversable ? -4 : y);
+    const pl = plancheMeuble(def.cadre);
+    const img = this.add.image(x, y, pl.cle, pl.cadre).setOrigin(0.5, 1).setDepth(def.traversable ? -4 : y);
     objets.push(img);
     if (def.lueur) objets.push(lueurDouce(this, x, y - 8, Phaser.Display.Color.HexStringToColor(def.lueur).color, 18));
     if (!def.traversable) {
@@ -1116,7 +1156,8 @@ export class Monde extends Phaser.Scene {
     if (def.ou === 'dedans' && !this.interieur) { ctx.ui.message(`${RESSOURCE[id]?.nom ?? id} va dans ta maison : entre chez toi pour le poser.`); return; }
     if (def.ou === 'dehors' && this.interieur) { ctx.ui.message(`${RESSOURCE[id]?.nom ?? id} se pose dehors, dans le Bourg.`); return; }
     this.finirPlacement();
-    const fantome = this.add.image(0, 0, 'meubles', def.cadre).setOrigin(0.5, 1).setAlpha(0.75).setDepth(99000);
+    const pl = plancheMeuble(def.cadre);
+    const fantome = this.add.image(0, 0, pl.cle, pl.cadre).setOrigin(0.5, 1).setAlpha(0.75).setDepth(99000);
     const cases: Phaser.GameObjects.Rectangle[] = [];
     for (let k = 0; k < def.pieds.l * def.pieds.h; k++) cases.push(this.add.rectangle(0, 0, TUILE - 2, TUILE - 2, 0x8fc46a, 0.35).setOrigin(0).setDepth(98999).setStrokeStyle(1, 0xffffff, 0.8));
     this.placement = { id, fantome, cases, tx: 0, ty: 0, ok: false, souris: false };
@@ -1174,6 +1215,74 @@ export class Monde extends Phaser.Scene {
     ctx.ui.invite(null);
   }
 
+  // ─── Déplacer arbres, rochers et décors (Bourg étendu) ──────────────
+  private commencerDeplacement(cle: string, sprite: SpriteDef, origine: Phaser.GameObjects.Image, tx: number, ty: number) {
+    if (this.deplacement || this.placement) return;
+    const largeur = sprite.largeur >= 2 ? 3 : 1;
+    // Ses propres cases se libèrent le temps du déplacement.
+    const liberees: number[] = [];
+    for (let dx = -(largeur >> 1); dx <= largeur >> 1; dx++) {
+      const k = this.caseIndex(tx + dx, ty);
+      if (this.occupees.delete(k)) liberees.push(k);
+    }
+    origine.setAlpha(0.3);
+    const fantome = this.add.image(0, 0, sprite.cle, nomCadre(sprite)).setOrigin(0.5, 1).setAlpha(0.8).setDepth(99000);
+    const cases: Phaser.GameObjects.Rectangle[] = [];
+    for (let k = 0; k < largeur; k++) cases.push(this.add.rectangle(0, 0, TUILE - 2, TUILE - 2, 0x8fc46a, 0.35).setOrigin(0).setDepth(98999).setStrokeStyle(1, 0xffffff, 0.8));
+    this.deplacement = { cle, largeur, fantome, cases, origine, liberees, tx, ty, ok: false, souris: false };
+    document.body.classList.add('placement');
+    ctx.son('cloth1', 0.5);
+    this.majDeplacement();
+  }
+
+  private majDeplacement() {
+    const d = this.deplacement;
+    if (!d) return;
+    let tx: number, ty: number;
+    if (d.souris) {
+      const p = this.input.activePointer.positionToCamera(this.cameras.main) as Phaser.Math.Vector2;
+      tx = Math.floor(p.x / TUILE);
+      ty = Math.floor(p.y / TUILE);
+    } else {
+      const avant = { bas: [0, 2], haut: [0, -2], gauche: [-2, 0], droite: [2, 0] }[this.dir];
+      tx = Math.floor(this.joueur.x / TUILE) + avant[0];
+      ty = Math.floor(this.joueur.y / TUILE) + avant[1];
+    }
+    const jx = Math.floor(this.joueur.x / TUILE), jy = Math.floor(this.joueur.y / TUILE);
+    let ok = true;
+    d.cases.forEach((c, k) => {
+      const cx = tx - (d.largeur >> 1) + k;
+      const libre = this.caseLibre(cx, ty) && !(cx === jx && ty === jy);
+      ok &&= libre;
+      c.setPosition(cx * TUILE + 1, ty * TUILE + 1).setFillStyle(libre ? 0x8fc46a : 0xf07a5a, 0.4);
+    });
+    d.tx = tx; d.ty = ty; d.ok = ok;
+    d.fantome.setPosition(tx * TUILE + TUILE / 2, (ty + 1) * TUILE).setTint(ok ? 0xffffff : 0xff8f8f);
+  }
+
+  private confirmerDeplacement() {
+    const d = this.deplacement;
+    if (!d) return;
+    if (!d.ok) { ctx.son('boo_1', 0.4); ctx.ui.message('Pas ici : choisis une case d’herbe libre.'); return; }
+    const jeu = ctx.jeu;
+    jeu.deplacer(d.cle, d.tx, d.ty);
+    this.finirDeplacement(false);
+    // On redessine le Bourg : collisions, cases prises et profondeur suivent le nouvel emplacement.
+    jeu.memoriserPosition(this.joueur.x, this.joueur.y);
+    this.scene.restart({ depuis: null, interieur: false });
+  }
+
+  private finirDeplacement(annule: boolean) {
+    const d = this.deplacement;
+    if (!d) return;
+    d.fantome.destroy();
+    for (const c of d.cases) c.destroy();
+    if (annule) { d.origine.setAlpha(1); for (const k of d.liberees) this.occupees.add(k); }
+    this.deplacement = null;
+    document.body.classList.remove('placement');
+    ctx.ui.invite(null);
+  }
+
   private async entrerSonge(songe: SongeId) {
     if (this.occupe) return;
     this.occupe = true;
@@ -1225,6 +1334,13 @@ export class Monde extends Phaser.Scene {
     }
     this.joueur.setDepth(this.joueur.y + 4);
     this.majPouvoirs(temps, delta, surGlace, !!(vx || vy));
+    if (this.deplacement) {
+      this.majDeplacement();
+      if (this.actionDemandee) { this.actionDemandee = false; this.confirmerDeplacement(); }
+      this.rangerDemande = false;
+      ctx.ui.invite(bloque ? null : this.deplacement?.ok ? 'Clic ou E : déplacer ici · Clic droit ou Échap : annuler' : 'Pas ici : la case est prise · Clic droit ou Échap : annuler');
+      return;
+    }
     if (this.placement) {
       this.majPlacement();
       if (this.actionDemandee) { this.actionDemandee = false; this.confirmerPlacement(); }

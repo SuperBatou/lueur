@@ -94,8 +94,54 @@ def filons():
     return out
 
 
+# Meubles de l'Aube (v0.9) : (id, cadre source dans sprout/meubles.png, couleur, force).
+# Les cadres sont copiés dans etendu/meubles.png (48 px) et etendu/meubles_icones.png (32 px), dans cet ordre.
+MEUBLES_AUBE = [
+    ("lampadaire_lueur", 23, "#9ff0ff", 0.7),
+    ("banc_dore", 24, "#ffd36b", 0.65),
+    ("grande_table_doree", 51, "#ffcf5a", 0.4),
+    ("fauteuil_lune", 47, "#c9dcff", 0.75),
+    ("lit_lune", 45, "#bcd4ff", 0.6),
+    ("tapis_aurore", 58, "#8ff5d2", 0.65),
+    ("ruche_doree", 15, "#ffd34d", 0.6),
+    ("jardiniere_eternelle", 27, "#f4ecff", 0.7),
+    ("lampe_lueur", 41, "#9ff0ff", 0.85),
+    ("horloge_etoilee", 52, "#7d8cff", 0.6),
+    ("banniere_lueur", 32, "#9ff0ff", 0.6),
+    ("puits_corail", 34, "#ff8a7a", 0.55),
+]
+
+
+def meubles():
+    """Les meubles de l'Aube, recolorés depuis les meubles existants, avec quelques paillettes."""
+    grand, petit = lire("sprout/meubles.png"), lire("icones/meubles.png")
+    n = len(MEUBLES_AUBE)
+    g, p = Image.new("RGBA", (48 * n, 48)), Image.new("RGBA", (32 * n, 32))
+    for i, (_, cadre, couleur, force) in enumerate(MEUBLES_AUBE):
+        a = recolorer(grand.crop((cadre * 48, 0, cadre * 48 + 48, 48)), couleur, force)
+        b = recolorer(petit.crop((cadre * 32, 0, cadre * 32 + 32, 32)), couleur, force)
+        paillettes(a, (255, 255, 240), [(14 + (i * 7) % 20, 20 + (i * 5) % 18), (30 - (i * 3) % 12, 30 + (i * 2) % 12)])
+        g.paste(a, (48 * i, 0))
+        p.paste(b, (32 * i, 0))
+    return g, p
+
+
+def ailes():
+    """Les ailes du moulin des automates (on efface la petite flèche collée à droite de la planche)."""
+    im = lire("solaria/moulin.png").crop((136, 8, 256, 135))
+    px = im.load()
+    for y in range(66, 86):
+        for x in range(100, 112):
+            px[x, y] = (0, 0, 0, 0)
+    return im
+
+
 if __name__ == "__main__":
     os.makedirs(os.path.join(A, "etendu"), exist_ok=True)
+    ailes().save(os.path.join(A, "etendu", "ailes.png"))
+    g, p = meubles()
+    g.save(os.path.join(A, "etendu", "meubles.png"))
+    p.save(os.path.join(A, "etendu", "meubles_icones.png"))
     im, coords = planche()
     im.save(os.path.join(A, "etendu", "objets.png"))
     filons().save(os.path.join(A, "etendu", "filons.png"))

@@ -26,6 +26,7 @@ import { ACHATS, ECHOPPE, RACHAT_PAR_CATEGORIE, TROCS, VITRINE, type Troc } from
 import { AMELIORATIONS, EAUX, LIGNE_PAR_CANNE, POISSON_PECHE, PROFONDEUR_MAX, type AmeliorationId, type EauId } from '../data/peche.ts';
 import { BRASERO } from '../data/givre.ts';
 import { ETOILE_FILANTE, PIERRE_ETOILE } from '../data/astral.ts';
+import { AUTOMATE, AUTOMATES, CADENCE, COUT_AMELIORATION, FETE, HEURES_DE_STOCK, HEURES_MAX_RATTRAPAGE, type Automate } from '../data/automates.ts';
 import { EFFET_RELIQUE, ENSEMBLE, ENSEMBLES, type EffetRelique, type PouvoirEnsemble } from '../data/reliques.ts';
 import { aleatoire, Bus, hacher, jourLocal, joursEntre } from './outils.ts';
 
@@ -162,6 +163,8 @@ export class Jeu {
     const duree = (this.etat.bonus.includes('tisanes_longues') ? 10 : 5) * MINUTE;
     if (id === 'tisane_florale') {
       this.etat.souffle = Math.min(this.souffleMax(), this.etat.souffle + 30);
+    } else if (id === 'tisane_royale') {
+      this.etat.souffle = this.souffleMax();
     } else {
       this.ajouterEffet(id, duree, 60 * MINUTE);
     }
@@ -315,6 +318,124 @@ export class Jeu {
     this.changer();
   }
 
+  // ─── Le Moulin des automates (Bourg étendu) ─────────────────────────
+  automatesDebloques(): Automate[] { return AUTOMATES.filter((a) => this.chantier('moulin').etape >= a.etape); }
+  niveauAutomate(id: string): number { return this.etat.automates.niveaux[id] ?? 1; }
+  automateEnMarche(id: string): boolean { return !this.etat.automates.arretes.includes(id); }
+  /** Cadence d'une machine (niveau, Grande Halle). */
+  private cadenceAutomate(id: string): number {
+    return CADENCE[this.niveauAutomate(id) - 1] * (this.etat.bonus.includes('halle_vitesse') ? 1.25 : 1) * (this.palierCharme() >= 4 ? 1.25 : 1);
+  }
+  private heuresDeStock() { return HEURES_DE_STOCK * (this.etat.bonus.includes('halle_stock') ? 2 : 1); }
+
+  /** Ce qu'une machine produit (ou transforme) par heure, à sa cadence actuelle. */
+  productionAutomate(a: Automate): Record<string, number> {
+    const k = this.cadenceAutomate(a.id);
+    if (a.produit) return Object.fromEntries(Object.entries(a.produit).map(([id, q]) => [id, q * k]));
+    const t = a.transforme!;
+    return Object.fromEntries(Object.entries(t.sortie).map(([id, q]) => [id, q * t.parHeure * k]));
+  }
+
+  /** Le plafond du stock pour chaque matière : quelques heures de ce que les machines en font. */
+  plafondsMoulin(): Record<string, number> {
+    const p: Record<string, number> = {};
+    for (const a of this.automatesDebloques()) {
+      for (const [id, q] of Object.entries(this.productionAutomate(a))) p[id] = (p[id] ?? 0) + q * this.heuresDeStock();
+    }
+    return p;
+  }
+
+  /** Fait tourner les machines depuis la dernière visite (par pas de 6 minutes, 48 h au plus). */
+  majAutomates() {
+    const au = this.etat.automates;
+    const maintenant = Date.now();
+    if (!au.maj || this.chantier('moulin').etape < 1) { au.maj = maintenant; return; }
+    const heures = Math.min(HEURES_MAX_RATTRAPAGE, (maintenant - au.maj) / HEURE);
+    au.maj = maintenant;
+    if (heures <= 0) return;
+    const machines = this.automatesDebloques();
+    const plafond = this.plafondsMoulin();
+    const pas = 0.1;
+    for (let t = 0; t < heures; t += pas) {
+      const dt = Math.min(pas, heures - t);
+      for (const a of machines) {
+        if (!a.produit) continue;
+        for (const [id, q] of Object.entries(this.productionAutomate(a))) au.stock[id] = Math.min(plafond[id], (au.stock[id] ?? 0) + q * dt);
+      }
+      for (const a of machines) {
+        const tr = a.transforme;
+        if (!tr || !this.automateEnMarche(a.id)) continue;
+        let n = tr.parHeure * this.cadenceAutomate(a.id) * dt;
+        for (const [id, q] of Object.entries(tr.entree)) n = Math.min(n, (au.stock[id] ?? 0) / q);
+        for (const [id, q] of Object.entries(tr.sortie)) n = Math.min(n, (plafond[id] - (au.stock[id] ?? 0)) / q);
+        if (n <= 0) continue;
+        for (const [id, q] of Object.entries(tr.entree)) au.stock[id] = (au.stock[id] ?? 0) - n * q;
+        for (const [id, q] of Object.entries(tr.sortie)) au.stock[id] = (au.stock[id] ?? 0) + n * q;
+      }
+    }
+  }
+
+  /** Vide le stock du moulin dans le sac (seulement les unités entières). */
+  ramasserAutomates(): Record<string, number> {
+    this.majAutomates();
+    const pris: Record<string, number> = {};
+    for (const [id, q] of Object.entries(this.etat.automates.stock)) {
+      const n = Math.floor(q + 1e-6);
+      if (n < 1) continue;
+      this.etat.automates.stock[id] = q - n;
+      pris[id] = n;
+    }
+    if (Object.keys(pris).length) { this.donner(pris, 'autre'); this.bus.emit('son', 'handleCoins'); }
+    this.changer();
+    return pris;
+  }
+
+  coutAmeliorationAutomate(id: string): Record<string, number> | null { return COUT_AMELIORATION[this.niveauAutomate(id) - 1] ?? null; }
+
+  ameliorerAutomate(id: string): { ok: boolean; message: string } {
+    const a = AUTOMATE[id];
+    const cout = this.coutAmeliorationAutomate(id);
+    if (!a || !cout) return { ok: false, message: 'Cette machine tourne déjà à plein régime.' };
+    if (!this.possede(cout)) return { ok: false, message: 'Il te manque des matières pour cette amélioration.' };
+    this.majAutomates(); // ce qui a été produit avant compte à l'ancienne cadence
+    for (const [r, q] of Object.entries(cout)) this.retirer(r, q);
+    this.etat.automates.niveaux[id] = this.niveauAutomate(id) + 1;
+    this.gagnerXp('artisanat', 30 * this.niveauAutomate(id));
+    this.bus.emit('son', 'metalClick');
+    this.changer();
+    return { ok: true, message: `${a.nom} : niveau ${this.niveauAutomate(id)} !` };
+  }
+
+  basculerAutomate(id: string) {
+    this.majAutomates();
+    const au = this.etat.automates;
+    au.arretes = this.automateEnMarche(id) ? [...au.arretes, id] : au.arretes.filter((x) => x !== id);
+    this.changer();
+  }
+
+  // ─── Le Chapiteau des fêtes ─────────────────────────────────────────
+  feteDisponible(): boolean { return this.etat.bonus.includes('fete') && this.etat.fete !== jourLocal(); }
+  faireLaFete(): { ok: boolean; message: string } {
+    if (!this.etat.bonus.includes('fete')) return { ok: false, message: 'Le chapiteau n’est pas encore prêt pour la fête.' };
+    if (!this.feteDisponible()) return { ok: false, message: 'La fête d’aujourd’hui est finie. Le Bourg fera de nouveau la fête demain !' };
+    this.etat.fete = jourLocal();
+    this.ajouterEffet('inspiration', FETE.inspirationMinutes * MINUTE, 120 * MINUTE);
+    this.etat.souffle = this.souffleMax();
+    this.ajouter('eclat', FETE.eclats, 'autre');
+    this.bus.emit('son', 'flute_1');
+    this.changer();
+    return { ok: true, message: `Quelle fête ! Inspiration pendant ${FETE.inspirationMinutes} min, tout ton souffle, et ${FETE.eclats} éclats.` };
+  }
+
+  // ─── Déplacer arbres, rochers et décors (Bourg étendu) ──────────────
+  peutDeplacer(): boolean { return this.etendu() && this.etat.royaume === 'bourg'; }
+  deplacer(cle: string, tx: number, ty: number) {
+    if (!this.peutDeplacer()) return;
+    this.etat.deplaces[cle] = { tx, ty };
+    this.bus.emit('son', 'dropLeather');
+    this.changer();
+  }
+
   /** Ce qu'il manque pour ouvrir ce passage (outil ou objet), ou null si le sac contient ce qu'il faut. */
   manqueAuPassage(p: Passage): Ressource | null {
     if ('outil' in p.requis) {
@@ -428,7 +549,8 @@ export class Jeu {
       || (g.metier === 'minage' && this.etat.bonus.includes('minage_double'))
       || (g.metier === 'peche' && this.etat.bonus.includes('peche_double'))
       || this.etat.bonus.includes('couronne_double');
-    const fois = Math.random() < (double ? 0.1 : 0) + mt.double + this.bonusRelique('double', g.metier) ? 2 : 1;
+    const nebuleuse = this.effetActif('tisane_nebuleuse') ? 0.2 : 0;
+    const fois = Math.random() < (double ? 0.1 : 0) + nebuleuse + mt.double + this.bonusRelique('double', g.metier) ? 2 : 1;
     const rares = mt.rares * (1 + this.bonusRelique('rares', g.metier)) * (this.filonGorge(cle) ? 3 : 1);
     for (const b of g.butin) {
       let n = b.min + Math.floor(Math.random() * (b.max - b.min + 1));
@@ -918,7 +1040,7 @@ export class Jeu {
     return base * (1 + this.bonusRelique('vente'));
   }
 
-  bourseRestante() { return ECHOPPE.bourseJour - this.jourEchoppe().rachat; }
+  bourseRestante() { return ECHOPPE.bourseJour * (this.etat.bonus.includes('halle_bourse') ? 2 : 1) - this.jourEchoppe().rachat; }
 
   /** Vend jusqu'à `n` unités : les fractions d'éclat sont arrondies au lot de 5. */
   vendre(id: string, n: number): { ok: boolean; message: string } {
@@ -1254,7 +1376,7 @@ export class Jeu {
   private obtenable(id: string, profondeur = 0): boolean {
     const jouables = this.royaumesJouables();
     if (this.recoltables().some((g) => g.butin.some((b) => b.ressource === id))) return true;
-    if (CREATURES.some((c) => jouables.includes(c.royaume) && c.essence === id)) return true;
+    if (CREATURES.some((c) => jouables.includes(c.royaume) && (!c.etendu || this.etendu()) && c.essence === id)) return true;
     if ((id === 'poussiere_songe' || id === 'larme_ombre') && this.pierreDesSonges()) return true;
     if (profondeur > 2) return false;
     return RECETTES.some((r) => r.produit === id && this.etat.stations.includes(r.station)

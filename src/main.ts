@@ -15,7 +15,7 @@ import { SongeUI } from './ui/songe-ui.ts';
 
 async function demarrer() {
   await document.fonts.load('16px "Pixelify Sans"');
-  await preparerIcones('assets/icones/objets.png', 'assets/icones/retro.png', 'assets/icones/meubles.png', 'assets/ocean/poissons.png');
+  await preparerIcones('assets/icones/objets.png', 'assets/icones/retro.png', 'assets/icones/meubles.png', 'assets/ocean/poissons.png', 'assets/etendu/meubles_icones.png');
   const jeu = new Jeu();
   ctx.jeu = jeu;
 

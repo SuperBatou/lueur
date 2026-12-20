@@ -353,6 +353,12 @@ export const QUETES_PRINCIPALES: QuetePrincipale[] = [
     condition: { type: 'posseder', objets: { pioche_lueur: 1 } }, recompense: { eclat: 12 },
   },
   {
+    id: 'moulin_automates', titre: 'Le Moulin des automates',
+    texte: 'Tu as vu le vieux moulin, à l’ouest du Bourg ? Avant la longue nuit, ses automates coupaient le bois et cassaient la pierre pour tout le monde. Des engrenages, des planches, deux lingots de lueur… et ils repartiront.',
+    objectif: 'Remettre en marche le Moulin des automates',
+    condition: { type: 'chantier', chantier: 'moulin', etape: 1 }, recompense: { eclat: 15 },
+  },
+  {
     id: 'couronne', titre: 'La couronne du phare',
     texte: 'Le phare brille, mais il n’a pas encore sa couronne. Lingots de lueur, planches dorées, verre éternel et tissu de lune : tout ce que les nouvelles terres savent donner.',
     objectif: 'Poser la couronne dorée du Grand Phare',
@@ -363,5 +369,29 @@ export const QUETES_PRINCIPALES: QuetePrincipale[] = [
     texte: 'Un cœur d’aube, une lanterne marine, un sextant d’étoile… puis vingt cristaux de lueur. Quand la couronne sera finie, la Lueur ne pourra plus jamais s’éteindre.',
     objectif: 'Achever la couronne du Grand Phare',
     condition: { type: 'chantier', chantier: 'phare', etape: 6 }, recompense: { eclat: 50 },
+  },
+  {
+    id: 'chaine_atelier', titre: 'La chaîne d’atelier',
+    texte: 'Les automates ramassent, mais ils pourraient aussi façonner : une scie, un tailleur, un cordier. Ton stock de planches et de pierres taillées montera tout seul pendant que tu explores.',
+    objectif: 'Monter la chaîne d’atelier du moulin',
+    condition: { type: 'chantier', chantier: 'moulin', etape: 3 }, recompense: { eclat: 25 },
+  },
+  {
+    id: 'grande_halle', titre: 'La Grande Halle',
+    texte: 'Le moulin produit plus qu’on ne peut ranger ! À l’est du Bourg, il y a la place pour une halle immense. Des centaines de planches et de pierres… c’est justement ce que tes automates savent faire.',
+    objectif: 'Monter la charpente de la Grande Halle',
+    condition: { type: 'chantier', chantier: 'halle', etape: 2 }, recompense: { eclat: 25 },
+  },
+  {
+    id: 'bourg_lumiere', titre: 'Un Bourg de lumière',
+    texte: 'Avec les matières des terres nouvelles, on peut faire des meubles qui brillent la nuit. Commence par un lampadaire de lueur, sur la place. Plus le Bourg a de charme, plus les automates sont gais… et rapides.',
+    objectif: 'Poser un lampadaire de lueur dans le Bourg',
+    condition: { type: 'meuble', meuble: 'lampadaire_lueur', n: 1 }, recompense: { eclat: 15 },
+  },
+  {
+    id: 'la_fete', titre: 'La fête de la Lueur',
+    texte: 'Tout le Bourg en parle : il faut une fête ! Un chapiteau, des kilomètres de corde, de la toile et des guirlandes. Après ça, il y aura une fête chaque jour sous le chapiteau.',
+    objectif: 'Accrocher les guirlandes du Chapiteau des fêtes',
+    condition: { type: 'chantier', chantier: 'chapiteau', etape: 3 }, recompense: { eclat: 40 },
   },
 ];

@@ -99,6 +99,12 @@ export interface Etat {
   /** Plaine Astrale : étoiles filantes ramassées. Histoire : vrai une fois la Lueur rallumée (fin vue). */
   etoiles: number;
   fin: boolean;
+  /** Moulin des automates : niveau de chaque machine, transformeurs en marche, stock (fractions comprises), dernière mise à jour. */
+  automates: { niveaux: Record<string, number>; arretes: string[]; stock: Record<string, number>; maj: number };
+  /** Chapiteau des fêtes : jour de la dernière fête. */
+  fete: string;
+  /** Bourg étendu : arbres, rochers et décors déplacés (`g12` gisement n° 12, `d40` décor n° 40) -> nouvelle case. */
+  deplaces: Record<string, { tx: number; ty: number }>;
   /** « Bien reposé » (lit de la maison, confort 45) : une fois par jour. */
   repose: { jour: string; fin: number };
   options: { musique: number; sons: number; zoom: number; heros: HerosId }; // zoom : multiplicateur de la vue du jeu (0,5 à 1,5)
@@ -159,6 +165,9 @@ export function etatInitial(): Etat {
     pierres: [],
     etoiles: 0,
     fin: false,
+    automates: { niveaux: {}, arretes: [], stock: {}, maj: 0 },
+    fete: '',
+    deplaces: {},
     repose: { jour: '', fin: 0 },
     options: { musique: 0.4, sons: 0.7, zoom: 1, heros: 'lapin' },
   };
@@ -212,6 +221,7 @@ export function chargerEtat(): Etat | null {
     etat.songes = { ...etatInitial().songes, ...etat.songes };
     etat.maison = { ...etatInitial().maison, ...etat.maison };
     etat.peche = { ...etatInitial().peche, ...etat.peche };
+    etat.automates = { ...etatInitial().automates, ...etat.automates };
     return etat;
   } catch {
     return null;

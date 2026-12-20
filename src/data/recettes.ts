@@ -143,6 +143,21 @@ export const RECETTES: Recette[] = [
   r('coeur_aube', 'coeur_aube', 1, { petale_lueur: 3, petale_eternel: 2, gelee_royale: 1, resine_aurore: 2, ambre_ancien: 2 }, 'autel', 14, 60, 'arcanes'),
   r('lanterne_marine', 'lanterne_marine', 1, { corail: 3, perle: 1, verre_eternel: 1, lanterne: 1 }, 'forge', 14, 50),
   r('sextant_etoile', 'sextant_etoile', 1, { fer_meteorique: 3, lingot_lueur: 1, poussiere_nebuleuse: 2, verre_eternel: 1 }, 'observatoire', 14, 60, 'arcanes'),
+  // Tisanes et meubles de l'Aube (v0.9) : beaucoup de matières du moulin, un peu des terres nouvelles
+  r('tisane_royale', 'tisane_royale', 1, { gelee_royale: 1, miel: 2, petale_lueur: 1 }, 'herboristerie', 12, 16),
+  r('tisane_nebuleuse', 'tisane_nebuleuse', 1, { poussiere_nebuleuse: 2, baie_givre: 3, miel: 1 }, 'herboristerie', 13, 18),
+  r('lampadaire_lueur', 'lampadaire_lueur', 1, { lingot_lueur: 1, verre_eternel: 1, planche: 20 }, 'forge', 12, 24),
+  r('banc_dore', 'banc_dore', 1, { planche_doree: 4, planche: 30, lingot_fer: 2 }, 'scierie', 12, 22),
+  r('grande_table_doree', 'grande_table_doree', 1, { planche_doree: 6, planche: 40 }, 'scierie', 12, 24),
+  r('fauteuil_lune', 'fauteuil_lune', 1, { planche_doree: 2, tissu_lune: 2, corde: 20 }, 'tissage', 12, 24),
+  r('lit_lune', 'lit_lune', 1, { planche_doree: 6, tissu_lune: 4, tissu: 10 }, 'tissage', 13, 36),
+  r('tapis_aurore', 'tapis_aurore', 1, { tissu_lune: 3, resine_aurore: 4, fibre: 60 }, 'tissage', 13, 30),
+  r('ruche_doree', 'ruche_doree', 1, { planche: 40, gelee_royale: 3, cire: 10, lingot_or: 1 }, 'scierie', 13, 32),
+  r('jardiniere_eternelle', 'jardiniere_eternelle', 1, { pierre_taillee: 40, petale_eternel: 5, ambre_ancien: 1 }, 'herboristerie', 13, 32),
+  r('lampe_lueur', 'lampe_lueur', 1, { cristal_lueur: 3, pierre_taillee: 30 }, 'autel', 12, 26, 'arcanes'),
+  r('horloge_etoilee', 'horloge_etoilee', 1, { fer_meteorique: 2, verre_eternel: 1, planche_doree: 2, lingot_cuivre: 6 }, 'observatoire', 13, 34, 'arcanes'),
+  r('banniere_lueur', 'banniere_lueur', 1, { tissu_lune: 2, corde: 40, petale_lueur: 4 }, 'tissage', 12, 22),
+  r('puits_corail', 'puits_corail', 1, { corail: 8, pierre_taillee: 120, corde: 30, piece_ancienne: 2 }, 'etabli', 12, 40),
 ];
 
 export const RECETTE: Record<string, Recette> = Object.fromEntries(RECETTES.map((x) => [x.id, x]));

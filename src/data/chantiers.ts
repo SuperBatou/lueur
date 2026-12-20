@@ -134,6 +134,40 @@ export const CHANTIERS: Chantier[] = [
       { nom: 'La Lueur éternelle', cout: { cristal_lueur: 20, gemme_taillee: 10, essence_astrale: 10, eclat: 150 }, recompense: 'Souffle +20, et le faisceau du phare porte deux fois plus loin.', debloque: { bonus: ['couronne_souffle'] } },
     ],
   },
+  // ─── Le Bourg étendu (après la fin de l'histoire) : des bâtiments qui demandent beaucoup, beaucoup de matières ───
+  {
+    id: 'moulin', nom: 'Le Moulin des automates', sprite: SOL('moulin', 42, 16, 60, 160), position: { x: -36, y: -4 }, etendu: true,
+    prerequis: { type: 'chantier', chantier: 'phare', etape: 3 },
+    decors: [{ etape: 1, sprite: TONNEAU, dx: -40, dy: 2 }, { etape: 2, sprite: PILE, dx: 42, dy: 4 }, { etape: 3, sprite: FOIN, dx: -44, dy: 10 }],
+    desc: 'Un vieux moulin au bord des falaises. Remis en marche, il fait tourner des automates qui récoltent et façonnent les matières du Bourg à ta place.',
+    etapes: [
+      { nom: 'Les engrenages', cout: { planche: 60, pierre_taillee: 40, lingot_fer: 12, lingot_lueur: 2 }, recompense: 'Le bûcheron mécanique et le carrier à vapeur se mettent au travail.' },
+      { nom: 'Les courroies', cout: { planche: 120, corde: 60, lingot_cuivre: 25, lingot_lueur: 4 }, recompense: 'Le cueilleur à ressorts rejoint l’équipe.' },
+      { nom: 'La chaîne d’atelier', cout: { pierre_taillee: 150, planche: 150, lingot_or: 12, lingot_lueur: 8 }, recompense: 'Scie, tailleur et cordier transforment le stock tout seuls.' },
+    ],
+  },
+  {
+    id: 'halle', nom: 'La Grande Halle', sprite: SOL('maisons6', 16, 10, 80, 118), position: { x: 36, y: -4 }, etendu: true,
+    prerequis: { type: 'chantier', chantier: 'moulin', etape: 1 },
+    decors: [{ etape: 1, sprite: TONNEAU, dx: -52, dy: 2 }, { etape: 2, sprite: FOIN, dx: 52, dy: 2 }, { etape: 3, sprite: SEAU, dx: -46, dy: 10 }],
+    desc: 'Une halle immense pour tout ce que les automates produisent. Il faut des centaines de planches et de pierres pour la relever.',
+    etapes: [
+      { nom: 'Les fondations', cout: { pierre_taillee: 200, planche: 150, mortier: 30 }, recompense: 'Le stock du moulin tient deux fois plus longtemps.', debloque: { bonus: ['halle_stock'] } },
+      { nom: 'La charpente', cout: { planche: 400, poutre: 60, corde: 150, lingot_fer: 40 }, recompense: 'Les automates travaillent 25 % plus vite.', debloque: { bonus: ['halle_vitesse'] } },
+      { nom: 'Les grandes portes', cout: { planche_doree: 40, pierre_taillee: 400, lingot_lueur: 10, vitrail: 10 }, recompense: 'Noisette rachète deux fois plus par jour.', debloque: { bonus: ['halle_bourse'] } },
+    ],
+  },
+  {
+    id: 'chapiteau', nom: 'Le Chapiteau des fêtes', sprite: SOL('ext_obj1', 176, 104, 46, 56), position: { x: 34, y: 16 }, etendu: true,
+    prerequis: { type: 'chantier', chantier: 'moulin', etape: 1 },
+    decors: [{ etape: 1, sprite: LAMPADAIRE, dx: -36, dy: 2 }, { etape: 2, sprite: LAMPADAIRE, dx: 36, dy: 2 }, { etape: 3, sprite: BANNIERE_OR, dx: -30, dy: 10 }],
+    desc: 'Tout le Bourg rêve d’une fête pour célébrer la Lueur. Il faut des kilomètres de tissu, de corde et de guirlandes.',
+    etapes: [
+      { nom: 'Les mâts', cout: { poutre: 40, corde: 200, planche: 200 }, recompense: 'Le chapiteau se dresse.' },
+      { nom: 'La toile', cout: { tissu: 80, teinture_rose: 30, fil_soie: 60, tissu_lune: 10 }, recompense: 'La toile claque au vent.' },
+      { nom: 'Les guirlandes', cout: { lanterne: 30, bougie: 200, petale_lueur: 40, eclat: 120 }, recompense: 'Une fête par jour : 30 min d’inspiration, tout le souffle et 10 éclats.', debloque: { bonus: ['fete'] } },
+    ],
+  },
 ];
 
 export const CHANTIER: Record<string, Chantier> = Object.fromEntries(CHANTIERS.map((c) => [c.id, c]));

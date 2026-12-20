@@ -304,6 +304,22 @@ export const RESSOURCES: Ressource[] = [
   { id: 'coeur_aube', nom: 'Cœur d’aube', desc: 'Pétales, résine et ambre, liés par l’essence des étoiles. Il bat doucement.', icone: 177, recolor: { couleur: '#ffcf8a' }, categorie: 'composant', palier: 4 },
   { id: 'lanterne_marine', nom: 'Lanterne marine', desc: 'Corail et perle dans du verre éternel : sa lumière porte jusqu’au large.', icone: 177, recolor: { couleur: '#ff8a7a' }, categorie: 'composant', palier: 4 },
   { id: 'sextant_etoile', nom: 'Sextant d’étoile', desc: 'Il mesure la distance entre le phare et chaque étoile du ciel.', icone: 177, recolor: { couleur: '#c79bff' }, categorie: 'composant', palier: 4 },
+  // Tisanes de l'Aube (v0.9)
+  { id: 'tisane_royale', nom: 'Tisane royale', desc: 'Boire : rend tout le souffle, d’un coup.', icone: 254, retro: [22, 25], recolor: { couleur: '#ffd34d', force: 0.6 }, categorie: 'tisane', palier: 4 },
+  { id: 'tisane_nebuleuse', nom: 'Tisane de nébuleuse', desc: 'Boire : une récolte sur cinq compte double pendant 5 minutes.', icone: 254, retro: [22, 26], recolor: { couleur: '#ff9fe8', force: 0.6 }, categorie: 'tisane', palier: 4 },
+  // Meubles de l'Aube (v0.9) : cadres 100+ dans public/assets/etendu/meubles.png
+  { id: 'lampadaire_lueur', nom: 'Lampadaire de lueur', desc: 'Un éclat de cristal au bout d’un mât de lueur. Il ne s’éteint jamais.', icone: 0, meuble: 100, categorie: 'meuble', palier: 4 },
+  { id: 'banc_dore', nom: 'Banc doré', desc: 'Des planches dorées, pour regarder le faisceau du phare passer sur la mer.', icone: 0, meuble: 101, categorie: 'meuble', palier: 4 },
+  { id: 'grande_table_doree', nom: 'Grande table dorée', desc: 'Assez grande pour tout le Bourg, les soirs de fête.', icone: 0, meuble: 102, categorie: 'meuble', palier: 4 },
+  { id: 'fauteuil_lune', nom: 'Fauteuil de lune', desc: 'Tendu de tissu de lune : on s’y enfonce comme dans un nuage.', icone: 0, meuble: 103, categorie: 'meuble', palier: 4 },
+  { id: 'lit_lune', nom: 'Lit de lune', desc: 'Des draps de soie de lune et un cadre doré. On y fait des rêves étoilés.', icone: 0, meuble: 104, categorie: 'meuble', palier: 4 },
+  { id: 'tapis_aurore', nom: 'Tapis d’aurore', desc: 'Ses motifs ondulent comme les aurores au-dessus de la Toundra.', icone: 0, meuble: 105, categorie: 'meuble', palier: 4 },
+  { id: 'ruche_doree', nom: 'Ruche dorée', desc: 'Une ruche royale pour ton jardin : une gelée royale toutes les six heures.', icone: 0, meuble: 106, categorie: 'meuble', palier: 4 },
+  { id: 'jardiniere_eternelle', nom: 'Jardinière éternelle', desc: 'Une bouture de cerisier éternel : un pétale éternel toutes les quatre heures.', icone: 0, meuble: 107, categorie: 'meuble', palier: 4 },
+  { id: 'lampe_lueur', nom: 'Lampe de lueur', desc: 'Un cristal de lueur posé sur un socle de pierre. Il éclaire toute une pièce.', icone: 0, meuble: 108, categorie: 'meuble', palier: 4 },
+  { id: 'horloge_etoilee', nom: 'Horloge étoilée', desc: 'Ses aiguilles suivent les étoiles plutôt que les heures.', icone: 0, meuble: 109, categorie: 'meuble', palier: 4 },
+  { id: 'banniere_lueur', nom: 'Bannière de lueur', desc: 'Brodée aux couleurs du phare rallumé.', icone: 0, meuble: 110, categorie: 'meuble', palier: 4 },
+  { id: 'puits_corail', nom: 'Puits de corail', desc: 'Un grand puits orné de corail du Rivage. On dit qu’il chante à marée haute.', icone: 0, meuble: 111, categorie: 'meuble', palier: 4 },
   // Outils de lueur (palier 5)
   { id: 'hache_lueur', nom: 'Hache de lueur', desc: 'Une lame qui brille : chênes dorés, cerisiers éternels et tout ce qui a poussé dans la lumière du phare.', icone: 161, recolor: { couleur: '#fff1a8', metal: true }, categorie: 'outil', palier: 4, outil: { type: 'hache', palier: 5 } },
   { id: 'pioche_lueur', nom: 'Pioche de lueur', desc: 'Elle fend la glace éternelle et les grands météores.', icone: 162, recolor: { couleur: '#fff1a8', metal: true }, categorie: 'outil', palier: 4, outil: { type: 'pioche', palier: 5 } },

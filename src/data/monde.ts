@@ -166,6 +166,17 @@ export const CREATURES: Creature[] = [
     visuel: { cle: 'has_eau', repos: 'ondin_repos', deplacement: 'ondin_marche', droite: true, distance: 30 } },
   { id: 'feu_follet', nom: 'Feu follet', royaume: 'astral', essence: 'essence_astrale', quantite: 1, souffle: 18, repos: 200, nombre: 5,
     visuel: { cle: 'astral_feu_follet', repos: 'feu_follet', flotte: true, distance: 40 } },
+  // Royaumes étendus (v0.9) : des cousins rares, touchés par la Lueur, qui donnent les matières des terres nouvelles
+  { id: 'grenouille_doree', nom: 'Grenouille dorée', royaume: 'cerisiers', essence: 'petale_lueur', quantite: 2, souffle: 20, repos: 300, nombre: 3, etendu: true,
+    visuel: { cle: 'grenouille', repos: 'grenouille_repos', deplacement: 'grenouille_saut', distance: 30, teinte: '#ffd34d' } },
+  { id: 'esprit_lune', nom: 'Esprit de lune', royaume: 'brumes', essence: 'soie_lune', quantite: 1, souffle: 22, repos: 300, nombre: 3, etendu: true,
+    visuel: { cle: 'fantome', repos: 'fantome', teinte: '#bfe0ff', alpha: 0.85, flotte: true, distance: 50 } },
+  { id: 'esprit_aurore', nom: 'Esprit d’aurore', royaume: 'givre', essence: 'resine_aurore', quantite: 1, souffle: 24, repos: 300, nombre: 3, etendu: true,
+    visuel: { cle: 'has_glace', repos: 'esprit_givre_repos', deplacement: 'esprit_givre_marche', droite: true, distance: 34, teinte: '#8ff5d2' } },
+  { id: 'tortue_corail', nom: 'Tortue de corail', royaume: 'rivage', essence: 'corail', quantite: 1, souffle: 24, repos: 300, nombre: 3, etendu: true,
+    visuel: { cle: 'ocean_poissons', repos: 'tortue_repos', distance: 18, teinte: '#ff9a8a' } },
+  { id: 'follet_nebuleux', nom: 'Follet de nébuleuse', royaume: 'astral', essence: 'poussiere_nebuleuse', quantite: 1, souffle: 26, repos: 300, nombre: 3, etendu: true,
+    visuel: { cle: 'astral_feu_follet', repos: 'feu_follet', flotte: true, distance: 46, teinte: '#ff9fe8' } },
 ];
 
 export const CREATURE: Record<string, Creature> = Object.fromEntries(CREATURES.map((c) => [c.id, c]));

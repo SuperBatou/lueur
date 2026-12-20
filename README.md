@@ -12,7 +12,7 @@ npm run skills     # recopie .agents/skills dans .claude/skills
 ```
 
 ## Commandes
-ZQSD / WASD / flèches : se déplacer · E ou Espace : agir (garder pour récolter) · Mines (vue de côté) : Espace ou haut pour sauter, haut/bas sur une échelle pour grimper, E pour agir · I Sac · C Artisanat · J Quêtes · K Codex · P Métiers · O Offrandes · Échap Options.
+ZQSD / WASD / flèches : se déplacer · E ou Espace : agir (garder pour récolter) · R : ranger un meuble, ou déplacer un arbre ou un rocher du Bourg après la fin · Mines (vue de côté) : Espace ou haut pour sauter, haut/bas sur une échelle pour grimper, E pour agir · I Sac · C Artisanat · J Quêtes · K Codex · P Métiers · O Offrandes · Échap Options.
 
 ## Structure
 | Dossier | Rôle |

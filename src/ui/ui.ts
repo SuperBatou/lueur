@@ -24,8 +24,9 @@ import { PASSAGES } from '../data/passages.ts';
 import { PALIERS_MINES, etagesDuPalier, palierRiche } from '../data/mines.ts';
 import { EFFET_RELIQUE, ENSEMBLE } from '../data/reliques.ts';
 import { urlIcone } from './icones.ts';
+import { AUTOMATES } from '../data/automates.ts';
 
-type Panneau = 'sac' | 'carnet' | 'quetes' | 'codex' | 'profil' | 'songes' | 'offrandes' | 'options' | 'echoppe' | 'maison' | 'pecheur' | 'mines' | `chantier:${string}`;
+type Panneau = 'sac' | 'carnet' | 'quetes' | 'codex' | 'profil' | 'songes' | 'offrandes' | 'options' | 'echoppe' | 'maison' | 'pecheur' | 'mines' | 'moulin' | `chantier:${string}`;
 type FiltreSac = 'tout' | 'matieres' | 'fabrique' | 'outils' | 'meubles' | 'arcanes' | 'collections';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -139,6 +140,7 @@ export class UI implements Interface {
   panneauOuvert() { return !!this.panneau || this.dialogueOuvert || this.ciel.estOuvert(); }
   ouvrirChantier(id: string) { this.ouvrir(`chantier:${id}`); }
   ouvrirEchoppe() { this.ouvrir('echoppe'); }
+  ouvrirMoulin() { this.jeu.majAutomates(); this.ouvrir('moulin'); }
   ouvrirMaison() { this.ouvrir('maison'); }
   private eauPeche: EauId = 'etang';
   ouvrirPecheur(eau: EauId = 'etang') { this.eauPeche = eau; this.ouvrir('pecheur'); }
@@ -338,6 +340,7 @@ export class UI implements Interface {
     else if (p === 'maison') html = this.panneauMaison();
     else if (p === 'pecheur') html = this.panneauPecheur();
     else if (p === 'mines') html = this.panneauMines();
+    else if (p === 'moulin') html = this.panneauMoulin();
     else if (p.startsWith('chantier:')) html = this.panneauChantier(p.slice(9));
     const el = $('#panneau');
     const defil = el.querySelector('.contenu')?.scrollTop ?? 0;
@@ -576,7 +579,7 @@ export class UI implements Interface {
         return `<h3 style="color:${roy.couleur}">${echapper(roy.nom)} <small>${trouvees}/${rels.length}</small></h3><div class="reliques-codex">${liste}</div>${pouvoir}`;
       }).join('');
     } else if (this.ongletCodex === 'creatures') {
-      corps = CREATURES.map((c) => {
+      corps = CREATURES.filter((c) => !c.etendu || j.etendu()).map((c) => {
         const n = j.etat.creaturesApaisees[c.id] ?? 0;
         return `<div class="ligne-codex ${n ? '' : 'inconnu'}">${ic(c.essence, n ? '' : 'ombre')}<span>${n ? echapper(c.nom) : '???'}</span><small>${echapper(ROYAUME[c.royaume].nom)}</small><b>${n ? `apaisée ${n} fois` : ''}</b></div>`;
       }).join('');
@@ -769,6 +772,39 @@ export class UI implements Interface {
       ${remonter}<div class="paliers-mines">${lignes}</div></div>`;
   }
 
+  private panneauMoulin() {
+    const j = this.jeu;
+    const au = j.etat.automates;
+    const plafonds = j.plafondsMoulin();
+    const stock = Object.entries(plafonds).map(([id, max]) => {
+      const n = Math.floor((au.stock[id] ?? 0) + 1e-6);
+      return `<div class="cout ${n >= Math.floor(max) ? 'fait' : ''}">${ic(id)}<span>${echapper(RESSOURCE[id].nom)}</span>${barre((au.stock[id] ?? 0) / max, 'or')}<b>${n}/${Math.floor(max)}</b></div>`;
+    }).join('');
+    const peutRamasser = Object.values(au.stock).some((q) => q >= 1 - 1e-6);
+    const machines = AUTOMATES.map((a) => {
+      const ouverte = j.chantier('moulin').etape >= a.etape;
+      if (!ouverte) return `<div class="ligne-boutique materiel"><span><b>???</b> <small>Arrive avec l’étape ${a.etape} du moulin : « ${echapper(CHANTIER.moulin.etapes[a.etape - 1].nom)} »</small></span><span></span><span></span></div>`;
+      const n = j.niveauAutomate(a.id);
+      const prod = Object.entries(j.productionAutomate(a)).map(([id, q]) => `${ic(id)}<b>${Math.round(q * 10) / 10}</b>`).join(' ');
+      const entree = a.transforme ? ` <small>(prend ${Object.entries(a.transforme.entree).map(([id, q]) => `${q} ${RESSOURCE[id].nom.toLowerCase()}`).join(', ')} du stock)</small>` : '';
+      const cout = j.coutAmeliorationAutomate(a.id);
+      const coutHtml = cout ? Object.entries(cout).map(([id, q]) => `${ic(id)}<b class="${j.a(id) >= q ? '' : 'manque'}">${q}</b>`).join(' ') : '';
+      const marche = a.transforme ? `<button data-action="basculer-automate" data-id="${a.id}">${j.automateEnMarche(a.id) ? 'Arrêter' : 'Remettre en marche'}</button>` : '';
+      return `<div class="ligne-boutique materiel"><span><b>${ic(a.icone)} ${echapper(a.nom)}</b> <small>niv. ${n}/5 — ${echapper(a.desc)}</small><small>Par heure : ${prod}${entree}</small>${marche}</span>
+        <span class="cout-ligne">${coutHtml}</span>
+        <button data-action="ameliorer-automate" data-id="${a.id}" ${cout && j.possede(cout) ? '' : 'disabled'}>${cout ? 'Améliorer' : 'Max'}</button></div>`;
+    }).join('');
+    const etape = j.chantier('moulin').etape;
+    const suite = etape < CHANTIER.moulin.etapes.length
+      ? `<p class="petit">Prochaine étape du moulin : « ${echapper(CHANTIER.moulin.etapes[etape].nom)} ». <button data-action="voir-chantier" data-id="moulin">Voir le chantier</button></p>` : '';
+    const halle = j.etat.bonus.includes('halle_stock') ? '' : '<p class="petit">La Grande Halle doublera la place dans le stock.</p>';
+    return `<h2>${ic('planche')} Le Moulin des automates</h2><div class="contenu">
+      <p class="desc">Les automates travaillent même quand tu n’es pas là. Le stock se remplit jusqu’à ${j.etat.bonus.includes('halle_stock') ? 24 : 12} h de production, puis les machines attendent que tu passes.</p>
+      <h3>Le stock</h3>${stock || '<p class="vide">Rien pour l’instant.</p>'}
+      <button class="grand" data-action="ramasser-automates" ${peutRamasser ? '' : 'disabled'}>Tout ramasser</button>${halle}
+      <h3>Les machines</h3>${machines}${suite}</div>`;
+  }
+
   private panneauPecheur() {
     const j = this.jeu;
     const eau = EAUX[this.eauPeche];
@@ -926,6 +962,14 @@ export class UI implements Interface {
       case 'voir-chantier': this.ouvrirChantier(id); break;
       case 'agrandir': if (j.agrandirMaison()) this.rendrePanneau(); break;
       case 'deco': j.choisirDecoration(id); this.rendrePanneau(); break;
+      case 'ramasser-automates': {
+        const pris = j.ramasserAutomates();
+        const texte = Object.entries(pris).map(([r, n]) => `${n} ${RESSOURCE[r].nom.toLowerCase()}`).join(', ');
+        this.toast(texte ? `Tu ramasses : ${texte}.` : 'Le stock est vide.', 'planche', 'info');
+        break;
+      }
+      case 'ameliorer-automate': this.toast(j.ameliorerAutomate(id).message, 'planche', 'info'); break;
+      case 'basculer-automate': j.basculerAutomate(id); break;
       case 'ameliorer-peche': if (j.ameliorer(id as AmeliorationId)) this.toast('Papy Nénuphar règle ton matériel. Croâ !', 'canne_bois', 'info'); break;
       case 'reclamer-pecheur': { const mot = j.reclamerPecheur(this.eauPeche); if (mot) this.dialogue(EAUX[this.eauPeche].pecheur.nom, mot); break; }
       case 'heros': j.etat.options.heros = id as HerosId; j.sauvegarder(); j.bus.emit('heros'); this.son('bip_1', 0.4); this.rendrePanneau(); break;

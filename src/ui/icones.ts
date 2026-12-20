@@ -59,12 +59,12 @@ async function charger(url: string) {
   return im;
 }
 
-export async function preparerIcones(urlPlanche: string, urlRetro: string, urlMeubles: string, urlOcean: string) {
-  const [shikashi, retro, meubles, ocean] = await Promise.all([charger(urlPlanche), charger(urlRetro), charger(urlMeubles), charger(urlOcean)]);
+export async function preparerIcones(urlPlanche: string, urlRetro: string, urlMeubles: string, urlOcean: string, urlMeublesAube: string) {
+  const [shikashi, retro, meubles, ocean, aube] = await Promise.all([charger(urlPlanche), charger(urlRetro), charger(urlMeubles), charger(urlOcean), charger(urlMeublesAube)]);
   const S = (index: number): [HTMLImageElement, number, number, number] =>
     [shikashi, (index % COLONNES) * 32, Math.floor(index / COLONNES) * 32, 32];
   for (const r of RESSOURCES) {
-    const source: [HTMLImageElement, number, number, number] = r.meuble !== undefined ? [meubles, r.meuble * 32, 0, 32]
+    const source: [HTMLImageElement, number, number, number] = r.meuble !== undefined ? (r.meuble >= 100 ? [aube, (r.meuble - 100) * 32, 0, 32] : [meubles, r.meuble * 32, 0, 32])
       : r.ocean ? [ocean, r.ocean[1] * 16, r.ocean[0] * 16, 16]
       : r.retro ? [retro, r.retro[1] * 16, r.retro[0] * 16, 16] : S(r.icone);
     ICONES.set(r.id, decouper(source, r.recolor));

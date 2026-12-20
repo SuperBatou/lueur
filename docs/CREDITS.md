@@ -39,4 +39,4 @@
 `public/assets/astral/` est dérivé par `tools/astral.py` d’images déjà présentes : sol, rochers, champignons et stèle Sprout Lands (Cup Nooble, usage non commercial), arbres de « Sprout winter » (même licence). Le feu follet est dessiné au pixel dans le script.
 
 ## Royaumes étendus (v0.8)
-`public/assets/etendu/` est dérivé par `tools/etendu.py` de sprites déjà présents (Sprout Lands, World of Solaria, pack HUGE de s4m_ur4i), recolorés : mêmes licences que leurs sources.
+`public/assets/etendu/` est dérivé par `tools/etendu.py` de sprites déjà présents (Sprout Lands, World of Solaria, pack HUGE de s4m_ur4i), recolorés : mêmes licences que leurs sources. Les ailes du moulin (`ailes.png`) viennent du moulin de World of Solaria ; les meubles de l’Aube (`meubles.png`, `meubles_icones.png`) sont des meubles du jeu recolorés.
