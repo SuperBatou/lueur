@@ -123,7 +123,7 @@ export function genererCarte(royaume: RoyaumeId, graine: number, etendu = false)
       if (!present(c)) continue;
       const tx = cx + c.position.x, ty = cy + c.position.y;
       chantiers.push({ id: c.id, tx, ty });
-      const w = Math.ceil(c.sprite.l / 16), hh = Math.ceil(c.sprite.h / 16);
+      const w = Math.ceil(c.sprite.l / 16), hh = Math.ceil((c.sprite.h - (c.sprite.pied ?? 0)) / 16);
       reserver(tx - Math.ceil(w / 2) - 1, ty - hh, w + 3, hh + 3);
     }
     for (const p of PORTAILS_BOURG) {
@@ -412,6 +412,8 @@ export function genererCarte(royaume: RoyaumeId, graine: number, etendu = false)
       const x0 = tx - Math.floor(w / 2), y0 = ty - hh + 1;
       if (d.place === 'rive') {
         if (!rive(tx, ty) || reserve[i(tx, ty)] || occupe[i(tx, ty)]) return false;
+        // Les grands décors de rive (barques, coraux) ne se chevauchent pas : toute leur emprise doit être libre.
+        if (w * hh > 1) for (let y = y0; y < y0 + hh; y++) for (let x = x0; x < x0 + w; x++) if (dans(x, y) && (occupe[i(x, y)] || reserve[i(x, y)])) return false;
       } else if (!libre(x0, y0, w, hh, 0)) return false;
       for (let y = y0; y < y0 + hh; y++) for (let x = x0; x < x0 + w; x++) if (dans(x, y)) occupe[i(x, y)] = 1;
       decors.push({ decor: d, tx, ty });
@@ -506,7 +508,7 @@ export function genererCarte(royaume: RoyaumeId, graine: number, etendu = false)
   for (const p of PNJS.filter((x) => x.actif && x.royaume === royaume && x.maison !== undefined)) {
     const rp = aleatoire(hacher(`${graine}:${royaume}:pnj:${p.id}`));
     const vue = VUES_HABITANTS[(p.maison ?? 0) % VUES_HABITANTS.length];
-    const W = Math.ceil(vue.px[2] / 16), Hb = Math.ceil(vue.px[3] / 16), H = Hb + 2, M = 1; // la maison et deux rangées devant
+    const W = Math.ceil(vue.px[2] / 16), Hb = Math.ceil((vue.px[3] - (vue.pied ?? 0)) / 16), H = Hb + 2, M = 1; // la maison et deux rangées devant
     const valide = (x0: number, y0: number) => {
       for (let y = y0 - M; y < y0 + H + M; y++) for (let x = x0 - M; x < x0 + W + M; x++) {
         if (!estTerre(x, y) || reserve[i(x, y)]) return false;
@@ -555,7 +557,7 @@ export function genererCarte(royaume: RoyaumeId, graine: number, etendu = false)
     for (const c of chantiers) {
       const def = CHANTIERS.find((d) => d.id === c.id)!;
       if (def.forme === 'etang') continue;
-      batiments.push({ tx: c.tx, ty: c.ty, l: def.sprite.l, h: def.sprite.h });
+      batiments.push({ tx: c.tx, ty: c.ty, l: def.sprite.l, h: def.sprite.h - (def.sprite.pied ?? 0) });
     }
     const vm = NIVEAUX_MAISON[NIVEAUX_MAISON.length - 1].vue.px;
     batiments.push({ tx: maisonJoueur.tx, ty: maisonJoueur.ty, l: vm[2], h: vm[3] });

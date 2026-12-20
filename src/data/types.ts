@@ -166,7 +166,7 @@ export interface Chantier {
   id: string;
   nom: string;
   desc: string;
-  sprite: { cle: string; frame: number; l: number; h: number; px?: [number, number, number, number] }; // planche de bâtiments (frame) ou rectangle en pixels
+  sprite: { cle: string; frame: number; l: number; h: number; px?: [number, number, number, number]; pied?: number }; // planche de bâtiments (frame) ou rectangle en pixels ; `pied` = perron qui dépasse sous la ligne des murs
   /** Chantier qui n'est pas un bâtiment (l'étang) : dessiné à part. */
   forme?: 'etang';
   position: { x: number; y: number }; // en tuiles, relative au centre du Bourg

@@ -577,7 +577,7 @@ export class Monde extends Phaser.Scene {
 
     // Le bâtiment se relève étape par étape : on ne montre que le bas des murs, puis de plus en plus haut.
     const bat = c.sprite.px
-      ? this.add.image(x, y, c.sprite.cle, nomCadre(cadreBatiment(c.sprite))).setOrigin(0.5, 1).setDepth(y)
+      ? this.add.image(x, y, c.sprite.cle, nomCadre(cadreBatiment(c.sprite))).setOrigin(0.5, 1 - (c.sprite.pied ?? 0) / c.sprite.h).setDepth(y)
       : this.add.image(x, y, c.sprite.cle, c.sprite.frame).setOrigin(0.5, 1).setDepth(y);
     if (!fini) {
       const acheve = c.acheve ?? total;
@@ -606,9 +606,10 @@ export class Monde extends Phaser.Scene {
       img.setOrigin(0.5, 1).setDepth(y + d.dy);
     }
     // Le nom du bâtiment au-dessus de ce qui est debout, avec son état.
-    const haut = y - c.sprite.h * (fini ? 1 : 0.42 + 0.58 * (etape / total)) - 3;
+    const hb = c.sprite.h - (c.sprite.pied ?? 0); // hauteur des murs, sans le perron
+    const haut = y - hb * (fini ? 1 : 0.42 + 0.58 * (etape / total)) - 3;
     const largeurEtiquette = this.etiquetteBatiment(x, haut, c.nom, etape, total, accessible);
-    if (fini) this.lueurDouce(x, y - c.sprite.h / 2, 0xffe9a8);
+    if (fini) this.lueurDouce(x, y - hb / 2, 0xffe9a8);
     else if (accessible) {
       // « ! » au bout de l'étiquette quand le sac contient tout ce qu'il faut pour finir l'étape.
       const marque = this.add.image(x + largeurEtiquette / 2 + 6, haut + 1, 'bulles', BULLE.exclamationRouge).setOrigin(0.5, 1).setDepth(90001).setVisible(false);
@@ -619,7 +620,7 @@ export class Monde extends Phaser.Scene {
     }
 
     // Les murs bloquent ; le toit, au-dessus, passe devant le joueur grâce à la profondeur.
-    const hm = c.sprite.px ? Math.min(44, Math.round(c.sprite.h * 0.38)) : 18;
+    const hm = c.sprite.px ? Math.min(44, Math.round(hb * 0.38)) : 18;
     const z = this.add.zone(x, y - hm / 2 - 2, c.sprite.l - 14, hm);
     this.physics.add.existing(z, true);
     bloquants.push(z);
@@ -910,7 +911,7 @@ export class Monde extends Phaser.Scene {
     const p = PNJ[m.pnj];
     const hx = m.x0 * TUILE, hy = m.y0 * TUILE;
     const bas = hy + m.h * TUILE, milieu = hx + m.l * TUILE / 2;
-    this.add.image(milieu, bas, m.vue.cle, nomCadre(cadreVue(m.vue))).setOrigin(0.5, 1).setDepth(bas);
+    this.add.image(milieu, bas, m.vue.cle, nomCadre(cadreVue(m.vue))).setOrigin(0.5, 1 - (m.vue.pied ?? 0) / m.vue.px[3]).setDepth(bas);
     const hm = Math.min(40, Math.round(m.vue.px[3] * 0.38));
     const z = this.add.zone(milieu, bas - hm / 2 - 2, m.vue.px[2] - 12, hm);
     this.physics.add.existing(z, true);
@@ -1515,7 +1516,7 @@ export class Monde extends Phaser.Scene {
     const niveau = jeu.etat.maison.niveau;
     const vue = NIVEAUX_MAISON[Math.max(1, niveau)].vue;
     const x = mj.tx * TUILE, y = mj.ty * TUILE;
-    const img = this.add.image(x, y, vue.cle, nomCadre(cadreVue(vue))).setOrigin(0.5, 1).setDepth(y);
+    const img = this.add.image(x, y, vue.cle, nomCadre(cadreVue(vue))).setOrigin(0.5, 1 - (vue.pied ?? 0) / vue.px[3]).setDepth(y);
     if (niveau === 0) {
       const coupe = Math.round(vue.px[3] * 0.55);
       img.setCrop(0, coupe, vue.px[2], vue.px[3] - coupe).setTint(0x9a96a8);

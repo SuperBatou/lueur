@@ -184,6 +184,8 @@ export const CREATURE: Record<string, Creature> = Object.fromEntries(CREATURES.m
 // ─── Décors : rien à récolter, juste de l'ambiance ─────────────────────
 /** Décor Solaria en tuiles de 16 px (colonne, ligne) dans Ext_Obj_01 / Ext_Obj_02. */
 const D1 = (c: number, r: number, l = 1, h = 1) => P('solaria_ext_obj1', c * 16, r * 16, l * 16, h * 16);
+/** Jeune pousse : sa tige dépasse de la case d'origine (le rectangle remonte, l'emprise reste d'une case). */
+const POUSSE: SpriteDef = { cle: 'solaria_ext_obj2', frame: -1, largeur: 1, hauteur: 1, px: [240, 139, 16, 17] };
 const D2 = (c: number, r: number, l = 1, h = 1) => P('solaria_ext_obj2', c * 16, r * 16, l * 16, h * 16);
 const FLEURS = { rouge: D2(8, 8), jaune: D2(9, 8), blanche: D2(10, 8), bleue: D2(11, 8), rouges: D2(8, 9), jaunes: D2(9, 9) };
 const TOUFFES = [D2(12, 4), D2(13, 4), D2(14, 5), D2(15, 6)];
@@ -202,7 +204,7 @@ export const DECORS: Decor[] = [
   { royaume: 'bourg', sprite: D2(12, 0, 1, 2), densite: 1 },
   { royaume: 'bourg', sprite: D2(10, 2, 1, 2), densite: 1 },
   { royaume: 'bourg', sprite: D2(14, 10, 2, 2), densite: 4, place: 'rive' },
-  { royaume: 'bourg', sprite: D2(15, 9), densite: 4, place: 'rive', groupe: 2 },
+  { royaume: 'bourg', sprite: POUSSE, densite: 4, place: 'rive', groupe: 2 },
   // Bois des Cerisiers : fleurs pâles, champignons, roseaux au bord de l'eau
   { royaume: 'cerisiers', sprite: FLEURS.rouge, densite: 4, groupe: 3 },
   { royaume: 'cerisiers', sprite: FLEURS.blanche, densite: 5, groupe: 3 },
@@ -213,7 +215,7 @@ export const DECORS: Decor[] = [
   { royaume: 'cerisiers', sprite: D2(8, 10), densite: 2 },
   { royaume: 'cerisiers', sprite: P('solaria_arbres1', 224, 192, 32, 32), densite: 1 },
   { royaume: 'cerisiers', sprite: D2(14, 10, 2, 2), densite: 3, place: 'rive' },
-  { royaume: 'cerisiers', sprite: D2(15, 9), densite: 3, place: 'rive', groupe: 2 },
+  { royaume: 'cerisiers', sprite: POUSSE, densite: 3, place: 'rive', groupe: 2 },
   // Forêt des Brumes : arbres morts, souches, roches d'automne, champignons en ronds
   { royaume: 'brumes', sprite: D2(8, 0, 2, 2), densite: 2 },
   { royaume: 'brumes', sprite: D2(12, 2, 1, 2), densite: 2 },
@@ -234,7 +236,7 @@ export const DECORS: Decor[] = [
   { royaume: 'mines', sprite: P('s4m_objets', 170, 163, 5, 5), densite: 2, place: 'sol' },
   { royaume: 'mines', sprite: P('s4m_objets', 216, 128, 24, 16), densite: 1, place: 'sol' },
   { royaume: 'mines', sprite: P('s4m_objets', 112, 112, 16, 16), densite: 1, place: 'sol' },
-  { royaume: 'mines', sprite: P('s4m_objets', 136, 104, 8, 32), densite: 2, place: 'sol' },
+  { royaume: 'mines', sprite: { ...P('s4m_objets', 128, 98, 16, 38), hauteur: 2 }, densite: 2, place: 'sol' },
   { royaume: 'brumes', sprite: P('bougies', 0, 0, 16, 16), densite: 3 },
   { royaume: 'brumes', sprite: P('bougies', 16, 0, 16, 16), densite: 3 },
   { royaume: 'brumes', sprite: P('bougies', 32, 0, 16, 16), densite: 2 },
@@ -269,21 +271,21 @@ export const DECORS: Decor[] = [
   { royaume: 'rivage', sprite: B2(0, 3, 1, 2), densite: 2 },
   { royaume: 'rivage', sprite: B2(1, 4), densite: 3, groupe: 3 },
   { royaume: 'rivage', sprite: B2(1, 2), densite: 3, groupe: 2 },
-  { royaume: 'rivage', sprite: B1(14, 12, 2, 2), densite: 2, place: 'rive' },
+  { royaume: 'rivage', sprite: { ...P('solaria_plage_obj1', 240, 194, 16, 30), largeur: 2 }, densite: 2, place: 'rive' },
   { royaume: 'rivage', sprite: B1(14, 14, 2, 2), densite: 1, place: 'rive' },
   { royaume: 'rivage', sprite: B1(2, 7), densite: 2, groupe: 2 },
   { royaume: 'rivage', sprite: B1(3, 7), densite: 2, groupe: 2 },
   { royaume: 'rivage', sprite: B1(12, 11), densite: 1 },
   { royaume: 'rivage', sprite: B1(8, 10), densite: 1 },
   { royaume: 'rivage', sprite: B1(0, 10), densite: 1 },
-  { royaume: 'rivage', sprite: B1(5, 7), densite: 1 },
-  { royaume: 'rivage', sprite: B1(8, 12, 2, 2), densite: 1, place: 'rive' },
+  { royaume: 'rivage', sprite: { ...P('solaria_plage_obj1', 80, 118, 16, 26), hauteur: 1 }, densite: 1 },
+  { royaume: 'rivage', sprite: { ...P('solaria_plage_obj1', 132, 188, 24, 36), hauteur: 2 }, densite: 1, place: 'rive' },
 
   // Plaine Astrale : arbres bleu nuit, buissons de lueur, et un rare arbre couronné d'étoile.
   { royaume: 'astral', sprite: N(0, 0, 48, 48), densite: 3 },
   { royaume: 'astral', sprite: N(48, 0, 48, 48), densite: 2 },
   { royaume: 'astral', sprite: N(144, 0, 48, 48), densite: 2 },
-  { royaume: 'astral', sprite: N(192, 0, 48, 48), densite: 1 },
+  { royaume: 'astral', sprite: { ...N(196, 8, 40, 56), hauteur: 3 }, densite: 1 },
   { royaume: 'astral', sprite: N(0, 48, 16, 32), densite: 3, groupe: 2 },
   { royaume: 'astral', sprite: N(16, 48, 32, 32), densite: 2 },
   { royaume: 'astral', sprite: N(48, 48, 16, 16), densite: 3, groupe: 2 },

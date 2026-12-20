@@ -3,7 +3,8 @@
 import type { Condition } from './types.ts';
 
 /** Bâtiment vu de dehors : planche Solaria et rectangle en pixels. */
-export interface VueMaison { cle: string; px: [number, number, number, number] }
+/** `pied` : pixels du bas de l'image (perron, marches) qui dépassent devant la ligne des murs. */
+export interface VueMaison { cle: string; px: [number, number, number, number]; pied?: number }
 
 export interface NiveauMaison {
   niveau: number;
@@ -81,7 +82,7 @@ export const VUES_HABITANTS: VueMaison[] = [
   { cle: 'solaria_maisons2', px: [152, 147, 64, 93] },
   { cle: 'solaria_maisons5', px: [16, 8, 80, 110] },
   { cle: 'solaria_maisons3', px: [144, 6, 80, 112] },
-  { cle: 'solaria_maisons2_w', px: [152, 147, 64, 93] }, // 3 : maison au toit enneigé (Toundra)
+  { cle: 'solaria_maisons2_w', px: [152, 145, 64, 99], pied: 4 }, // 3 : maison au toit enneigé (Toundra)
   { cle: 'solaria_plage1', px: [16, 160, 47, 64] },      // 4 : cabine de plage (Rivage)
   { cle: 'solaria_maisons6', px: [16, 10, 80, 118] },
   { cle: 'solaria_maisons1', px: [144, 9, 80, 103] },

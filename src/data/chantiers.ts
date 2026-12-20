@@ -20,8 +20,8 @@ const O1 = (c: number, r: number, l = 1, h = 1): SpriteDef => T('solaria_ext_obj
 const O2 = (c: number, r: number, l = 1, h = 1): SpriteDef => T('solaria_ext_obj2', r * 16 + c, l, h);
 const A1 = (c: number, r: number, l = 1, h = 1): SpriteDef => T('solaria_artisanat1', r * 16 + c, l, h);
 const PILE = O1(5, 8, 1, 2), TRONC = O1(6, 8, 1, 2), BUCHE_S = O1(4, 9), SOUCHE_S = O1(6, 5), TONNEAU = O1(6, 11), FOIN = O1(6, 7), SEAU = O1(0, 9);
-const LAMPADAIRE = O1(4, 2, 1, 2), JARDINIERE = O2(14, 9), FLEURS_R = O2(8, 9), FLEURS_J = O2(9, 9), CHAMPIGNONS = O2(12, 9), LINGE = O1(8, 10, 3, 2);
-const BANNIERE_OR = O2(7, 8, 1, 2), ROC = O2(11, 10), GROS_ROC = O2(12, 10, 2, 1), CRISTAL_S = A1(11, 14), CHAUDRON = T('solaria_artisanat2', 7 * 16 + 1);
+const LAMPADAIRE = O1(4, 2, 1, 2), JARDINIERE: SpriteDef = { cle: 'solaria_ext_obj2', frame: -1, largeur: 1, hauteur: 1, px: [224, 140, 16, 20] }, FLEURS_R = O2(8, 9), FLEURS_J = O2(9, 9), CHAMPIGNONS = O2(12, 9), LINGE = O1(8, 10, 3, 2);
+const BANNIERE_OR = O2(7, 8, 1, 2), ROC = O2(11, 10), GROS_ROC = O2(12, 10, 2, 1), CRISTAL_S: SpriteDef = { cle: 'solaria_artisanat1', frame: -1, largeur: 1, hauteur: 1, px: [176, 219, 16, 21] }, CHAUDRON = T('solaria_artisanat2', 7 * 16 + 1);
 
 export const CHANTIERS: Chantier[] = [
   {
@@ -55,7 +55,7 @@ export const CHANTIERS: Chantier[] = [
     ],
   },
   {
-    id: 'bibliotheque', nom: 'La Bibliothèque des Arcanes', sprite: SOL('bibliotheque', 0, 17, 112, 111), position: { x: -14, y: 6 }, prerequis: { type: 'chantier', chantier: 'foyer', etape: 2 },
+    id: 'bibliotheque', nom: 'La Bibliothèque des Arcanes', sprite: { ...SOL('bibliotheque', 0, 17, 112, 143), pied: 32 }, position: { x: -14, y: 6 }, prerequis: { type: 'chantier', chantier: 'foyer', etape: 2 },
     decors: [{ etape: 1, sprite: LAMPADAIRE, dx: -64, dy: 2 }, { etape: 2, sprite: LAMPADAIRE, dx: 64, dy: 2 }, { etape: 3, sprite: BANNIERE_OR, dx: -44, dy: 10 }, { etape: 3, sprite: CRISTAL_S, dx: 44, dy: 10 }],
     desc: 'Le savoir des anciens Allumeurs, dispersé par le vent. Il faut tout recopier.',
     etapes: [
@@ -136,7 +136,7 @@ export const CHANTIERS: Chantier[] = [
   },
   // ─── Le Bourg étendu (après la fin de l'histoire) : des bâtiments qui demandent beaucoup, beaucoup de matières ───
   {
-    id: 'moulin', nom: 'Le Moulin des automates', sprite: SOL('moulin', 42, 16, 60, 160), position: { x: -36, y: -4 }, etendu: true,
+    id: 'moulin', nom: 'Le Moulin des automates', sprite: { ...SOL('moulin', 42, 16, 60, 166), pied: 6 }, position: { x: -36, y: -4 }, etendu: true,
     prerequis: { type: 'chantier', chantier: 'phare', etape: 3 },
     decors: [{ etape: 1, sprite: TONNEAU, dx: -40, dy: 2 }, { etape: 2, sprite: PILE, dx: 42, dy: 4 }, { etape: 3, sprite: FOIN, dx: -44, dy: 10 }],
     desc: 'Un vieux moulin au bord des falaises. Remis en marche, il fait tourner des automates qui récoltent et façonnent les matières du Bourg à ta place.',
