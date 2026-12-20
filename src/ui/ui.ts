@@ -13,7 +13,7 @@ import { EQUIPEMENTS, OMBRE, SAVOIR, SAVOIRS, SONGE, SONGES, SORT, type Emplacem
 import { ETOILES } from '../data/constellation.ts';
 import { CielUI } from './ciel-ui.ts';
 import { METIERS, PALIERS_SERIE, xpPourNiveau } from '../data/quetes.ts';
-import { RECETTES, STATIONS } from '../data/recettes.ts';
+import { RECETTE, RECETTES, STATIONS } from '../data/recettes.ts';
 import { RESSOURCE, RESSOURCES } from '../data/ressources.ts';
 import type { Categorie, MetierId, StationId } from '../data/types.ts';
 import { NIVEAUX_ZOOM, type Offrande } from '../jeu/etat.ts';
@@ -86,6 +86,11 @@ function indexObjets() {
   return index;
 }
 
+/** Recettes épinglées dans le HUD, au plus. */
+const RECETTES_EPINGLEES_MAX = 3;
+/** Pour chercher sans se soucier des accents ni des majuscules. */
+const sansAccents = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
 const MENU: { id: Panneau; nom: string; touche: string; icone: string }[] = [
   { id: 'sac', nom: 'Sac', touche: 'I', icone: 'sac' },
   { id: 'carnet', nom: 'Artisanat', touche: 'C', icone: 'carnet' },
@@ -106,6 +111,9 @@ export class UI implements Interface {
   private ciel: CielUI;
   private carnetFaisable = false;
   private ongletCarnet: string | null = null;
+  private rechercheCarnet = '';
+  /** Recette mise en avant un instant (après « Aller à la recette »). */
+  private surligne: string | null = null;
   private ongletEchoppe: 'comptoir' | 'troc' | 'vitrine' = 'comptoir';
   private dialogueOuvert = false;
   /** Dialogues arrivés pendant qu'un autre était ouvert : ils s'enchaînent. */
@@ -121,6 +129,8 @@ export class UI implements Interface {
     });
     $('#panneau').addEventListener('click', (e) => this.surClic(e));
     $('#panneau').addEventListener('input', (e) => this.surSaisie(e));
+    $('#panneau').addEventListener('contextmenu', (e) => this.surClicDroit(e));
+    document.addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('#menu-contextuel')) this.fermerMenuContextuel(); });
     $('#panneau').addEventListener('change', (e) => this.surFichier(e));
     $('#dialogue').addEventListener('click', () => this.fermerDialogue());
     window.addEventListener('keydown', (e) => this.surTouche(e));
@@ -248,6 +258,7 @@ export class UI implements Interface {
       this.fermerDialogue();
       return;
     }
+    if (e.key === 'Escape' && document.getElementById('menu-contextuel')) { this.fermerMenuContextuel(); return; }
     const k = e.key.toLowerCase();
     const raccourcis: Record<string, Panneau> = { i: 'sac', c: 'carnet', j: 'quetes', k: 'codex', p: 'profil', n: 'songes', o: 'offrandes' };
     if (raccourcis[k]) this.basculer(raccourcis[k]);
@@ -306,9 +317,17 @@ export class UI implements Interface {
       return `<div class="carte-hud secondaire ${fini ? 'pret' : ''}"><h4>${ic('carnet')} ${echapper(sq.titre)}</h4>
         <p>${fini ? `C’est prêt : va voir ${echapper(nom)} !` : echapper(sq.rappel)}</p><div class="ligne-sec">${barre(pr.fait / pr.total, 'rose')}<b class="compte">${pr.fait}/${pr.total}</b></div></div>`;
     }).join('');
+    const recettes = e.recettesEpinglees.map((id) => RECETTE[id]).filter(Boolean).map((r) => {
+      const ok = j.etatRecette(r).ok;
+      const lignes = Object.entries(r.entrees).map(([id, n]) => {
+        const a = j.a(id);
+        return `<li class="${a >= n ? 'fait-ingr' : ''}">${ic(id, e.decouvert[id] ? '' : 'ombre')}<span>${e.decouvert[id] ? echapper(RESSOURCE[id].nom) : '???'}</span><b>${Math.min(a, 9999)}/${n}</b></li>`;
+      }).join('');
+      return `<div class="carte-hud recette-hud ${ok ? 'pret' : ''}"><h4>${ic(r.produit)} ${echapper(RESSOURCE[r.produit].nom)}${ok ? ' <small>prête !</small>' : ''}</h4><ul>${lignes}</ul></div>`;
+    }).join('');
     $('#hud-droite').innerHTML = `
       ${q ? `<div class="carte-hud"><h4>${ic('quete')} ${echapper(q.titre)}</h4><p>${echapper(q.objectif)}</p>${barre(p.fait / p.total, 'vert')}</div>` : ''}
-      ${epinglees}
+      ${epinglees}${recettes}
       <div class="carte-hud"><h4>${ic('serie')} Quêtes du jour <span class="flamme" title="Flamme du Foyer : jours d’affilée">${e.serie.jours} j</span></h4><ul>${quetes}</ul></div>`;
   }
 
@@ -432,8 +451,106 @@ export class UI implements Interface {
   private ingredient(id: string, besoin: number) {
     const a = this.jeu.a(id);
     const connu = !!this.jeu.etat.decouvert[id];
-    return `<span class="ingr ${a >= besoin ? '' : 'manque'}" title="${connu ? echapper(RESSOURCE[id].nom) : '???'}">${ic(id, connu ? '' : 'ombre')}${Math.min(a, 999)}/${besoin}</span>`;
+    const r = a < besoin ? this.recetteConnue(id) : null;
+    const nom = connu ? RESSOURCE[id].nom : '???';
+    return r
+      ? `<span class="ingr manque lien" data-action="aller-recette" data-id="${r.id}" title="${echapper(nom)} : clic pour aller à sa recette">${ic(id, connu ? '' : 'ombre')}${Math.min(a, 999)}/${besoin}</span>`
+      : `<span class="ingr ${a >= besoin ? '' : 'manque'}" title="${echapper(nom)}">${ic(id, connu ? '' : 'ombre')}${Math.min(a, 999)}/${besoin}</span>`;
   }
+
+  /** Une recette connue (atelier restauré, savoir appris) qui fabrique cet objet. */
+  private recetteConnue(id: string) {
+    const j = this.jeu;
+    return RECETTES.find((r) => r.produit === id && j.etat.stations.includes(r.station) && (!r.savoir || j.etat.songes.savoirs[r.savoir])) ?? null;
+  }
+
+  private recetteVisible(r: (typeof RECETTES)[number]) {
+    const j = this.jeu;
+    return (j.etat.stations.includes(r.station) && (!r.savoir || j.etat.songes.savoirs[r.savoir])) || !!j.etat.decouvert[r.produit];
+  }
+
+  /** Va à une recette dans le carnet : bon onglet, recherche vidée, ligne mise en avant. */
+  private allerRecette(id: string) {
+    const r = RECETTE[id];
+    if (!r) return;
+    this.rechercheCarnet = '';
+    this.carnetFaisable = false;
+    this.ongletCarnet = this.jeu.etat.stations.includes(r.station) ? r.station : 'avenir';
+    this.surligne = id;
+    if (this.panneau !== 'carnet') this.ouvrir('carnet'); else this.rendrePanneau();
+    requestAnimationFrame(() => document.getElementById(`recette-${id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+    setTimeout(() => { if (this.surligne === id) { this.surligne = null; if (this.panneau === 'carnet') this.rendrePanneau(); } }, 2500);
+  }
+
+  basculerEpingleRecette(id: string) {
+    const l = this.jeu.etat.recettesEpinglees;
+    const i = l.indexOf(id);
+    if (i >= 0) l.splice(i, 1);
+    else {
+      if (l.length >= RECETTES_EPINGLEES_MAX) l.shift();
+      l.push(id);
+      this.toast(`Épinglée : ${RESSOURCE[RECETTE[id].produit].nom}. Ses ingrédients restent affichés à l’écran.`, RECETTE[id].produit);
+    }
+    this.jeu.sauvegarder();
+    this.rafraichir();
+  }
+
+  private surClicDroit(e: MouseEvent) {
+    const ligne = (e.target as HTMLElement).closest<HTMLElement>('.recette[data-recette]');
+    if (!ligne) return;
+    e.preventDefault();
+    const r = RECETTE[ligne.dataset.recette!];
+    if (!r) return;
+    const j = this.jeu;
+    const etat = j.etatRecette(r);
+    const prod = RESSOURCE[r.produit];
+    const connu = this.recetteVisible(r);
+    const epinglee = j.etat.recettesEpinglees.includes(r.id);
+    const items: string[] = [];
+    if (etat.ok) {
+      items.push(`<button data-menu="fabriquer" data-id="${r.id}" data-n="1">${ic(r.produit)} Fabriquer</button>`);
+      if (!OBJETS_UNIQUES.has(prod.categorie)) items.push(`<button data-menu="fabriquer" data-id="${r.id}" data-n="5">${ic(r.produit)} Fabriquer ×5</button>`);
+    }
+    if (connu && !etat.deja) items.push(`<button data-menu="epingler" data-id="${r.id}">${ic('quete')} ${epinglee ? 'Retirer l’épingle' : 'Épingler à l’écran'}</button>`);
+    const manquants = Object.entries(r.entrees).filter(([id, n]) => j.a(id) < n);
+    if (manquants.length) items.push('<hr>');
+    for (const [id, n] of manquants) {
+      const nom = j.etat.decouvert[id] ? RESSOURCE[id].nom : '???';
+      const rc = this.recetteConnue(id);
+      const manque = n - j.a(id);
+      if (rc) items.push(`<button data-menu="aller" data-id="${rc.id}">${ic(id)} Fabriquer ${echapper(nom)} <small>il en manque ${manque}</small></button>`);
+      else {
+        const ou = indexObjets().sources.get(id)?.[0];
+        items.push(`<div class="info">${ic(id, j.etat.decouvert[id] ? '' : 'ombre')} ${echapper(nom)} <small>il en manque ${manque}${ou && j.etat.decouvert[id] ? ` · ${echapper(ou)}` : ''}</small></div>`);
+      }
+    }
+    if (!items.length) return;
+    this.fermerMenuContextuel();
+    const menu = document.createElement('div');
+    menu.id = 'menu-contextuel';
+    menu.innerHTML = `<h5>${connu ? echapper(prod.nom) : '???'}</h5>${items.join('')}`;
+    document.body.appendChild(menu);
+    const l = menu.offsetWidth, h = menu.offsetHeight;
+    menu.style.left = `${Math.min(e.clientX, innerWidth - l - 8)}px`;
+    menu.style.top = `${Math.min(e.clientY, innerHeight - h - 8)}px`;
+    menu.addEventListener('click', (ev) => {
+      const b = (ev.target as HTMLElement).closest<HTMLElement>('button[data-menu]');
+      if (!b) return;
+      const id = b.dataset.id!;
+      this.fermerMenuContextuel();
+      if (b.dataset.menu === 'fabriquer') this.fabriquer(id, Number(b.dataset.n ?? 1));
+      else if (b.dataset.menu === 'epingler') this.basculerEpingleRecette(id);
+      else if (b.dataset.menu === 'aller') this.allerRecette(id);
+    });
+    this.son('bip_1', 0.3);
+  }
+
+  private fabriquer(id: string, fois: number) {
+    const n = this.jeu.fabriquer(id, fois);
+    if (n) this.toast(`Fabriqué : ${RESSOURCE[RECETTE[id].produit].nom} ×${n}`, RECETTE[id].produit, 'info');
+  }
+
+  private fermerMenuContextuel() { document.getElementById('menu-contextuel')?.remove(); }
 
   private panneauCarnet() {
     const j = this.jeu;
@@ -449,21 +566,33 @@ export class UI implements Interface {
       this.ongletCarnet = ouvertes.find((st) => faisables(st)) ?? ouvertes[0] ?? 'avenir';
     }
     const fermees = stations.filter((st) => !j.etat.stations.includes(st));
+    const cherche = sansAccents(this.rechercheCarnet.trim());
     const onglets = ouvertes.map((st) => {
       const n = faisables(st);
-      return `<button data-action="onglet-carnet" data-id="${st}" class="${this.ongletCarnet === st ? 'actif' : ''}">${echapper(STATIONS[st].nom)}${n ? ` <small class="pastille">${n}</small>` : ''}</button>`;
-    }).join('') + (fermees.length ? `<button data-action="onglet-carnet" data-id="avenir" class="${this.ongletCarnet === 'avenir' ? 'actif' : ''}">À restaurer <small>${fermees.length}</small></button>` : '');
-    const montrees = this.ongletCarnet === 'avenir' ? fermees : [this.ongletCarnet as (typeof stations)[number]];
-    const blocs = [...parStation.entries()].filter(([st]) => montrees.includes(st)).map(([st, recettes]) => {
+      return `<button data-action="onglet-carnet" data-id="${st}" class="${!cherche && this.ongletCarnet === st ? 'actif' : ''}">${echapper(STATIONS[st].nom)}${n ? ` <small class="pastille">${n}</small>` : ''}</button>`;
+    }).join('') + (fermees.length ? `<button data-action="onglet-carnet" data-id="avenir" class="${!cherche && this.ongletCarnet === 'avenir' ? 'actif' : ''}">À restaurer <small>${fermees.length}</small></button>` : '');
+    const montrees = cherche ? stations : this.ongletCarnet === 'avenir' ? fermees : [this.ongletCarnet as (typeof stations)[number]];
+    // Recherche : le nom de l'objet fabriqué ou d'un de ses ingrédients (seulement ce qui est déjà connu).
+    const trouve = (r: (typeof RECETTES)[number]) => {
+      if (!cherche) return true;
+      const noms = [this.recetteVisible(r) ? RESSOURCE[r.produit].nom : '', ...Object.keys(r.entrees).filter((id) => j.etat.decouvert[id]).map((id) => RESSOURCE[id].nom)];
+      return noms.some((n) => n && sansAccents(n).includes(cherche));
+    };
+    let compte = 0;
+    const blocs = [...parStation.entries()].filter(([st]) => montrees.includes(st)).map(([st, toutes]) => {
       const construite = j.etat.stations.includes(st);
+      const recettes = toutes.filter(trouve);
+      if (!recettes.length) return '';
       if (this.carnetFaisable && !recettes.some((r) => j.etatRecette(r).ok)) return '';
       const lignes = recettes.map((r) => {
         const etat = j.etatRecette(r);
         if (this.carnetFaisable && !etat.ok) return '';
+        compte++;
         const prod = RESSOURCE[r.produit];
-        const connu = (construite && (!r.savoir || j.etat.songes.savoirs[r.savoir])) || j.etat.decouvert[r.produit];
-        return `<div class="recette ${etat.ok ? 'ok' : ''} ${etat.deja ? 'deja' : ''}">
-          <div class="produit" title="${echapper(prod.desc)}">${ic(r.produit, connu ? '' : 'ombre')}<span>${connu ? echapper(prod.nom) : '???'}${r.quantite > 1 ? ` ×${r.quantite}` : ''}</span></div>
+        const connu = this.recetteVisible(r);
+        const epinglee = j.etat.recettesEpinglees.includes(r.id);
+        return `<div class="recette ${etat.ok ? 'ok' : ''} ${etat.deja ? 'deja' : ''} ${this.surligne === r.id ? 'surligne' : ''}" id="recette-${r.id}" data-recette="${r.id}" title="Clic droit : plus d’options">
+          <div class="produit" title="${echapper(prod.desc)}">${ic(r.produit, connu ? '' : 'ombre')}<span>${connu ? echapper(prod.nom) : '???'}${r.quantite > 1 ? ` ×${r.quantite}` : ''}</span>${epinglee ? '<button class="epingle actif" data-action="epingler-recette" data-id="' + r.id + '" title="Épinglée à l’écran (clic pour retirer)">◆</button>' : ''}</div>
           <div class="ingrs">${Object.entries(r.entrees).map(([id, n]) => this.ingredient(id, n)).join('')}</div>
           <div class="actions">${etat.ok
             ? `<button data-action="fabriquer" data-id="${r.id}" data-n="1">Fabriquer</button>${OBJETS_UNIQUES.has(prod.categorie) ? '' : `<button data-action="fabriquer" data-id="${r.id}" data-n="5">×5</button>`}`
@@ -472,10 +601,13 @@ export class UI implements Interface {
       }).join('');
       return `<section class="station ${construite ? '' : 'verrou'}"><h3>${echapper(STATIONS[st].nom)} <small>${construite ? '' : `— restaure ${echapper(STATIONS[st].lieu)}`}</small></h3>${lignes}</section>`;
     }).join('');
+    const vide = cherche ? `Aucune recette connue ne contient « ${echapper(this.rechercheCarnet.trim())} ».` : 'Rien à fabriquer ici pour l’instant : il manque des ingrédients.';
     return `<h2>${ic('carnet')} Carnet d’artisan</h2>
+      <div class="recherche-carnet"><input type="search" data-action="recherche-carnet" placeholder="Rechercher une recette ou un ingrédient…" value="${echapper(this.rechercheCarnet)}" autocomplete="off">${cherche ? `<small>${compte} recette${compte > 1 ? 's' : ''}</small>` : ''}</div>
       <div class="onglets defilant">${onglets}</div>
       <label class="bascule"><input type="checkbox" data-action="carnet-faisable" ${this.carnetFaisable ? 'checked' : ''}> Seulement ce que je peux fabriquer maintenant</label>
-      <div class="contenu">${blocs || '<p class="vide">Rien à fabriquer ici pour l’instant : il manque des ingrédients.</p>'}</div>`;
+      <p class="astuce">Clic droit sur une recette : l’épingler à l’écran, ou aller fabriquer un ingrédient qui manque. Clic sur un ingrédient rouge souligné : sa recette.</p>
+      <div class="contenu">${blocs || `<p class="vide">${vide}</p>`}</div>`;
   }
 
   private panneauChantier(id: string) {
@@ -953,7 +1085,7 @@ export class UI implements Interface {
     const id = b.dataset.id ?? '';
     switch (b.dataset.action) {
       case 'fermer': this.fermer(); break;
-      case 'onglet-carnet': this.ongletCarnet = id; this.rendrePanneau(); this.son('bip_1', 0.3); break;
+      case 'onglet-carnet': this.ongletCarnet = id; this.rechercheCarnet = ''; this.rendrePanneau(); this.son('bip_1', 0.3); break;
       case 'onglet-echoppe': this.ongletEchoppe = id as typeof this.ongletEchoppe; this.rendrePanneau(); this.son('bip_1', 0.3); break;
       case 'acheter': this.toast(j.acheter(id).message, id, 'info'); break;
       case 'vendre': this.toast(j.vendre(id, Number(b.dataset.n ?? 1)).message, 'eclat', 'info'); break;
@@ -974,11 +1106,9 @@ export class UI implements Interface {
       case 'reclamer-pecheur': { const mot = j.reclamerPecheur(this.eauPeche); if (mot) this.dialogue(EAUX[this.eauPeche].pecheur.nom, mot); break; }
       case 'heros': j.etat.options.heros = id as HerosId; j.sauvegarder(); j.bus.emit('heros'); this.son('bip_1', 0.4); this.rendrePanneau(); break;
       case 'boire': j.boire(id); break;
-      case 'fabriquer': {
-        const n = j.fabriquer(id, Number(b.dataset.n ?? 1));
-        if (n) this.toast(`Fabriqué : ${RESSOURCE[RECETTES.find((r) => r.id === id)!.produit].nom} ×${n}`, RECETTES.find((r) => r.id === id)!.produit, 'info');
-        break;
-      }
+      case 'fabriquer': this.fabriquer(id, Number(b.dataset.n ?? 1)); break;
+      case 'aller-recette': this.allerRecette(id); break;
+      case 'epingler-recette': this.basculerEpingleRecette(id); break;
       case 'deposer': {
         const n = j.contribuer(id);
         if (n) this.toast(`${n} objet${n > 1 ? 's' : ''} déposé${n > 1 ? 's' : ''} au chantier.`, 'chantier', 'info');
@@ -1023,6 +1153,14 @@ export class UI implements Interface {
 
   private surSaisie(e: Event) {
     const el = e.target as HTMLInputElement;
+    if (el.dataset.action === 'recherche-carnet') {
+      this.rechercheCarnet = el.value;
+      const pos = el.selectionStart ?? el.value.length;
+      this.rendrePanneau();
+      const nouveau = document.querySelector<HTMLInputElement>('#panneau [data-action="recherche-carnet"]');
+      if (nouveau) { nouveau.focus(); nouveau.setSelectionRange(pos, pos); }
+      return;
+    }
     const opt = el.dataset.option as 'musique' | 'sons' | 'zoom' | undefined;
     if (!opt) return;
     if (opt === 'zoom') {

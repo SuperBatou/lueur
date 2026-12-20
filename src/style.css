@@ -575,3 +575,28 @@ body.en-peche #hud-gauche, body.en-peche #hud-droite, body.en-peche #menu { disp
 #finale dd { margin: 2px 0 0; font-size: 22px; font-weight: bold; font-family: system-ui, sans-serif; }
 #finale button { font-size: 22px; padding: 10px 34px; background: var(--or); }
 @keyframes finale-entree { from { opacity: 0; } }
+
+/* Carnet : recherche, épingles, menu du clic droit (v1.0) */
+.recherche-carnet { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+.recherche-carnet input { flex: 1; font: inherit; font-size: 15px; padding: 6px 10px; border: 2px solid var(--brun); border-radius: 8px; background: #fffaf0; }
+.recherche-carnet small { white-space: nowrap; opacity: 0.75; }
+.astuce { font-size: 12px; opacity: 0.7; margin: 2px 0 6px; }
+.recette { cursor: context-menu; }
+.recette.surligne { animation: surligne 2.4s ease-out; }
+@keyframes surligne { 0%, 40% { background: rgba(255, 207, 90, 0.75); box-shadow: 0 0 0 2px #e0a53c; } 100% { background: transparent; box-shadow: none; } }
+.recette .epingle { border: none; background: none; color: #b0661b; font-size: 14px; padding: 0 2px; cursor: pointer; }
+.ingr.lien { cursor: pointer; text-decoration: underline dotted; }
+.ingr.lien:hover { filter: brightness(1.15); }
+#menu-contextuel { position: fixed; z-index: 9999; min-width: 220px; max-width: 340px; background: #f7ead0; border: 2px solid var(--brun); border-radius: 8px; box-shadow: var(--ombre); padding: 4px; display: flex; flex-direction: column; gap: 2px; }
+#menu-contextuel h5 { margin: 2px 6px 4px; font-size: 14px; }
+#menu-contextuel button, #menu-contextuel .info { display: flex; align-items: center; gap: 6px; text-align: left; font: inherit; font-size: 14px; padding: 4px 8px; border: none; border-radius: 5px; background: none; }
+#menu-contextuel button { cursor: pointer; }
+#menu-contextuel button:hover { background: rgba(224, 165, 60, 0.35); }
+#menu-contextuel small { margin-left: auto; opacity: 0.7; font-size: 12px; padding-left: 8px; }
+#menu-contextuel .info { opacity: 0.8; }
+#menu-contextuel hr { border: none; border-top: 1px solid rgba(122, 85, 65, 0.35); margin: 2px 4px; width: calc(100% - 8px); }
+#menu-contextuel .ic { width: 20px; height: 20px; }
+.recette-hud ul li .ic { width: 18px; height: 18px; }
+.recette-hud li.fait-ingr { opacity: 0.55; }
+.recette-hud h4 small { margin-left: auto; color: #4f8a35; }
+.carte-hud.recette-hud.pret { border-color: #4f8a35; }
