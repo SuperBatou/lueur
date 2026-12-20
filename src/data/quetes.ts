@@ -1,0 +1,307 @@
+import type { MetierId, ModeleQuete, QuetePrincipale } from './types.ts';
+
+// ─── Métiers : chaque action remplit une jauge de métier ───────────────
+export const METIERS: Record<MetierId, { nom: string; icone: number; verbe: string }> = {
+  cueillette: { nom: 'Cueillette', icone: 189, verbe: 'cueillir' },
+  bucheronnage: { nom: 'Bûcheronnage', icone: 70, verbe: 'couper' },
+  minage: { nom: 'Minage', icone: 69, verbe: 'miner' },
+  peche: { nom: 'Pêche', icone: 256, verbe: 'pêcher' },
+  artisanat: { nom: 'Artisanat', icone: 68, verbe: 'fabriquer' },
+  arcanes: { nom: 'Arcanes', icone: 71, verbe: 'enchanter' },
+};
+
+export const NIVEAU_MAX = 50;
+/** Expérience nécessaire pour passer du niveau n au niveau n + 1. */
+export const xpPourNiveau = (n: number) => Math.floor(12 * Math.pow(n, 1.55));
+
+// ─── Quêtes journalières ────────────────────────────────────────────────
+// Trois par jour, tirées avec une graine = la date : la même journée donne les mêmes quêtes.
+// Le jeu ne propose que des quêtes faisables avec ce que tu as déjà débloqué.
+export const MODELES_JOURNALIERS: ModeleQuete[] = [
+  { type: 'recolter', ressource: 'bois_chene', base: 12 },
+  { type: 'recolter', ressource: 'pierre', base: 10 },
+  { type: 'recolter', ressource: 'fibre', base: 12 },
+  { type: 'recolter', ressource: 'pollen', base: 6 },
+  { type: 'recolter', ressource: 'fraise', base: 8 },
+  { type: 'recolter', ressource: 'pomme', base: 5 },
+  { type: 'recolter', ressource: 'bois_cerisier', base: 10 },
+  { type: 'recolter', ressource: 'petale', base: 12 },
+  { type: 'recolter', ressource: 'miel', base: 4 },
+  { type: 'recolter', ressource: 'champignon_rose', base: 6 },
+  { type: 'fabriquer', recette: 'planche', base: 5 },
+  { type: 'fabriquer', recette: 'corde', base: 4 },
+  { type: 'fabriquer', recette: 'pierre_taillee', base: 4 },
+  { type: 'fabriquer', recette: 'bougie', base: 3 },
+  { type: 'fabriquer', recette: 'tisane_aube', base: 2 },
+  { type: 'fabriquer', recette: 'teinture_rose', base: 2 },
+  { type: 'fabriquer', recette: 'papier', base: 4 },
+  { type: 'apaiser', base: 3 },
+  { type: 'contribuer', base: 10 },
+  { type: 'xp', metier: 'cueillette', base: 60 },
+  { type: 'xp', metier: 'bucheronnage', base: 60 },
+  { type: 'xp', metier: 'minage', base: 50 },
+  { type: 'xp', metier: 'artisanat', base: 40 },
+  { type: 'visiter', royaume: 'cerisiers' },
+  { type: 'songe', base: 60 },
+];
+
+export const RECOMPENSE_QUETE = { eclat: 3 };
+export const RECOMPENSE_TOUTES = { eclat: 5 }; // bonus quand les trois quêtes du jour sont faites
+
+/** Paliers de la série « Flamme du Foyer » (jours consécutifs avec au moins une quête du jour terminée). */
+export const PALIERS_SERIE: { jours: number; recompense: Record<string, number> }[] = [
+  { jours: 3, recompense: { eclat: 5 } },
+  { jours: 7, recompense: { eclat: 12, fragment_runique: 2 } },
+  { jours: 14, recompense: { eclat: 20, fragment_runique: 3 } },
+  { jours: 30, recompense: { eclat: 50, fragment_runique: 5 } },
+];
+
+// ─── Quête principale : le fil rouge raconté par Mira, l'esprit du Foyer ──
+export const QUETES_PRINCIPALES: QuetePrincipale[] = [
+  {
+    id: 'premiers_pas', titre: 'Premiers pas',
+    texte: 'Te voilà enfin, Allumeur. Je suis Mira, l’esprit du Foyer. La Lueur s’est éteinte et le Bourg est tombé en ruines… Commence par ramasser un peu de bois et de pierre : approche-toi d’un arbre ou d’un rocher et appuie sur E.',
+    objectif: 'Récolter 3 bois de chêne et 3 pierres',
+    condition: { type: 'posseder', objets: { bois_chene: 3, pierre: 3 } }, recompense: { eclat: 2 },
+  },
+  {
+    id: 'deblayer', titre: 'Déblayer le Foyer',
+    texte: 'Le Foyer, juste là, était le cœur du Bourg. Approche-toi de ses ruines et dépose-y 6 pierres et 6 bois pour le déblayer.',
+    objectif: 'Terminer l’étape 1 du Foyer',
+    condition: { type: 'chantier', chantier: 'foyer', etape: 1 }, recompense: { eclat: 3 },
+  },
+  {
+    id: 'etabli', titre: 'L’établi',
+    texte: 'L’établi est libre ! Ouvre ton carnet d’artisan (touche C) et fabrique deux planches.',
+    objectif: 'Fabriquer 2 planches',
+    condition: { type: 'fabrique', recette: 'planche', n: 2 }, recompense: { eclat: 2 },
+  },
+  {
+    id: 'outils', titre: 'Des outils de pierre',
+    texte: 'Les jeunes arbres et les décombres se ramassent à mains nues, mais les vieux chênes et les gros rochers résistent. À l’établi (touche C), fabrique une hache et une pioche de pierre. Plus tard, la Forge les changera en cuivre, puis en fer : chaque outil ouvre de nouveaux gisements, et frappe plus vite sur les anciens.',
+    objectif: 'Avoir une hache et une pioche de pierre',
+    condition: { type: 'posseder', objets: { hache_pierre: 1, pioche_pierre: 1 } }, recompense: { eclat: 3 },
+  },
+  {
+    id: 'verger', titre: 'Le Verger oublié',
+    texte: 'Quelque part dans le Bourg, un vieux verger dort derrière une clôture. Les ronces ont avalé son entrée. Fabrique une faucille de pierre à l’établi, trouve le verger et dégage le passage : on dit qu’un coffre y attend depuis l’extinction.',
+    objectif: 'Ouvrir le Verger oublié',
+    condition: { type: 'passage', passage: 'verger' }, recompense: { eclat: 3 },
+  },
+  {
+    id: 'atre', titre: 'Rallumer l’âtre',
+    texte: 'Avec des planches, des cordes et de la pierre taillée, on peut rallumer l’âtre. Il paraît qu’un portail dort sous la place…',
+    objectif: 'Terminer l’étape 2 du Foyer',
+    condition: { type: 'chantier', chantier: 'foyer', etape: 2 }, recompense: { eclat: 5 },
+  },
+  {
+    id: 'meubles', titre: 'Un peu de douceur',
+    texte: 'Le Bourg retrouve ses murs, mais il lui manque une âme. Fabrique un meuble à l’établi, ouvre ton sac et choisis « Poser dans le Bourg ». Un tabouret suffit pour commencer !',
+    objectif: 'Poser un meuble dans le Bourg',
+    condition: { type: 'meuble', n: 1 }, recompense: { eclat: 3 },
+  },
+  {
+    id: 'maison', titre: 'Un toit pour toi',
+    texte: 'Au sud de la place, une maison effondrée t’attend depuis longtemps. Relève-la : ce sera chez toi, à décorer comme tu veux. Plus elle est douillette, plus tu te sentiras bien.',
+    objectif: 'Construire ta cabane',
+    condition: { type: 'maison', niveau: 1 }, recompense: { eclat: 5 },
+  },
+  {
+    id: 'etang', titre: 'L’étang envasé',
+    texte: 'À l’ouest du Bourg, Papy Nénuphar, une vieille grenouille, regarde son étang plein de vase. Cure-le avec des fibres, des pierres et du chêne : il te montrera comment pêcher dans l’eau profonde.',
+    objectif: 'Curer l’étang du Bourg',
+    condition: { type: 'chantier', chantier: 'etang', etape: 1 }, recompense: { eclat: 4, corde: 2 },
+  },
+  {
+    id: 'cerisiers', titre: 'Le Bois des Cerisiers',
+    texte: 'Le portail s’est réveillé ! Marche dans le cercle de lumière au sud de la place pour rejoindre le Bois des Cerisiers.',
+    objectif: 'Visiter le Bois des Cerisiers',
+    condition: { type: 'visiter', royaume: 'cerisiers' }, recompense: { eclat: 2 },
+  },
+  {
+    id: 'grenouilles', titre: 'Le chant des grenouilles',
+    texte: 'Les créatures des royaumes sont inquiètes depuis l’extinction. Approche-toi d’une grenouille et appuie sur E pour l’apaiser avec ton souffle. Elle t’offrira de l’essence florale.',
+    objectif: 'Apaiser 2 créatures',
+    condition: { type: 'apaise', n: 2 }, recompense: { tisane_florale: 1 },
+  },
+  {
+    id: 'herboristerie', titre: 'Le jardin des simples',
+    texte: 'Avec le bois et les pétales des cerisiers, on peut relever l’Herboristerie, à l’est de la place.',
+    objectif: 'Terminer l’étape 1 de l’Herboristerie',
+    condition: { type: 'chantier', chantier: 'herboristerie', etape: 1 }, recompense: { eclat: 5 },
+  },
+  {
+    id: 'scierie', titre: 'La roue de la Scierie',
+    texte: 'La Scierie, à l’ouest, nous donnerait du papier. Il faudra du bois, de la pierre taillée et des cordes.',
+    objectif: 'Terminer l’étape 1 de la Scierie',
+    condition: { type: 'chantier', chantier: 'scierie', etape: 1 }, recompense: { eclat: 5 },
+  },
+  {
+    id: 'echoppe', titre: 'La boutique de Noisette',
+    texte: 'Noisette, l’écureuil du comptoir, a tout gardé : graines, outils, bibelots. Relève son comptoir près du port ! Elle t’achètera tes surplus et te vendra ce qui te manque.',
+    objectif: 'Relever le comptoir de l’Échoppe',
+    condition: { type: 'chantier', chantier: 'echoppe', etape: 1 }, recompense: { eclat: 8 },
+  },
+  {
+    id: 'pierre_songes', titre: 'La Pierre des songes',
+    texte: 'La nuit, j’entends le Bourg rêver… et ses rêves ont peur. À l’Autel des portails, taille une Pierre des songes avec de la pierre taillée, un fragment runique et un peu d’essence florale, puis pose-la sur la place.',
+    objectif: 'Poser la Pierre des songes dans le Bourg',
+    condition: { type: 'meuble', meuble: 'pierre_songes', n: 1 }, recompense: { eclat: 3 },
+  },
+  {
+    id: 'premier_songe', titre: 'Le premier songe',
+    texte: 'Touche la Pierre et endors-toi. Dans les Songes, tes sorts partent tout seuls : déplace-toi, ramasse les fragments de lumière et tiens bon. Tu ne risques rien : au pire, tu te réveilles avec ce que tu as gagné.',
+    objectif: 'Terminer un songe',
+    condition: { type: 'songe', n: 1 }, recompense: { poussiere_songe: 10 },
+  },
+  {
+    id: 'bibliotheque', titre: 'Les rayonnages',
+    texte: 'Les fragments runiques se cachent dans les décombres et les vieilles souches. Rapporte-en trois, avec des bougies, pour rouvrir la Bibliothèque.',
+    objectif: 'Terminer l’étape 1 de la Bibliothèque',
+    condition: { type: 'chantier', chantier: 'bibliotheque', etape: 1 }, recompense: { eclat: 5 },
+  },
+  {
+    id: 'cle_brumes', titre: 'Vers les Brumes',
+    texte: 'Trois essences florales, deux bougies et un fragment runique : à l’Autel des portails, tu pourras forger la Clé des Brumes.',
+    objectif: 'Fabriquer la Clé des Brumes',
+    condition: { type: 'posseder', objets: { cle_brumes: 1 } }, recompense: { eclat: 5 },
+  },
+  {
+    id: 'brumes', titre: 'La Forêt des Brumes',
+    texte: 'La clé est prête ! Le portail juste à droite de celui des Cerisiers mène à la Forêt des Brumes. Là-bas, c’est l’automne pour toujours.',
+    objectif: 'Visiter la Forêt des Brumes',
+    condition: { type: 'visiter', royaume: 'brumes' }, recompense: { eclat: 3 },
+  },
+  {
+    id: 'esprits', titre: 'Les esprits égarés',
+    texte: 'Dans la brume flottent des esprits qui ont oublié leur nom. Ils n’ont rien de méchant, juste un peu de chagrin. Apaise-en trois avec ton souffle : ils te laisseront de l’essence spectrale.',
+    objectif: 'Apaiser 3 esprits égarés',
+    condition: { type: 'apaise', n: 3, creature: 'esprit_brumes' }, recompense: { tisane_florale: 1 },
+  },
+  {
+    id: 'soie', titre: 'Le fil des Brumes',
+    texte: 'Les toiles et les cocons des Brumes donnent une soie très solide. Rapporte-en six : l’Atelier de tissage, à l’ouest de la place, n’attend qu’elle.',
+    objectif: 'Avoir 6 soies d’araignée',
+    condition: { type: 'posseder', objets: { soie: 6 } }, recompense: { eclat: 3 },
+  },
+  {
+    id: 'tissage', titre: 'Le métier à tisser',
+    texte: 'Des planches, des cordes et ta soie : le vieux métier à tisser peut reprendre du service.',
+    objectif: 'Terminer l’étape 1 de l’Atelier de tissage',
+    condition: { type: 'chantier', chantier: 'tissage', etape: 1 }, recompense: { eclat: 5 },
+  },
+  {
+    id: 'encre', titre: 'L’encre violette',
+    texte: 'Les champignons brumeux, pressés avec une feuille d’ambre, donnent une encre violette. Prépares-en deux à l’Herboristerie : la Bibliothèque en aura besoin.',
+    objectif: 'Fabriquer 2 encres',
+    condition: { type: 'fabrique', recette: 'encre', n: 2 }, recompense: { eclat: 3 },
+  },
+  {
+    id: 'grimoires', titre: 'Les grimoires',
+    texte: 'Avec du papier, de l’encre et un peu d’essence spectrale, les grimoires de la Bibliothèque peuvent être réécrits. Les reliques se laisseront trouver plus facilement.',
+    objectif: 'Terminer l’étape 2 de la Bibliothèque',
+    condition: { type: 'chantier', chantier: 'bibliotheque', etape: 2 }, recompense: { eclat: 8 },
+  },
+  {
+    id: 'cle_mines', titre: 'Vers les Mines',
+    texte: 'Quatre bois spectraux, trois torches, trois essences spectrales et deux fragments runiques : la Clé des Mines s’assemble à l’Autel. Les Mines dorment encore un peu… mais la clé, elle, peut déjà t’attendre.',
+    objectif: 'Fabriquer la Clé des Mines',
+    condition: { type: 'posseder', objets: { cle_mines: 1 } }, recompense: { eclat: 5 },
+  },
+  {
+    id: 'mines', titre: 'Les Mines Profondes',
+    texte: 'Le portail des Mines s’ouvre sur des galeries qu’on voit de côté, comme une coupe dans la montagne. Là-bas : flèches ou Q/D pour courir, Espace pour sauter, haut et bas pour grimper aux échelles, E pour creuser. Descends d’étage en étage : les filons rares dorment tout au fond.',
+    objectif: 'Visiter les Mines Profondes',
+    condition: { type: 'visiter', royaume: 'mines' }, recompense: { eclat: 3 },
+  },
+  {
+    id: 'chauves_souris', titre: 'Les veilleuses des galeries',
+    texte: 'Des chauves-souris turquoise tournent dans les galeries depuis que les lanternes faiblissent. Apaise-en trois : leur essence tellurique garde la mémoire de la pierre.',
+    objectif: 'Apaiser 3 chauves-souris des galeries',
+    condition: { type: 'apaise', n: 3, creature: 'chauve_souris' }, recompense: { tisane_florale: 1 },
+  },
+  {
+    id: 'charbon_cuivre', titre: 'Du charbon et du cuivre',
+    texte: 'La Forge du Bourg est froide depuis l’extinction. Pour rallumer son foyer, il faut dix morceaux de charbon et six de minerai de cuivre. Ta pioche de pierre suffit pour ces filons tendres.',
+    objectif: 'Avoir 10 charbons et 6 minerais de cuivre',
+    condition: { type: 'posseder', objets: { charbon: 10, minerai_cuivre: 6 } }, recompense: { eclat: 4 },
+  },
+  {
+    id: 'forge', titre: 'Le foyer de forge',
+    texte: 'Avec de la pierre taillée, quelques planches, ton charbon et ton cuivre, la Forge peut reprendre vie, à l’est de la place.',
+    objectif: 'Terminer l’étape 1 de la Forge',
+    condition: { type: 'chantier', chantier: 'forge', etape: 1 }, recompense: { eclat: 6 },
+  },
+  {
+    id: 'lingots', titre: 'Premiers lingots',
+    texte: 'La Forge fond le minerai avec un peu de charbon. Coule deux lingots de cuivre : ta pioche en aura besoin pour devenir plus dure.',
+    objectif: 'Fabriquer 2 lingots de cuivre',
+    condition: { type: 'fabrique', recette: 'lingot_cuivre', n: 2 }, recompense: { eclat: 4 },
+  },
+  {
+    id: 'pioche_cuivre', titre: 'Une pioche de cuivre',
+    texte: 'Le fer ne cède pas à la pierre. À la Forge, renforce ta pioche de pierre avec trois lingots de cuivre et une planche : elle deviendra une pioche de cuivre.',
+    objectif: 'Avoir une pioche de cuivre',
+    condition: { type: 'posseder', objets: { pioche_cuivre: 1 } }, recompense: { eclat: 4 },
+  },
+  {
+    id: 'fer', titre: 'Le fer des profondeurs',
+    texte: 'Avec ta nouvelle pioche, la porte au bas des Galeries hautes s’ouvrira : en dessous, les Veines rouillées regorgent de fer. Rapporte six minerais de fer, la Forge en fera des lingots.',
+    objectif: 'Avoir 6 minerais de fer',
+    condition: { type: 'posseder', objets: { minerai_fer: 6 } }, recompense: { eclat: 4 },
+  },
+  {
+    id: 'lampe', titre: 'Une lampe pour les profondeurs',
+    texte: 'Au bas des Veines rouillées, une porte ouvre sur les Grottes d’encre : un noir si complet qu’on n’y descend pas à tâtons. À la Forge, fabrique une lampe de mineur avec un lingot de fer, deux bougies et une corde. L’or, les géodes et le quartz t’attendent en bas.',
+    objectif: 'Avoir une lampe de mineur',
+    condition: { type: 'posseder', objets: { lampe_mineur: 1 } }, recompense: { eclat: 4 },
+  },
+  {
+    id: 'cle_givre', titre: 'Vers la Toundra',
+    texte: 'Trois essences telluriques, deux lingots de fer et deux fragments runiques : la Clé de Givre s’assemble à l’Autel. Elle ouvre le portail bleu du cercle, celui où le vent sent la neige.',
+    objectif: 'Fabriquer la Clé de Givre',
+    condition: { type: 'posseder', objets: { cle_givre: 1 } }, recompense: { eclat: 5 },
+  },
+  {
+    id: 'toundra', titre: 'La Toundra Givrée',
+    texte: 'Derrière le portail bleu, une toundra où la neige tombe vers le ciel. Les braseros de ses gardiens sont tous éteints depuis la longue nuit. Va voir de tes propres yeux, et salue Flocon s’il est encore là.',
+    objectif: 'Entrer dans la Toundra Givrée',
+    condition: { type: 'visiter', royaume: 'givre' }, recompense: { eclat: 4 },
+  },
+  {
+    id: 'braseros', titre: 'Rallumer les braseros',
+    texte: 'Cinq braseros veillaient sur la Toundra. Deux charbons et deux bûches de pin suffisent à en ranimer un. Rallumes-en trois : leur chaleur réveillera la mémoire du givre.',
+    objectif: 'Rallumer 3 braseros',
+    condition: { type: 'braseros', n: 3 }, recompense: { eclat: 5, essence_givre: 1 },
+  },
+  {
+    id: 'cle_rivage', titre: 'Vers le Rivage',
+    texte: 'Trois essences de givre, deux cristaux, quatre glaces pures et trois fragments runiques : la Clé du Rivage se forge à l’Autel. Au-delà, la marée cache un port plus ancien que le Bourg.',
+    objectif: 'Fabriquer la Clé du Rivage',
+    condition: { type: 'posseder', objets: { cle_rivage: 1 } }, recompense: { eclat: 5 },
+  },
+  {
+    id: 'rivage', titre: 'Le Rivage Englouti',
+    texte: 'Du sable blond, des palmiers… et une mer qui respire : toutes les quelques minutes, la marée se retire et découvre l’estran. Va voir ce qu’elle laisse derrière elle.',
+    objectif: 'Entrer dans le Rivage Englouti',
+    condition: { type: 'visiter', royaume: 'rivage' }, recompense: { eclat: 4 },
+  },
+  {
+    id: 'coque', titre: 'Ce que la marée découvre',
+    texte: 'Le Lumen, le dernier navire du port, s’est échoué sur le Rivage. Une hache de fer viendra à bout de son bois noyé : sa cale a peut-être gardé quelque chose.',
+    objectif: 'Ouvrir la Coque du Lumen',
+    condition: { type: 'passage', passage: 'coque' }, recompense: { eclat: 6 },
+  },
+  {
+    id: 'port', titre: 'Le Port renaît',
+    texte: 'Le Capitaine Bigorneau rêve de revoir des voiles au Bourg. Sur la côte sud, les pilotis du vieux port attendent : bâtis-y le ponton.',
+    objectif: 'Restaurer le ponton du Port',
+    condition: { type: 'chantier', chantier: 'port', etape: 1 }, recompense: { eclat: 6 },
+  },
+  {
+    id: 'cle_astrale', titre: 'Vers la Plaine Astrale',
+    texte: 'L’Observatoire restauré sait lire le ciel : trois essences marines, deux perles, un lingot d’or et un parchemin runique y donnent la Clé Astrale. La Plaine dort encore… mais la clé peut déjà t’attendre.',
+    objectif: 'Fabriquer la Clé Astrale',
+    condition: { type: 'posseder', objets: { cle_astrale: 1 } }, recompense: { eclat: 6 },
+  },
+];

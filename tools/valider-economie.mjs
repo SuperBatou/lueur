@@ -1,0 +1,510 @@
+// Vérifie que l'économie de Lueur reste cohérente. Lancer : npm run check:eco
+// 1. Toutes les références pointent vers quelque chose qui existe.
+// 2. Chaque ressource a au moins une source et au moins un usage (sauf tisanes, clés, reliques, collections).
+// 3. Simulation de progression : depuis le Bourg, tout le contenu doit être atteignable, sans cercle vicieux.
+//    Un gisement ne donne rien tant que l'outil de son palier n'est pas fabricable (ex. pas de fer sans pioche de cuivre).
+import { RESSOURCES, RESSOURCE } from '../src/data/ressources.ts';
+import { RECETTES, STATIONS } from '../src/data/recettes.ts';
+import { ROYAUMES, GISEMENTS, CREATURES, RELIQUES, GISEMENT, DECORS } from '../src/data/monde.ts';
+import { existsSync } from 'node:fs';
+import { CHANTIERS } from '../src/data/chantiers.ts';
+import { MODELES_JOURNALIERS, QUETES_PRINCIPALES, PALIERS_SERIE } from '../src/data/quetes.ts';
+import { OUTIL_DU_METIER, outilDe } from '../src/data/outils.ts';
+import { PASSAGES, PASSAGE } from '../src/data/passages.ts';
+import { PALIERS_MINES, NB_ETAGES_MINES, palierDeLEtage } from '../src/data/mines.ts';
+import { genererCarte } from '../src/monde/carte.ts';
+import { MEUBLES, MEUBLE, CHARME_MAX_EXEMPLAIRES } from '../src/data/meubles.ts';
+import { PNJS, PNJ, QUETES_SECONDAIRES, QUETE_SECONDAIRE, EPINGLES_MAX } from '../src/data/pnj.ts';
+import { EQUIPEMENTS, SORT, SAVOIR, SAVOIRS, OMBRES, OMBRE, SONGES, plancheOmbre } from '../src/data/songes.ts';
+import { ANNEAUX, ETOILES, ETOILE, FIGURES, LIENS, VOISINS, coutEtoile } from '../src/data/constellation.ts';
+import { readFileSync } from 'node:fs';
+import { ACHATS, TROCS, VITRINE } from '../src/data/echoppe.ts';
+import { AMELIORATIONS, EAUX, LIGNE_PAR_CANNE, POISSONS_ETANG } from '../src/data/peche.ts';
+import { BRASERO } from '../src/data/givre.ts';
+import { NIVEAUX_MAISON, MURS, SOLS } from '../src/data/maison.ts';
+import { HEROS } from '../src/data/heros.ts';
+
+const erreurs = [];
+const avertissements = [];
+const err = (m) => erreurs.push(m);
+const warn = (m) => avertissements.push(m);
+const existe = (id, ou) => { if (!RESSOURCE[id]) err(`${ou} : ressource inconnue « ${id} »`); };
+
+// ── 1. Références ──
+const ids = new Set();
+for (const r of RESSOURCES) {
+  if (ids.has(r.id)) err(`ressource en double : ${r.id}`);
+  ids.add(r.id);
+  if (r.icone < 0 || r.icone >= 16 * 27) err(`${r.id} : icône ${r.icone} hors de la planche`);
+  if (r.retro && !r.retro.every((n) => Number.isInteger(n) && n >= 0 && n < 32)) err(`${r.id} : icône rétro ${r.retro} hors de la planche`);
+}
+for (const rc of RECETTES) {
+  existe(rc.produit, `recette ${rc.id}`);
+  for (const e of Object.keys(rc.entrees)) existe(e, `recette ${rc.id}`);
+  if (!STATIONS[rc.station]) err(`recette ${rc.id} : station inconnue ${rc.station}`);
+  if (rc.entrees[rc.produit]) err(`recette ${rc.id} : le produit est aussi une entrée`);
+}
+for (const g of GISEMENTS) {
+  for (const b of g.butin) existe(b.ressource, `gisement ${g.id}`);
+  for (const b of g.rares ?? []) existe(b.ressource, `gisement ${g.id}`);
+}
+for (const c of CREATURES) existe(c.essence, `créature ${c.id}`);
+for (const rel of RELIQUES) {
+  existe(rel.id, 'relique');
+  if (!GISEMENT[rel.source]) err(`relique ${rel.id} : gisement inconnu ${rel.source}`);
+  else if (GISEMENT[rel.source].royaume !== rel.royaume) err(`relique ${rel.id} : son gisement n'est pas dans son royaume`);
+}
+for (const ch of CHANTIERS) for (const et of ch.etapes) for (const id of Object.keys(et.cout)) existe(id, `chantier ${ch.id}`);
+for (const m of MODELES_JOURNALIERS) {
+  if (m.type === 'recolter') existe(m.ressource, 'quête journalière');
+  if (m.type === 'fabriquer' && !RECETTES.find((r) => r.id === m.recette)) err(`quête journalière : recette inconnue ${m.recette}`);
+}
+for (const q of QUETES_PRINCIPALES) {
+  for (const id of Object.keys(q.recompense)) existe(id, `quête ${q.id}`);
+  if (q.condition.type === 'posseder') for (const id of Object.keys(q.condition.objets)) existe(id, `quête ${q.id}`);
+  if (q.condition.type === 'passage' && !PASSAGE[q.condition.passage]) err(`quête ${q.id} : passage inconnu ${q.condition.passage}`);
+  if (q.condition.type === 'meuble' && q.condition.meuble && !MEUBLE[q.condition.meuble]) err(`quête ${q.id} : meuble inconnu ${q.condition.meuble}`);
+}
+for (const p of PALIERS_SERIE) for (const id of Object.keys(p.recompense)) existe(id, 'palier de série');
+for (const roy of ROYAUMES) if (!RESSOURCE[roy.essence]) err(`royaume ${roy.id} : essence inconnue`);
+
+// Graphismes : un royaume jouable n'utilise que des planches présentes dans public/assets.
+// Les planches « s4m_x » viennent de public/assets/s4m/x.png, les autres de public/assets/sprout/.
+const planche = (cle) => cle.startsWith('s4m_') ? existsSync(`public/assets/s4m/${cle.slice(4)}.png`)
+  : cle.startsWith('solaria_') ? existsSync(`public/assets/solaria/${cle.slice(8)}.png`)
+  : cle.startsWith('toundra_') ? existsSync(`public/assets/toundra/${cle.slice(8)}.png`)
+  : cle.startsWith('ocean_') ? existsSync(`public/assets/ocean/${cle.slice(6)}.png`)
+  : cle.startsWith('has_') ? existsSync(`public/assets/has/${cle.slice(4)}.png`) || existsSync(`public/assets/has/elementaire_${cle.slice(4)}.png`)
+  : existsSync(`public/assets/sprout/${cle}.png`);
+for (const c of CHANTIERS) if (!c.forme && c.sprite.px && !planche(c.sprite.cle)) err(`chantier ${c.id} : planche absente « ${c.sprite.cle} »`);
+for (const n of NIVEAUX_MAISON) if (!planche(n.vue.cle)) err(`maison ${n.nom} : planche absente « ${n.vue.cle} »`);
+for (const h of HEROS) if (!existsSync(`public/${h.portrait}`) || (h.id !== 'lapin' && !existsSync(`public/assets/heros/${h.id}.png`))) err(`héros ${h.id} : planche absente`);
+// Échoppe, maison, pêche : références.
+for (const a of ACHATS) existe(a.ressource, 'Échoppe (achat)');
+for (const x of TROCS) for (const id of [...Object.keys(x.donne), ...Object.keys(x.recoit)]) existe(id, `troc ${x.id}`);
+for (const v of VITRINE) {
+  if (v.type === 'meuble') { existe(v.id, 'vitrine'); if (!MEUBLE[v.id]) err(`vitrine : ${v.id} n'est pas un meuble`); }
+  else if (![...MURS, ...SOLS].some((d) => d.id === v.id)) err(`vitrine : décoration inconnue ${v.id}`);
+}
+for (const e of Object.values(EAUX)) {
+  for (const f of e.poissons) { existe(f.id, e.nom); if (f.min >= f.max) err(`${e.nom} : ${f.id} bande de profondeur vide`); }
+  for (const r of e.recompenses) { if (r.especes > e.poissons.length) err(`${e.nom} : récompense à ${r.especes} espèces, il n’y en a que ${e.poissons.length}`); for (const id of Object.keys(r.objets)) existe(id, e.pecheur.nom); }
+}
+for (const id of [...Object.keys(BRASERO.cout), ...Object.keys(BRASERO.gain), ...Object.keys(BRASERO.tous)]) existe(id, 'braseros');
+for (const r of RESSOURCES) if (r.ocean && (r.ocean[0] < 0 || r.ocean[0] > 4 || r.ocean[1] < 0 || r.ocean[1] > 9)) err(`${r.id} : icône de l’Ocean Pack hors planche`);
+for (const a of AMELIORATIONS) for (const c of a.couts) for (const id of Object.keys(c)) existe(id, `amélioration ${a.id}`);
+for (const n of NIVEAUX_MAISON) for (const id of Object.keys(n.cout)) existe(id, `maison ${n.nom}`);
+const jouables = new Set(ROYAUMES.filter((r) => r.jouable).map((r) => r.id));
+for (const g of GISEMENTS) if (jouables.has(g.royaume)) {
+  for (const s of [g.sprite, g.epuise].filter(Boolean)) if (!planche(s.cle)) err(`gisement ${g.id} : planche absente « ${s.cle} »`);
+}
+for (const d of DECORS) if (!planche(d.sprite.cle)) err(`décor ${d.royaume} : planche absente « ${d.sprite.cle} »`);
+for (const c of CREATURES) if (jouables.has(c.royaume) && !planche(c.visuel.cle)) err(`créature ${c.id} : planche absente « ${c.visuel.cle} »`);
+for (const c of CHANTIERS) for (const d of c.decors ?? []) if (!planche(d.sprite.cle)) err(`chantier ${c.id} : planche de décor absente « ${d.sprite.cle} »`);
+for (const r of ROYAUMES) if (r.jouable && !planche(r.sol)) err(`royaume ${r.id} : sol absent « ${r.sol} »`);
+
+// Habitants : un habitant actif a son sprite, sa maisonnette et de quoi parler ; un habitant prévu dit où trouver le sien.
+const idsPnj = new Set();
+for (const p of PNJS) {
+  if (idsPnj.has(p.id)) err(`habitant en double : ${p.id}`);
+  idsPnj.add(p.id);
+  if (!ROYAUMES.find((r) => r.id === p.royaume)) err(`habitant ${p.id} : royaume inconnu ${p.royaume}`);
+  if (p.actif) {
+    if (!p.visuel || !(p.visuel.chemin ? existsSync(`public/assets/${p.visuel.chemin}`) : planche(p.visuel.cle))) err(`habitant ${p.id} : planche absente`);
+    else if (p.visuel.repos.some((f) => f < 0 || f >= (p.visuel.feuille[0] / p.visuel.l) * (p.visuel.feuille[1] / p.visuel.h))) err(`habitant ${p.id} : image d'attente hors de la planche`);
+    if (p.maison === undefined || p.maison < 0 || p.maison > 8) err(`habitant ${p.id} : maisonnette 0 à 8 attendue`);
+    if (!p.desc || !p.bavardages.length) err(`habitant ${p.id} : description ou bavardages manquants`);
+    if (!jouables.has(p.royaume)) err(`habitant ${p.id} : actif dans un royaume pas encore jouable`);
+  } else if (!p.source) err(`habitant prévu ${p.id} : indique où trouver son sprite (source)`);
+}
+if (!existsSync('public/assets/sprout/maisonnettes.png')) err('planche des maisonnettes absente');
+// Chaque habitant actif doit trouver la place de sa maisonnette, sur n'importe quelle île.
+for (const roy of new Set(PNJS.filter((p) => p.actif).map((p) => p.royaume))) {
+  const attendus = PNJS.filter((p) => p.actif && p.royaume === roy).length;
+  let ratees = 0, dist = 0;
+  for (let s = 1; s <= 25; s++) {
+    const c = genererCarte(roy, s * 104729 + 7);
+    if (c.maisons.length < attendus) ratees++;
+    for (const m of c.maisons) dist = Math.max(dist, Math.hypot(m.tx - c.l / 2, m.ty - c.h / 2));
+  }
+  if (ratees) err(`maisonnettes (${roy}) : pas de place sur ${ratees} île(s) sur 25`);
+  if (dist > 30) warn(`maisonnettes (${roy}) : une maisonnette à ${dist.toFixed(0)} cases du centre`);
+}
+if (EPINGLES_MAX < 1) err('EPINGLES_MAX doit valoir au moins 1');
+// Quêtes secondaires : références, chaînes sans boucle, objectifs atteignables en théorie.
+const charmeMax = MEUBLES.reduce((s, m) => s + (m.charme ?? 0) * CHARME_MAX_EXEMPLAIRES, 0);
+for (const q of QUETES_SECONDAIRES) {
+  const ou = `quête secondaire ${q.id}`;
+  if (!PNJ[q.pnj]) { err(`${ou} : habitant inconnu ${q.pnj}`); continue; }
+  if (!PNJ[q.pnj].actif) err(`${ou} : son habitant n'est pas encore actif`);
+  if (q.apres && !QUETE_SECONDAIRE[q.apres]) err(`${ou} : quête précédente inconnue ${q.apres}`);
+  if (q.apres && QUETE_SECONDAIRE[q.apres]?.pnj !== q.pnj) err(`${ou} : la quête précédente doit venir du même habitant`);
+  for (const id of Object.keys(q.recompense)) existe(id, ou);
+  const o = q.objectif;
+  if (o.type === 'livrer') for (const id of Object.keys(o.objets)) existe(id, ou);
+  if (o.type === 'recolter') existe(o.ressource, ou);
+  if (o.type === 'fabriquer' && !RECETTES.find((r) => r.id === o.recette)) err(`${ou} : recette inconnue ${o.recette}`);
+  if (o.type === 'meuble' && o.meuble && !MEUBLE[o.meuble]) err(`${ou} : meuble inconnu ${o.meuble}`);
+  if (o.type === 'apaiser' && o.creature && !CREATURES.find((c) => c.id === o.creature)) err(`${ou} : créature inconnue ${o.creature}`);
+  if (o.type === 'charme' && o.n > charmeMax) err(`${ou} : Charme ${o.n} impossible (maximum ${charmeMax})`);
+  if (o.type === 'relique' && o.n > RELIQUES.length) err(`${ou} : seulement ${RELIQUES.length} reliques`);
+  if (o.type === 'codex' && o.n > RESSOURCES.filter((r) => r.categorie !== 'relique').length) err(`${ou} : le Codex n'a pas ${o.n} matières`);
+  if (!q.demande || !q.rappel || !q.merci) err(`${ou} : texte manquant`);
+  const vu = new Set([q.id]);
+  for (let x = q; x?.apres; x = QUETE_SECONDAIRE[x.apres]) { if (vu.has(x.apres)) { err(`${ou} : chaîne de quêtes en boucle`); break; } vu.add(x.apres); }
+}
+
+// Outils : chaque palier demandé existe, et chaque outil est bien rangé dans la catégorie « outil ».
+for (const r of RESSOURCES) {
+  if ((r.categorie === 'outil') !== !!r.outil) err(`${r.id} : un outil doit avoir la catégorie « outil » et un champ « outil »`);
+}
+for (const g of GISEMENTS) {
+  if (!g.outil) continue;
+  const type = OUTIL_DU_METIER[g.metier];
+  if (!type) err(`gisement ${g.id} : le métier ${g.metier} n'a pas d'outil, « outil: ${g.outil} » n'a pas de sens`);
+  else if (!outilDe(type, g.outil)) err(`gisement ${g.id} : aucun outil « ${type} » de palier ${g.outil}`);
+}
+
+// Meubles : chaque meuble est une ressource « meuble » qui pointe vers sa case de la planche, et inversement.
+for (const m of MEUBLES) {
+  const r = RESSOURCE[m.id];
+  if (!r) { err(`meuble ${m.id} : aucune ressource de ce nom`); continue; }
+  if (r.categorie !== 'meuble') err(`meuble ${m.id} : la ressource doit avoir la catégorie « meuble »`);
+  if (r.meuble !== m.cadre) err(`meuble ${m.id} : case ${r.meuble} dans ressources.ts, ${m.cadre} dans meubles.ts`);
+  if (m.usage?.type === 'production') existe(m.usage.ressource, `meuble ${m.id}`);
+  if (!(m.pieds.l >= 1 && m.pieds.h >= 1)) err(`meuble ${m.id} : emprise invalide`);
+}
+for (const r of RESSOURCES) if (r.categorie === 'meuble' && !MEUBLE[r.id]) err(`${r.id} : ressource « meuble » sans entrée dans meubles.ts`);
+for (const f of ['public/assets/sprout/meubles.png', 'public/assets/icones/meubles.png', 'public/assets/songes/sol.png']) if (!existsSync(f)) err(`planche absente : ${f}`);
+
+// Songes : équipements, grimoires, savoirs, Constellation et Ombres.
+for (const [id, e] of Object.entries(EQUIPEMENTS)) {
+  existe(id, 'équipement des Songes');
+  if (RESSOURCE[id] && RESSOURCE[id].categorie !== 'arcane') err(`${id} : un équipement des Songes doit avoir la catégorie « arcane »`);
+  if (e.sort && !SORT[e.sort]) err(`${id} : sort inconnu ${e.sort}`);
+}
+const objetsDuCiel = new Set(ANNEAUX.map((a) => a.objet).filter(Boolean));
+for (const r of RESSOURCES) if (r.categorie === 'arcane' && !EQUIPEMENTS[r.id] && !objetsDuCiel.has(r.id)) err(`${r.id} : objet « arcane » qui ne s'équipe nulle part et n'ouvre aucun anneau du ciel`);
+for (const rc of RECETTES) if (rc.savoir && !SAVOIR[rc.savoir]) err(`recette ${rc.id} : savoir inconnu ${rc.savoir}`);
+for (const o of OMBRES) {
+  if (o.planche && (!OMBRE[o.planche] || OMBRE[o.planche].planche)) err(`Ombre ${o.id} : reprend une planche inconnue « ${o.planche} »`);
+  if (!existsSync(`public/assets/songes/${plancheOmbre(o)}.png`)) err(`Ombre ${o.id} : planche absente`);
+  for (const m of o.motifs ?? []) if (m.type === 'invocation' && (!OMBRE[m.ombre] || OMBRE[m.ombre].boss)) err(`boss ${o.id} : invoque une Ombre inconnue ${m.ombre}`);
+  if (o.motifs && !o.boss) err(`Ombre ${o.id} : seuls les boss ont des motifs`);
+}
+// Les quatre songes : pierre, salle, vagues, boss, et la chaîne des pierres (chaque boss donne le savoir de la pierre suivante).
+const cadresDonjon = existsSync('public/assets/songes/donjon.json') ? JSON.parse(readFileSync('public/assets/songes/donjon.json', 'utf-8')).frames : {};
+if (!Object.keys(cadresDonjon).length) err('atlas des Songes absent : public/assets/songes/donjon.json');
+for (const f of ['floor_1', 'wall_mid', 'wall_top_mid', 'column', 'crate', 'wall_fountain_top_1', 'wall_fountain_mid_blue_anim_f0', 'wall_edge_mid_left', 'wall_left']) if (!cadresDonjon[f]) err(`atlas des Songes : image « ${f} » absente`);
+SONGES.forEach((s, i) => {
+  const m = MEUBLE[s.pierre];
+  if (!m || m.usage?.type !== 'songes' || m.usage.songe !== s.id) err(`songe ${s.id} : la pierre ${s.pierre} doit être un meuble qui ouvre ce songe`);
+  if (MEUBLES.filter((x) => x.usage?.type === 'songes' && x.usage.songe === s.id).length !== 1) err(`songe ${s.id} : il faut exactement une pierre`);
+  for (const v of s.vagues) for (const id of v.ombres) if (!OMBRE[id] || OMBRE[id].boss || OMBRE[id].majeure) err(`songe ${s.id}, vague ${v.de}s : Ombre ordinaire inconnue ${id}`);
+  for (let k = 1; k < s.vagues.length; k++) if (s.vagues[k].de !== s.vagues[k - 1].a) err(`songe ${s.id} : trou ou chevauchement entre les vagues ${k - 1} et ${k}`);
+  for (const mj of s.majeures) if (!OMBRE[mj.id]?.majeure) err(`songe ${s.id} : Ombre majeure ${mj.id} inconnue ou pas « majeure »`);
+  if (!OMBRE[s.boss]?.boss) err(`songe ${s.id} : boss inconnu ${s.boss}`);
+  if (s.majeures.some((mj) => mj.t >= s.tempsBoss)) warn(`songe ${s.id} : une Ombre majeure arrive après le boss`);
+  for (const id of Object.keys(s.recompense)) existe(id, `songe ${s.id} (récompense du boss)`);
+  for (const d of s.theme.decors) if (!cadresDonjon[d.cadre]) err(`songe ${s.id} : décor « ${d.cadre} » absent de l'atlas`);
+  for (const b of s.theme.bannieres) if (!cadresDonjon[`wall_banner_${b}`]) err(`songe ${s.id} : bannière ${b} absente`);
+  if (s.difficulte !== i + 1) warn(`songe ${s.id} : difficulté ${s.difficulte} hors de l'ordre de la liste`);
+  if (!SAVOIRS.some((sv) => sv.condition.type === 'boss' && sv.condition.songe === s.id)) err(`songe ${s.id} : aucun savoir pour la victoire sur son boss`);
+  const rc = RECETTES.find((r) => r.produit === s.pierre);
+  if (!rc) err(`songe ${s.id} : la pierre ${s.pierre} ne se fabrique nulle part`);
+  else if (i > 0) {
+    const sv = SAVOIR[rc.savoir];
+    if (!sv || sv.condition.type !== 'boss' || sv.condition.songe !== SONGES[i - 1].id) err(`songe ${s.id} : sa pierre doit s'apprendre en battant le boss du songe précédent (${SONGES[i - 1].id})`);
+  }
+});
+
+// La Constellation : un seul ciel d'un seul tenant, des effets connus, une clé par figure, des anneaux qui s'ouvrent.
+const EFFETS_CONNUS = new Set(['pv', 'pvPct', 'regen', 'protection', 'vitesse', 'esquive', 'degats', 'recharge', 'critique', 'zone', 'perce', 'projectiles', 'epines',
+  'aimant', 'xp', 'poussiere', 'chance', 'soin', 'choix', 'relances', 'sortsMax', 'passifsMax', 'niveauDepart', 'sorts', 'egide', 'secondeChance', 'moisson']);
+const idsEtoiles = new Set();
+for (const e of ETOILES) {
+  if (idsEtoiles.has(e.id)) err(`étoile en double : ${e.id}`);
+  idsEtoiles.add(e.id);
+  for (const k of Object.keys(e.effet)) if (!EFFETS_CONNUS.has(k)) err(`étoile ${e.id} : effet inconnu « ${k} »`);
+  for (const s of Object.keys(e.effet.sorts ?? {})) if (!SORT[s]) err(`étoile ${e.id} : sort inconnu ${s}`);
+  if (e.type !== 'origine' && !Object.keys(e.effet).length) err(`étoile ${e.id} : aucun effet`);
+  if (e.type !== 'origine' && !(VOISINS[e.id] ?? []).length) err(`étoile ${e.id} : isolée`);
+}
+for (const [a, b] of LIENS) if (!ETOILE[a] || !ETOILE[b]) err(`lien ${a}–${b} : étoile inconnue`);
+{
+  const vu = new Set(['origine']);
+  const file = ['origine'];
+  while (file.length) for (const v of VOISINS[file.shift()] ?? []) if (!vu.has(v)) { vu.add(v); file.push(v); }
+  const seules = ETOILES.filter((e) => !vu.has(e.id));
+  if (seules.length) err(`Constellation : ${seules.length} étoile(s) qu'on ne peut pas atteindre depuis le Bourg (${seules.slice(0, 4).map((e) => e.id).join(', ')}…)`);
+  // Chaque anneau doit s'atteindre en passant seulement par les anneaux déjà ouverts.
+  for (let a = 0; a < 3; a++) {
+    const ok = new Set(['origine']);
+    const f2 = ['origine'];
+    while (f2.length) for (const v of VOISINS[f2.shift()] ?? []) if (!ok.has(v) && ETOILE[v].anneau <= a) { ok.add(v); f2.push(v); }
+    const manquent = ETOILES.filter((e) => e.anneau <= a && !ok.has(e.id));
+    if (manquent.length) err(`Constellation : ${manquent.length} étoile(s) du ${ANNEAUX[a].nom} ne s'atteignent qu'en passant plus loin`);
+  }
+}
+for (const f of FIGURES) {
+  const cles = ETOILES.filter((e) => e.figure === f.id && e.type === 'cle');
+  if (cles.length !== 1) err(`figure ${f.id} : ${cles.length} étoile(s)-clé au lieu d'une`);
+  const noms = ETOILES.filter((e) => e.figure === f.id && e.type === 'notable').map((e) => e.nom);
+  if (new Set(noms).size !== noms.length) warn(`figure ${f.id} : deux notables portent le même nom`);
+}
+for (let i = 0; i < ETOILES.length; i++) for (let j = i + 1; j < ETOILES.length; j++) {
+  const a = ETOILES[i], b = ETOILES[j];
+  if (Math.hypot(a.x - b.x, a.y - b.y) < 30) err(`Constellation : ${a.id} et ${b.id} se touchent presque`);
+}
+for (const a of ANNEAUX) if (a.objet) { existe(a.objet, 'anneau du ciel'); if (!RECETTES.some((rc) => rc.produit === a.objet)) err(`${a.objet} : ouvre un anneau du ciel mais ne se fabrique pas`); }
+if (!MEUBLES.some((m) => m.usage?.type === 'ciel')) err('aucun meuble n’ouvre la carte du ciel');
+const prixCiel = ETOILES.reduce((n, e, i) => n + (coutEtoile(e, i).poussiere_songe ?? 0), 0);
+const sansSavoir = SAVOIRS.filter((s) => !RECETTES.some((rc) => rc.savoir === s.id));
+const infoSavoirs = sansSavoir.length ? `Savoirs de pur récit (aucune recette) : ${sansSavoir.map((s) => s.id).join(', ')}` : '';
+
+// Passages : références, coffre, contenu, et place réelle de chaque clairière sur des îles de graines variées.
+const metierDeOutil = (type) => Object.keys(OUTIL_DU_METIER).find((m) => OUTIL_DU_METIER[m] === type);
+for (const p of PASSAGES) {
+  if (!ROYAUMES.some((r) => r.id === p.royaume)) err(`passage ${p.id} : royaume inconnu ${p.royaume}`);
+  if ('outil' in p.requis) { if (!outilDe(p.requis.outil, p.requis.palier)) err(`passage ${p.id} : aucun outil « ${p.requis.outil} » de palier ${p.requis.palier}`); }
+  else existe(p.requis.objet, `passage ${p.id}`);
+  for (const id of Object.keys(p.coffre.objets)) existe(id, `coffre ${p.id}`);
+  if (!planche(p.coffre.sprite)) err(`passage ${p.id} : planche de coffre absente « ${p.coffre.sprite} »`);
+  for (const id of p.contenu ?? []) {
+    const g = GISEMENT[id];
+    if (!g) err(`passage ${p.id} : gisement inconnu ${id}`);
+    else if (g.royaume !== p.royaume) err(`passage ${p.id} : le gisement ${id} vient d'un autre royaume`);
+  }
+  if (p.forme === 'obscurite' && !(p.etageMin > 0)) err(`passage ${p.id} : une obscurité demande « etageMin » ≥ 1`);
+  if (p.forme === 'clairiere' && jouables.has(p.royaume)) {
+    let ratees = 0, incompletes = 0;
+    for (let s = 1; s <= 25; s++) {
+      const c = genererCarte(p.royaume, s * 104729 + 7).clairieres.find((x) => x.passage.id === p.id);
+      if (!c) ratees++;
+      else if (c.objets.length < (p.contenu ?? []).length) incompletes++;
+    }
+    if (ratees) err(`passage ${p.id} : pas de place pour la clairière sur ${ratees} île(s) sur 25`);
+    if (incompletes > 8) warn(`passage ${p.id} : contenu incomplet sur ${incompletes} île(s) sur 25`);
+  }
+}
+
+// ── 2. Sources et usages ──
+const sources = new Map();
+const usages = new Map();
+const ajoute = (m, id, quoi) => { if (!m.has(id)) m.set(id, []); m.get(id).push(quoi); };
+for (const g of GISEMENTS) {
+  for (const b of g.butin) ajoute(sources, b.ressource, `gisement ${g.id}`);
+  for (const b of g.rares ?? []) ajoute(sources, b.ressource, `gisement ${g.id} (rare)`);
+}
+for (const c of CREATURES) ajoute(sources, c.essence, `créature ${c.id}`);
+for (const rel of RELIQUES) ajoute(sources, rel.id, `relique dans ${rel.source}`);
+for (const rc of RECETTES) {
+  ajoute(sources, rc.produit, `recette ${rc.id}`);
+  for (const e of Object.keys(rc.entrees)) ajoute(usages, e, `recette ${rc.id}`);
+}
+ajoute(sources, 'eclat', 'quêtes');
+for (const v of VITRINE) if (v.type === 'meuble') ajoute(sources, v.id, 'vitrine de l’Échoppe');
+for (const x of TROCS) {
+  for (const id of Object.keys(x.recoit)) ajoute(sources, id, `troc ${x.id}`);
+  for (const id of Object.keys(x.donne)) ajoute(usages, id, `troc ${x.id}`);
+}
+for (const e of Object.values(EAUX)) {
+  for (const f of e.poissons) { ajoute(sources, f.id, `pêche (${e.nom})`); if (f.valeur) ajoute(usages, f.id, 'rachat à l’Échoppe'); }
+  for (const r of e.recompenses) for (const id of Object.keys(r.objets)) ajoute(sources, id, e.pecheur.nom);
+}
+// La canne règle la profondeur de la ligne : chaque palier sert.
+for (const r of RESSOURCES) if (r.outil && r.outil.type === OUTIL_DU_METIER.peche) ajoute(usages, r.id, 'pêche (profondeur de la ligne)');
+for (const id of Object.keys(BRASERO.cout)) ajoute(usages, id, 'braseros de la Toundra');
+for (const id of [...Object.keys(BRASERO.gain), ...Object.keys(BRASERO.tous)]) ajoute(sources, id, 'braseros de la Toundra');
+for (const a of AMELIORATIONS) for (const c of a.couts) for (const id of Object.keys(c)) ajoute(usages, id, `matériel de pêche (${a.id})`);
+for (const n of NIVEAUX_MAISON) for (const id of Object.keys(n.cout)) ajoute(usages, id, `maison (${n.nom})`);
+for (const ch of CHANTIERS) for (const et of ch.etapes) for (const id of Object.keys(et.cout)) ajoute(usages, id, `chantier ${ch.id}`);
+for (const roy of ROYAUMES) if (roy.ouverture?.type === 'objet') ajoute(usages, roy.ouverture.objet, `portail ${roy.id}`);
+for (const g of GISEMENTS) {
+  const outil = g.outil && OUTIL_DU_METIER[g.metier] ? outilDe(OUTIL_DU_METIER[g.metier], g.outil) : null;
+  if (outil) ajoute(usages, outil.id, `gisement ${g.id}`);
+}
+for (const m of MEUBLES) {
+  ajoute(usages, m.id, 'posé dans le Bourg');
+  if (m.usage?.type === 'production') ajoute(sources, m.usage.ressource, `meuble ${m.id}`);
+}
+for (const id of Object.keys(EQUIPEMENTS)) ajoute(usages, id, 'équipé dans les Songes');
+// Les Songes donnent poussière (Ombres), larmes (Ombres majeures) et cristal (Grand Cauchemar).
+for (const r of RESSOURCES) if (r.categorie === 'songe') ajoute(sources, r.id, 'les Songes');
+ajoute(usages, 'poussiere_songe', 'Constellation');
+ajoute(usages, 'larme_ombre', 'Constellation (notables)');
+ajoute(usages, 'cristal_reve', 'Constellation (étoiles-clés)');
+for (const a of ANNEAUX) if (a.objet) ajoute(usages, a.objet, `Lunette des songes (${a.nom})`);
+for (const q of QUETES_SECONDAIRES) {
+  for (const id of Object.keys(q.recompense)) ajoute(sources, id, `quête secondaire ${q.id}`);
+  if (q.objectif.type === 'livrer') for (const id of Object.keys(q.objectif.objets)) ajoute(usages, id, `quête secondaire ${q.id}`);
+}
+for (const p of PASSAGES) {
+  if ('objet' in p.requis) ajoute(usages, p.requis.objet, `passage ${p.id}`);
+  else ajoute(usages, outilDe(p.requis.outil, p.requis.palier)?.id, `passage ${p.id}`);
+  for (const id of Object.keys(p.coffre.objets)) ajoute(sources, id, `coffre ${p.id}`);
+}
+
+// Les portes des Mines : l'objet ou l'outil qui ouvre chaque palier sert à quelque chose.
+for (const [k, p] of PALIERS_MINES.entries()) {
+  if (!p.requis) continue;
+  if ('objet' in p.requis) { existe(p.requis.objet, `palier ${k} des Mines`); ajoute(usages, p.requis.objet, `porte du palier ${k} des Mines`); }
+  else if (!outilDe(p.requis.outil, p.requis.palier)) err(`palier ${k} des Mines : aucun outil « ${p.requis.outil} » de palier ${p.requis.palier}`);
+  else ajoute(usages, outilDe(p.requis.outil, p.requis.palier).id, `porte du palier ${k} des Mines`);
+}
+// Chaque palier a de quoi miner, et chaque filon des Mines a une tranche d'étages valable.
+for (const g of GISEMENTS.filter((x) => x.royaume === 'mines')) {
+  const min = g.etageMin ?? 0, max = g.etageMax ?? NB_ETAGES_MINES - 1;
+  if (min > max || max >= NB_ETAGES_MINES) err(`gisement ${g.id} : étages ${min} à ${max} hors des ${NB_ETAGES_MINES} étages des Mines`);
+}
+for (let k = 0; k < PALIERS_MINES.length; k++) {
+  const types = GISEMENTS.filter((g) => g.royaume === 'mines' && palierDeLEtage(g.etageMin ?? 0) <= k && palierDeLEtage(g.etageMax ?? NB_ETAGES_MINES - 1) >= k);
+  if (types.length < 3) err(`palier ${k} des Mines : seulement ${types.length} sortes de filons`);
+}
+
+const SANS_USAGE_OK = new Set(['tisane', 'relique', 'collection']);
+for (const r of RESSOURCES) {
+  if (!sources.has(r.id)) err(`${r.id} (${r.nom}) : aucune source`);
+  if (!usages.has(r.id) && !SANS_USAGE_OK.has(r.categorie)) err(`${r.id} (${r.nom}) : aucun usage`);
+  if (r.royaume && r.palier === 1 && r.categorie !== 'collection') {
+    const local = GISEMENTS.some((g) => g.royaume === r.royaume && [...g.butin, ...(g.rares ?? [])].some((b) => b.ressource === r.id));
+    if (!local) warn(`${r.id} : marqué « ${r.royaume} » mais aucun gisement de ce royaume ne le donne`);
+  }
+}
+
+// ── 3. Simulation de progression ──
+const dispo = new Set(['eclat']);
+const stations = new Set();
+const royaumes = new Set(['bourg']);
+const etapes = new Set();
+const passages = new Set();
+const secondaires = new Set();
+const ordre = [];
+let change = true;
+const especesAtteintes = {};
+const okCondition = (c) => !c
+  || (c.type === 'chantier' && etapes.has(`${c.chantier}:${c.etape}`))
+  || (c.type === 'objet' && dispo.has(c.objet))
+  || (c.type === 'royaume' && royaumes.has(c.royaume));
+const palierDispo = (metier) => {
+  const type = OUTIL_DU_METIER[metier];
+  if (!type) return Infinity; // pas d'outil pour ce métier : tout se récolte à mains nues
+  let p = 0;
+  for (const r of RESSOURCES) if (r.outil?.type === type && dispo.has(r.id)) p = Math.max(p, r.outil.palier);
+  return p;
+};
+// Gisements des étages encore dans le noir : rien tant que le passage « obscurité » n'est pas ouvert.
+// Dans les Mines, il faut aussi pouvoir franchir chaque porte jusqu'au palier du filon.
+const porteOk = (r) => !r || ('objet' in r ? dispo.has(r.objet) : palierDispo(metierDeOutil(r.outil)) >= r.palier);
+const dansLeNoir = (g) => PASSAGES.some((p) => p.forme === 'obscurite' && p.royaume === g.royaume && (g.etageMin ?? 0) >= p.etageMin && !passages.has(p.id))
+  || (g.royaume === 'mines' && PALIERS_MINES.slice(1, palierDeLEtage(g.etageMin ?? 0) + 1).some((p) => !porteOk(p.requis)));
+while (change) {
+  change = false;
+  const gagne = (id) => {
+    if (dispo.has(id)) return;
+    dispo.add(id); change = true;
+    if (RESSOURCE[id]?.categorie === 'outil') ordre.push(RESSOURCE[id].nom);
+  };
+  for (const g of GISEMENTS) {
+    if (royaumes.has(g.royaume) && (g.outil ?? 0) <= palierDispo(g.metier) && !dansLeNoir(g)) for (const b of [...g.butin, ...(g.rares ?? [])]) gagne(b.ressource);
+  }
+  for (const p of PASSAGES) {
+    if (passages.has(p.id) || !royaumes.has(p.royaume)) continue;
+    const ok = 'objet' in p.requis ? dispo.has(p.requis.objet) : palierDispo(metierDeOutil(p.requis.outil)) >= p.requis.palier;
+    if (!ok) continue;
+    passages.add(p.id); ordre.push(`lieu ${p.nom}`); change = true;
+    for (const id of Object.keys(p.coffre.objets)) gagne(id);
+  }
+  for (const c of CREATURES) if (royaumes.has(c.royaume)) gagne(c.essence);
+  for (const rel of RELIQUES) if (royaumes.has(rel.royaume)) gagne(rel.id);
+  // Une recette à savoir s'apprend dans les Songes : il faut d'abord une Pierre des songes.
+  for (const rc of RECETTES) if (stations.has(rc.station) && (!rc.savoir || dispo.has('pierre_songes')) && Object.keys(rc.entrees).every((e) => dispo.has(e))) gagne(rc.produit);
+  if (dispo.has('pierre_songes')) {
+    for (const r of RESSOURCES) if (r.categorie === 'songe') gagne(r.id);
+  }
+  for (const m of MEUBLES) if (m.usage?.type === 'production' && dispo.has(m.id)) gagne(m.usage.ressource);
+  // Échoppe : la vitrine (étape 3) vend les meubles du catalogue ; les trocs (étape 2) échangent des matières connues.
+  if (etapes.has('echoppe:3')) for (const v of VITRINE) if (v.type === 'meuble') gagne(v.id);
+  if (etapes.has('echoppe:2')) for (const x of TROCS) if (Object.keys(x.donne).every((id) => dispo.has(id))) for (const id of Object.keys(x.recoit)) gagne(id);
+  // La pêche : une canne, et l'eau ouverte (étang curé, Toundra, Rivage). La profondeur dépend de la canne,
+  // de la ligne (améliorée chez Papy, donc à l'étang) et du ponton de l'étang.
+  if (palierDispo('peche') >= 1) {
+    let ligne = 0;
+    const al = AMELIORATIONS.find((a) => a.id === 'ligne');
+    if (etapes.has('etang:1')) while (al.couts[ligne] && Object.keys(al.couts[ligne]).every((id) => dispo.has(id))) ligne++;
+    const prof = LIGNE_PAR_CANNE[Math.min(LIGNE_PAR_CANNE.length - 1, palierDispo('peche'))] + ligne * 10 + (etapes.has('etang:2') ? 10 : 0);
+    for (const e of Object.values(EAUX)) {
+      if (e.id === 'etang' ? !etapes.has('etang:1') : !royaumes.has(e.royaume)) continue;
+      const peches = e.poissons.filter((f) => f.min <= prof);
+      especesAtteintes[e.id] = peches.length;
+      for (const f of peches) gagne(f.id);
+      for (const r of e.recompenses) if (peches.length >= r.especes) for (const id of Object.keys(r.objets)) gagne(id);
+    }
+  }
+  // Les braseros de la Toundra : du charbon et du pin suffisent.
+  if (royaumes.has('givre') && Object.keys(BRASERO.cout).every((id) => dispo.has(id))) {
+    for (const id of [...Object.keys(BRASERO.gain), ...Object.keys(BRASERO.tous)]) gagne(id);
+  }
+  // Quêtes secondaires : l'habitant est là, la quête d'avant est rendue, et ce qu'elle demande s'obtient déjà.
+  for (const q of QUETES_SECONDAIRES) {
+    if (secondaires.has(q.id) || !PNJ[q.pnj]?.actif || !royaumes.has(PNJ[q.pnj].royaume)) continue;
+    if (!okCondition(PNJ[q.pnj].arrivee) || !okCondition(q.prerequis) || (q.apres && !secondaires.has(q.apres))) continue;
+    const o = q.objectif;
+    const faisable = o.type === 'livrer' ? Object.keys(o.objets).every((id) => dispo.has(id))
+      : o.type === 'recolter' ? dispo.has(o.ressource)
+      : o.type === 'fabriquer' ? dispo.has(RECETTES.find((r) => r.id === o.recette)?.produit)
+      : o.type === 'meuble' ? (o.meuble ? dispo.has(o.meuble) : MEUBLES.some((m) => dispo.has(m.id)))
+      : o.type === 'apaiser' ? CREATURES.some((c) => royaumes.has(c.royaume) && (!o.creature || c.id === o.creature))
+      : o.type === 'songe' ? dispo.has('pierre_songes')
+      : o.type === 'braseros' ? royaumes.has('givre') && Object.keys(BRASERO.cout).every((id) => dispo.has(id)) && o.n <= BRASERO.nombre
+      : o.type === 'especes' ? (especesAtteintes[o.eau] ?? 0) >= o.n
+      : o.type === 'relique' ? RELIQUES.some((r) => royaumes.has(r.royaume))
+      : o.type === 'charme' ? MEUBLES.filter((m) => dispo.has(m.id)).reduce((s, m) => s + (m.charme ?? 0) * CHARME_MAX_EXEMPLAIRES, 0) >= o.n
+      : true;
+    if (!faisable) continue;
+    secondaires.add(q.id); change = true;
+    for (const id of Object.keys(q.recompense)) gagne(id);
+  }
+  for (const roy of ROYAUMES) if (!royaumes.has(roy.id) && roy.ouverture?.type === 'objet' && dispo.has(roy.ouverture.objet)) {
+    royaumes.add(roy.id); ordre.push(`royaume ${roy.nom}`); change = true;
+  }
+  for (const ch of CHANTIERS) {
+    if (!okCondition(ch.prerequis)) continue;
+    ch.etapes.forEach((et, i) => {
+      const cle = `${ch.id}:${i + 1}`;
+      if (etapes.has(cle) || (i > 0 && !etapes.has(`${ch.id}:${i}`))) return;
+      if (!Object.keys(et.cout).every((id) => dispo.has(id))) return;
+      etapes.add(cle); ordre.push(`${ch.nom} ${i + 1}`); change = true;
+      for (const s of et.debloque?.stations ?? []) stations.add(s);
+      for (const r of et.debloque?.royaumes ?? []) if (!royaumes.has(r)) { royaumes.add(r); ordre.push(`royaume ${r}`); }
+    });
+  }
+}
+for (const r of RESSOURCES) if (!dispo.has(r.id)) err(`inatteignable : ${r.id} (${r.nom})`);
+for (const n of NIVEAUX_MAISON.slice(1)) {
+  if (!okCondition(n.prerequis) || !Object.keys(n.cout).every((id) => dispo.has(id))) err(`maison : niveau « ${n.nom} » jamais constructible`);
+}
+for (const roy of ROYAUMES) if (!royaumes.has(roy.id)) err(`royaume jamais ouvert : ${roy.nom}`);
+for (const ch of CHANTIERS) ch.etapes.forEach((_, i) => { if (!etapes.has(`${ch.id}:${i + 1}`)) err(`étape jamais terminable : ${ch.nom} ${i + 1}`); });
+for (const g of GISEMENTS) if ((g.outil ?? 0) > palierDispo(g.metier)) err(`gisement ${g.id} : son outil (palier ${g.outil}) n'est jamais fabricable`);
+for (const rc of RECETTES) if (!stations.has(rc.station)) err(`recette ${rc.id} : station ${rc.station} jamais construite`);
+for (const p of PASSAGES) if (!passages.has(p.id)) err(`passage jamais ouvrable : ${p.nom}`);
+for (const q of QUETES_SECONDAIRES) if (!secondaires.has(q.id)) err(`quête secondaire jamais faisable : ${q.titre}`);
+
+// ── Rapport ──
+const parCat = {};
+for (const r of RESSOURCES) parCat[r.categorie] = (parCat[r.categorie] ?? 0) + 1;
+console.log(`Lueur – économie : ${RESSOURCES.length} ressources, ${RECETTES.length} recettes, ${GISEMENTS.length} gisements, ${CHANTIERS.length} chantiers, ${ROYAUMES.length} royaumes`);
+console.log('Par catégorie :', Object.entries(parCat).map(([k, v]) => `${k} ${v}`).join(', '));
+console.log('Ordre de progression trouvé :', ordre.join(' → '));
+console.log(`Habitants : ${PNJS.filter((p) => p.actif).length} dans le jeu, ${PNJS.filter((p) => !p.actif).length} prévus ; ${QUETES_SECONDAIRES.length} quêtes secondaires`);
+console.log(`Songes : ${SONGES.length} songes (${SONGES.map((s) => OMBRE[s.boss].nom).join(', ')}), ${OMBRES.filter((o) => !o.boss).length} Ombres`);
+console.log(`Constellation : ${ETOILES.length} étoiles (${ETOILES.filter((e) => e.type === 'notable').length} notables, ${ETOILES.filter((e) => e.type === 'cle').length} clés), ${LIENS.length} liens, ${ANNEAUX.map((a, i) => `${a.nom} ${ETOILES.filter((e) => e.anneau === i).length}`).join(' · ')} ; tout allumer ≈ ${prixCiel} poussières`);
+if (infoSavoirs) console.log(infoSavoirs);
+for (const a of avertissements) console.log('⚠', a);
+if (erreurs.length) {
+  for (const e of erreurs) console.log('✗', e);
+  console.log(`\n${erreurs.length} erreur(s).`);
+  process.exit(1);
+}
+console.log('\n✓ Économie cohérente : tout est atteignable et chaque matière sert à quelque chose.');

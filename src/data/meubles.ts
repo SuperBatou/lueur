@@ -1,0 +1,100 @@
+// Meubles : on les fabrique, ils vont dans le sac, puis on les pose dans le Bourg d'Aube.
+// Chaque meuble est aussi une ressource (catégorie « meuble ») : même id, recette dans recettes.ts.
+// `cadre` = case de 48 px dans public/assets/sprout/meubles.png (même ordre que MEUBLES dans tools/importer-assets.py).
+
+import type { SongeId } from './songes.ts';
+export type UsageMeuble =
+  | { type: 'repos'; lit?: boolean }                                                          // souffle au maximum, une fois par heure
+  | { type: 'production'; ressource: string; heures: number; max: number }   // produit tout seul, à ramasser
+  | { type: 'avis' }                                                           // change une quête du jour, une fois par jour
+  | { type: 'songes'; songe: SongeId }                                        // porte d'un songe
+  | { type: 'ciel' };                                                          // ouvre la carte du ciel (Constellation)
+
+export interface Meuble {
+  id: string;
+  cadre: number;
+  pieds: { l: number; h: number }; // emprise au sol, en tuiles (le bas du sprite)
+  traversable?: boolean;           // tapis : on marche dessus
+  charme: number;                  // compte pour la jauge de Charme (3 exemplaires au plus par meuble)
+  lueur?: string;                  // halo doux autour du meuble
+  usage?: UsageMeuble;
+  /** Où on peut le poser : dans la maison seulement, dehors seulement, ou partout (par défaut). */
+  ou?: 'dedans' | 'dehors';
+}
+
+export const MEUBLES: Meuble[] = [
+  { id: 'tabouret', cadre: 0, pieds: { l: 1, h: 1 }, charme: 1 },
+  { id: 'chaise', cadre: 1, pieds: { l: 1, h: 1 }, charme: 2 },
+  { id: 'fauteuil_cerisier', cadre: 2, pieds: { l: 1, h: 1 }, charme: 3 },
+  { id: 'table', cadre: 3, pieds: { l: 1, h: 1 }, charme: 3 },
+  { id: 'table_cerisier', cadre: 4, pieds: { l: 1, h: 1 }, charme: 4 },
+  { id: 'commode', cadre: 5, pieds: { l: 1, h: 1 }, charme: 4 },
+  { id: 'banc', cadre: 6, pieds: { l: 2, h: 1 }, charme: 3, usage: { type: 'repos' } },
+  { id: 'lit', cadre: 7, pieds: { l: 1, h: 2 }, charme: 6 },
+  { id: 'tapis', cadre: 8, pieds: { l: 2, h: 1 }, traversable: true, charme: 4 },
+  { id: 'tournesol', cadre: 9, pieds: { l: 1, h: 1 }, charme: 3 },
+  { id: 'pot_fleurs', cadre: 10, pieds: { l: 1, h: 1 }, charme: 2 },
+  { id: 'lampe_champignon', cadre: 11, pieds: { l: 1, h: 1 }, charme: 3, lueur: '#ffb3d1' },
+  { id: 'lampe_brumes', cadre: 12, pieds: { l: 1, h: 1 }, charme: 3, lueur: '#a8e6ff' },
+  { id: 'horloge', cadre: 13, pieds: { l: 1, h: 1 }, charme: 5 },
+  { id: 'bougies', cadre: 14, pieds: { l: 1, h: 1 }, charme: 2, lueur: '#ffd27a' },
+  { id: 'ruche_jardin', cadre: 15, pieds: { l: 2, h: 1 }, charme: 2, usage: { type: 'production', ressource: 'miel', heures: 3, max: 3 } },
+  { id: 'panneau_avis', cadre: 16, pieds: { l: 1, h: 1 }, charme: 1, usage: { type: 'avis' } },
+  { id: 'pierre_songes', cadre: 17, pieds: { l: 1, h: 1 }, charme: 2, lueur: '#b49cff', usage: { type: 'songes', songe: 'jardin' } },
+  { id: 'pierre_brumes', cadre: 19, pieds: { l: 1, h: 1 }, charme: 3, lueur: '#9fe0c0', usage: { type: 'songes', songe: 'brumes' } },
+  { id: 'pierre_abime', cadre: 20, pieds: { l: 1, h: 1 }, charme: 3, lueur: '#8fc8ff', usage: { type: 'songes', songe: 'abime' } },
+  { id: 'pierre_etoiles', cadre: 21, pieds: { l: 1, h: 1 }, charme: 4, lueur: '#ffd36b', usage: { type: 'songes', songe: 'etoiles' } },
+  { id: 'lunette_songes', cadre: 22, pieds: { l: 1, h: 1 }, charme: 3, lueur: '#c9d8ff', usage: { type: 'ciel' } },
+  { id: 'lanterne_onirique', cadre: 18, pieds: { l: 1, h: 1 }, charme: 8, lueur: '#d3b8ff' },
+  // World of Solaria (v0.5)
+  { id: 'lampadaire', cadre: 23, pieds: { l: 1, h: 1 }, charme: 3, lueur: '#ffe9a8', ou: 'dehors' },
+  { id: 'banc_parc', cadre: 24, pieds: { l: 2, h: 1 }, charme: 3, usage: { type: 'repos' }, ou: 'dehors' },
+  { id: 'tonneau', cadre: 25, pieds: { l: 1, h: 1 }, charme: 1 },
+  { id: 'botte_foin', cadre: 26, pieds: { l: 1, h: 1 }, charme: 1, ou: 'dehors' },
+  { id: 'jardiniere', cadre: 27, pieds: { l: 1, h: 1 }, charme: 2 },
+  { id: 'boite_lettres', cadre: 28, pieds: { l: 1, h: 1 }, charme: 2, ou: 'dehors' },
+  { id: 'poteau', cadre: 29, pieds: { l: 1, h: 1 }, charme: 1, ou: 'dehors' },
+  { id: 'banniere_rouge', cadre: 30, pieds: { l: 1, h: 1 }, charme: 3 },
+  { id: 'banniere_bleue', cadre: 31, pieds: { l: 1, h: 1 }, charme: 3 },
+  { id: 'banniere_doree', cadre: 32, pieds: { l: 1, h: 1 }, charme: 4 },
+  { id: 'puits_pierre', cadre: 33, pieds: { l: 2, h: 1 }, charme: 5, ou: 'dehors' },
+  { id: 'puits_couvert', cadre: 34, pieds: { l: 3, h: 1 }, charme: 7, ou: 'dehors' },
+  { id: 'chaudron', cadre: 35, pieds: { l: 1, h: 1 }, charme: 2 },
+  { id: 'etagere_potions', cadre: 36, pieds: { l: 2, h: 1 }, charme: 4 },
+  { id: 'etagere_fioles', cadre: 37, pieds: { l: 1, h: 1 }, charme: 3 },
+  { id: 'table_alchimie', cadre: 38, pieds: { l: 2, h: 1 }, charme: 4 },
+  { id: 'lutrin_arcanes', cadre: 39, pieds: { l: 2, h: 1 }, charme: 6, lueur: '#ff9fb0' },
+  { id: 'autel_cristal', cadre: 40, pieds: { l: 2, h: 1 }, charme: 7, lueur: '#c9a8ff' },
+  { id: 'cristal_mauve', cadre: 41, pieds: { l: 1, h: 1 }, charme: 2, lueur: '#c9a8ff' },
+  { id: 'etabli_outils', cadre: 42, pieds: { l: 2, h: 1 }, charme: 3 },
+  { id: 'corde_linge', cadre: 43, pieds: { l: 3, h: 1 }, charme: 2, ou: 'dehors' },
+  { id: 'lit_douillet', cadre: 44, pieds: { l: 1, h: 2 }, charme: 5, usage: { type: 'repos', lit: true }, ou: 'dedans' },
+  { id: 'lit_double', cadre: 45, pieds: { l: 2, h: 2 }, charme: 8, usage: { type: 'repos', lit: true }, ou: 'dedans' },
+  { id: 'canape', cadre: 46, pieds: { l: 2, h: 1 }, charme: 5, usage: { type: 'repos' }, ou: 'dedans' },
+  { id: 'fauteuil', cadre: 47, pieds: { l: 1, h: 1 }, charme: 3, ou: 'dedans' },
+  { id: 'armoire', cadre: 48, pieds: { l: 1, h: 1 }, charme: 3, ou: 'dedans' },
+  { id: 'commode_peinte', cadre: 49, pieds: { l: 1, h: 1 }, charme: 3, ou: 'dedans' },
+  { id: 'etagere_garnie', cadre: 50, pieds: { l: 1, h: 1 }, charme: 4, ou: 'dedans' },
+  { id: 'grande_table', cadre: 51, pieds: { l: 2, h: 1 }, charme: 4 },
+  { id: 'horloge_comtoise', cadre: 52, pieds: { l: 1, h: 1 }, charme: 5, ou: 'dedans' },
+  { id: 'plante_verte', cadre: 53, pieds: { l: 1, h: 1 }, charme: 2 },
+  { id: 'grande_plante', cadre: 54, pieds: { l: 1, h: 1 }, charme: 3 },
+  { id: 'fougere', cadre: 55, pieds: { l: 1, h: 1 }, charme: 2 },
+  { id: 'maison_poupee', cadre: 56, pieds: { l: 1, h: 1 }, charme: 4, ou: 'dedans' },
+  { id: 'tapis_brode', cadre: 57, pieds: { l: 3, h: 2 }, charme: 5, traversable: true, ou: 'dedans' },
+  { id: 'tapis_azur', cadre: 58, pieds: { l: 3, h: 2 }, charme: 5, traversable: true, ou: 'dedans' },
+  { id: 'cheminee', cadre: 59, pieds: { l: 2, h: 1 }, charme: 8, lueur: '#ffb070', ou: 'dedans' },
+];
+
+export const MEUBLE: Record<string, Meuble> = Object.fromEntries(MEUBLES.map((m) => [m.id, m]));
+
+/** Exemplaires d'un même meuble qui comptent pour le Charme : au-delà, il décore sans compter. */
+export const CHARME_MAX_EXEMPLAIRES = 3;
+
+/** Paliers de la jauge de Charme du Bourg. Chaque palier donne un bonus permanent tant qu'il est atteint. */
+export const PALIERS_CHARME = [
+  { seuil: 10, nom: 'Le Bourg s’égaye', bonus: '+5 de souffle maximum' },
+  { seuil: 30, nom: 'Un Bourg accueillant', bonus: '+10 % d’XP dans tous les métiers' },
+  { seuil: 60, nom: 'Un Bourg chaleureux', bonus: '+1 éclat par quête du jour réclamée' },
+  { seuil: 100, nom: 'Le plus joli des Bourgs', bonus: '+20 % de poussière de songe' },
+] as const;

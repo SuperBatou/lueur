@@ -1,0 +1,216 @@
+import type { HerosId } from '../data/heros.ts';
+import type { MetierId, ModeleQuete, RoyaumeId, StationId } from '../data/types.ts';
+import type { Emplacement, SongeId } from '../data/songes.ts';
+import { ANCIENNES_ETOILES } from '../data/constellation.ts';
+
+export const VERSION_SAUVEGARDE = 6;
+export const CLE_SAUVEGARDE = 'lueur.sauvegarde';
+
+export interface QueteJour {
+  id: string;
+  titre: string;
+  modele: ModeleQuete;
+  cible: number;
+  progres: number;
+  reclamee: boolean;
+}
+
+/** Une récompense venue de la vie réelle (app externe, minuteur, tâche…). Voir skill lueur-vie-reelle. */
+export interface Offrande {
+  id: string;                 // identifiant unique côté source : une offrande n'est comptée qu'une fois
+  source: string;             // 'agenda', 'todo', 'sante', 'minuteur', 'manuel'…
+  type: 'tache' | 'focus' | 'habitude' | 'sommeil' | 'sport' | 'agenda' | 'autre';
+  titre?: string;             // libellé court, jamais de détail personnel sensible
+  valeur?: number;            // ex. minutes de focus
+  date?: string;              // AAAA-MM-JJ, par défaut aujourd'hui
+}
+
+/** Un meuble posé : case du coin haut-gauche de son emprise. `depuis` : début de la production en cours. */
+export interface MeublePose { id: string; tx: number; ty: number; depuis?: number; lieu?: 'maison' } // sans lieu : dehors, dans le Bourg
+
+/** Niveaux du réglage « Distance de la caméra » (Options) : multiplicateur du zoom automatique. */
+export const NIVEAUX_ZOOM = [
+  { valeur: 0.5, nom: 'Très loin' }, { valeur: 0.75, nom: 'Loin' }, { valeur: 1, nom: 'Normale' },
+  { valeur: 1.25, nom: 'Proche' }, { valeur: 1.5, nom: 'Très proche' },
+];
+
+/** Quête secondaire : « active » une fois acceptée, « rendue » une fois la récompense reçue. `progres` sert aux objectifs à compteur. */
+export interface EtatSecondaire { etat: 'active' | 'rendue'; progres: number }
+
+export interface EtatSonges {
+  equipe: Record<Emplacement, string | null>;
+  constellation: string[];                   // étoiles allumées (src/data/constellation.ts), sans l'Étoile du Bourg
+  depense: Record<string, number>;           // ce qu'ont coûté les étoiles allumées : rendu tel quel quand on éteint le ciel
+  savoirs: Record<string, number>;           // pages de savoir -> date
+  stats: { songes: number; ombres: number; victoires: number; majeures: number; meilleurTemps: number; meilleurNiveau: number };
+  parSonge: Partial<Record<SongeId, RecordSonge>>;
+  choisi: SongeId;                           // dernier songe choisi dans le panneau
+}
+
+export interface RecordSonge { tentatives: number; victoires: number; meilleurTemps: number; meilleurNiveau: number }
+
+export interface Etat {
+  version: number;
+  graine: number;
+  creeLe: number;
+  inventaire: Record<string, number>;
+  decouvert: Record<string, number>;          // id -> date de découverte (Codex)
+  metiers: Record<MetierId, { niveau: number; xp: number }>;
+  chantiers: Record<string, { etape: number; depot: Record<string, number> }>; // etape = nb d'étapes terminées
+  stations: StationId[];
+  bonus: string[];
+  royaumesOuverts: RoyaumeId[];
+  royaumesVisites: RoyaumeId[];
+  royaume: RoyaumeId;
+  position: { x: number; y: number } | null;
+  /** Mines Profondes : palier le plus profond atteint, et palier où l'on se trouve (src/data/mines.ts). */
+  mines?: { atteint: number; actuel: number };
+  harmonie: Partial<Record<RoyaumeId, number>>;
+  harmoniePaliers: Record<string, true>;
+  souffle: number;
+  epuises: Record<string, number>;           // `${royaume}:${index}` -> horodatage de repousse
+  coupsEnCours: Record<string, number>;
+  repos: Record<string, number>;             // créatures : `${royaume}:${index}` -> fin du repos
+  creaturesApaisees: Record<string, number>; // id de créature -> nombre de fois (Codex)
+  stats: { recoltes: number; fabriques: Record<string, number>; apaisees: number; contributions: number };
+  effets: { id: string; fin: number }[];      // tisanes, inspiration…
+  principale: number;                        // index de la quête principale en cours
+  passages: Record<string, number>;          // passages ouverts -> date d'ouverture
+  coffres: Record<string, number>;           // coffres des passages déjà ouverts -> date
+  journee: { date: string; quetes: QueteJour[]; bonusRecupere: boolean; avis?: boolean; /** Le Dé du destin a déjà servi aujourd'hui. */ relance?: boolean };
+  meubles: MeublePose[];                     // meubles posés dans le Bourg d'Aube
+  secondaires: Record<string, EtatSecondaire>; // quêtes secondaires acceptées (src/data/pnj.ts)
+  epinglees: string[];                       // quêtes secondaires affichées dans le HUD (3 au plus)
+  pnjRencontres: string[];                   // habitants à qui l'on a parlé (Codex)
+  banc: number;                              // le banc rend tout le souffle : prochain repos possible
+  charmePalier: number;                      // plus haut palier de Charme déjà annoncé (-1 : aucun)
+  songes: EtatSonges;
+  serie: { jours: number; dernierJour: string | null; paliers: number[]; record: number };
+  offrandes: { recues: Record<string, string>; parJour: Record<string, number>; journal: (Offrande & { recueLe: number; effet: string })[] };
+  /** Ta maison : niveau (0 = ruine), papier peint et parquet choisis, décorations achetées. */
+  maison: { niveau: number; mur: string; sol: string; decorations: string[] };
+  /** Échoppe de Noisette, remise à zéro chaque jour. */
+  echoppe: { jour: string; achats: Record<string, number>; rachat: number; trocs: string[]; vitrine: string[]; faits: string[] };
+  /** Pêche à l'étang : améliorations du matériel, prises par espèce, récompenses du pêcheur déjà reçues. */
+  /** Pêche : `recompenses` compte celles de Papy (étang) ; `paliers` celles des autres eaux (glace, mer). */
+  peche: { ameliorations: Record<string, number>; prises: Record<string, number>; recompenses: number; sorties: number; paliers: Record<string, number> };
+  braseros: number[];                        // Toundra : braseros rallumés (numéros sur la carte)
+  /** « Bien reposé » (lit de la maison, confort 45) : une fois par jour. */
+  repose: { jour: string; fin: number };
+  options: { musique: number; sons: number; zoom: number; heros: HerosId }; // zoom : multiplicateur de la vue du jeu (0,5 à 1,5)
+}
+
+export function etatInitial(): Etat {
+  return {
+    version: VERSION_SAUVEGARDE,
+    graine: Math.floor(Math.random() * 1e9),
+    creeLe: Date.now(),
+    inventaire: {},
+    decouvert: {},
+    metiers: {
+      cueillette: { niveau: 1, xp: 0 }, bucheronnage: { niveau: 1, xp: 0 }, minage: { niveau: 1, xp: 0 },
+      peche: { niveau: 1, xp: 0 }, artisanat: { niveau: 1, xp: 0 }, arcanes: { niveau: 1, xp: 0 },
+    },
+    chantiers: {},
+    stations: [],
+    bonus: [],
+    royaumesOuverts: ['bourg'],
+    royaumesVisites: ['bourg'],
+    royaume: 'bourg',
+    position: null,
+    harmonie: {},
+    harmoniePaliers: {},
+    souffle: 40,
+    epuises: {},
+    coupsEnCours: {},
+    repos: {},
+    creaturesApaisees: {},
+    stats: { recoltes: 0, fabriques: {}, apaisees: 0, contributions: 0 },
+    effets: [],
+    principale: 0,
+    passages: {},
+    coffres: {},
+    journee: { date: '', quetes: [], bonusRecupere: false },
+    meubles: [],
+    secondaires: {},
+    epinglees: [],
+    pnjRencontres: [],
+    banc: 0,
+    charmePalier: -1,
+    songes: {
+      equipe: { baton: null, tenue: null, grimoire: null },
+      constellation: [],
+      depense: {},
+      savoirs: {},
+      stats: { songes: 0, ombres: 0, victoires: 0, majeures: 0, meilleurTemps: 0, meilleurNiveau: 0 },
+      parSonge: {},
+      choisi: 'jardin',
+    },
+    serie: { jours: 0, dernierJour: null, paliers: [], record: 0 },
+    offrandes: { recues: {}, parJour: {}, journal: [] },
+    maison: { niveau: 0, mur: 'mur_bois', sol: 'sol_chene', decorations: ['mur_bois', 'sol_chene'] },
+    echoppe: { jour: '', achats: {}, rachat: 0, trocs: [], vitrine: [], faits: [] },
+    peche: { ameliorations: {}, prises: {}, recompenses: 0, sorties: 0, paliers: {} },
+    braseros: [],
+    repose: { jour: '', fin: 0 },
+    options: { musique: 0.4, sons: 0.7, zoom: 1, heros: 'lapin' },
+  };
+}
+
+/** Charge la sauvegarde et la met à niveau si besoin (une migration par version). */
+export function chargerEtat(): Etat | null {
+  try {
+    const brut = localStorage.getItem(CLE_SAUVEGARDE);
+    if (!brut) return null;
+    const lu = JSON.parse(brut) as Partial<Etat>;
+    // v2 : outils de récolte. Une partie qui avait déjà l'établi reçoit hache, pioche et faucille de pierre.
+    if ((lu.version ?? 1) < 2) {
+      if (lu.stations?.includes('etabli') && lu.inventaire) {
+        for (const id of ['hache_pierre', 'pioche_pierre', 'faucille_pierre']) {
+          if (!lu.inventaire[id]) lu.inventaire[id] = 1;
+        }
+      }
+      // La quête « outils » est arrivée en 4e position, « pioche_cuivre » et « fer » juste avant « cle_givre ».
+      const p = lu.principale ?? 0;
+      lu.principale = p <= 2 ? p : p <= 21 ? p + 1 : p === 22 ? 23 : p + 3;
+    }
+    // v3 : passages d'exploration. « verger » arrive en 5e position, « lampe » juste avant « cle_givre ».
+    if ((lu.version ?? 1) < 3) {
+      const p = lu.principale ?? 0;
+      lu.principale = p <= 3 ? p : p <= 24 ? p + 1 : p + 2;
+    }
+    // v4 : meubles et Songes. « meubles » arrive en 7e position, « pierre_songes » et « premier_songe » après « scierie ».
+    if ((lu.version ?? 1) < 4) {
+      const p = lu.principale ?? 0;
+      lu.principale = p <= 5 ? p : p <= 9 ? p + 1 : p + 3;
+    }
+    // v5 : la grande Constellation remplace l'arbre de 15 nœuds. La poussière dépensée est rendue, le ciel repart du Bourg.
+    // Les songes déjà joués comptent pour le Jardin endormi, le seul qui existait.
+    if ((lu.version ?? 1) < 5 && lu.songes) {
+      const rendu = (lu.songes.constellation ?? []).reduce((n, id) => n + (ANCIENNES_ETOILES[id] ?? 0), 0);
+      if (rendu && lu.inventaire) lu.inventaire.poussiere_songe = (lu.inventaire.poussiere_songe ?? 0) + rendu;
+      lu.songes.constellation = [];
+      const st = lu.songes.stats;
+      if (st?.songes) lu.songes.parSonge = { jardin: { tentatives: st.songes, victoires: st.victoires, meilleurTemps: st.meilleurTemps, meilleurNiveau: st.meilleurNiveau } };
+      (lu as Partial<Etat> & { rendu?: number }).rendu = rendu;
+    }
+    // v6 : maison, Échoppe et étang. « maison » et « etang » arrivent après « meubles », « echoppe » après « scierie ».
+    if ((lu.version ?? 1) < 6) {
+      const p = lu.principale ?? 0;
+      lu.principale = p <= 6 ? p : p <= 10 ? p + 2 : p + 3;
+    }
+    // Les champs ajoutés plus tard reprennent leur valeur par défaut.
+    const etat = { ...etatInitial(), ...lu, version: VERSION_SAUVEGARDE } as Etat;
+    etat.options = { ...etatInitial().options, ...etat.options };
+    etat.songes = { ...etatInitial().songes, ...etat.songes };
+    etat.maison = { ...etatInitial().maison, ...etat.maison };
+    etat.peche = { ...etatInitial().peche, ...etat.peche };
+    return etat;
+  } catch {
+    return null;
+  }
+}
+
+export function sauverEtat(etat: Etat) {
+  localStorage.setItem(CLE_SAUVEGARDE, JSON.stringify(etat));
+}

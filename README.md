@@ -1,0 +1,29 @@
+# Lueur — les royaumes à rallumer
+
+Jeu 2D d’exploration et d’artisanat, vue de dessus, jouable dans le navigateur. Le Bourg d’Aube est en ruines : récolte, fabrique, restaure ses bâtiments et rallume les portails vers sept royaumes.
+
+## Lancer
+```
+npm install
+npm run dev        # http://127.0.0.1:5173
+npm run build      # typage + build de production dans dist/
+npm run check:eco  # vérifie que toute l’économie est cohérente et atteignable
+npm run skills     # recopie .agents/skills dans .claude/skills
+```
+
+## Commandes
+ZQSD / WASD / flèches : se déplacer · E ou Espace : agir (garder pour récolter) · Mines (vue de côté) : Espace ou haut pour sauter, haut/bas sur une échelle pour grimper, E pour agir · I Sac · C Artisanat · J Quêtes · K Codex · P Métiers · O Offrandes · Échap Options.
+
+## Structure
+| Dossier | Rôle |
+|---|---|
+| `src/data/` | contenu : ressources, recettes, royaumes, gisements, chantiers, quêtes |
+| `src/jeu/` | moteur de règles sans Phaser : état, sauvegarde, quêtes, offrandes |
+| `src/monde/` | rendu Phaser : génération de carte, scènes, interactions |
+| `src/ui/` | interface HTML : HUD, panneaux, icônes |
+| `tools/` | import des assets, validateur d’économie, synchro des skills |
+| `docs/` | `GDD.md` (design) et `CREDITS.md` (sources et licences) |
+| `.agents/skills/` | package de skills du projet (voir son README) |
+
+## Licences
+Le code est à toi. Les assets ont chacun leur licence (`docs/CREDITS.md`). Sprout Lands est réservé à un usage non commercial et ne peut pas être redistribué : garde ce projet privé ou remplace ces assets avant de le publier.

@@ -1,0 +1,984 @@
+// Interface en HTML par-dessus le canvas : HUD, panneaux, dialogues, notifications.
+import { lignesMaitrise } from '../data/maitrise.ts';
+import { DECORATION, MURS, NIVEAUX_MAISON, PALIERS_CONFORT, SOLS } from '../data/maison.ts';
+import { AMELIORATIONS, EAUX, type AmeliorationId, type EauId } from '../data/peche.ts';
+import { ECHOPPE } from '../data/echoppe.ts';
+import { HEROS, HEROS_PAR_ID, type HerosId } from '../data/heros.ts';
+import type { Interface } from '../contexte.ts';
+import { CHANTIER, CHANTIERS } from '../data/chantiers.ts';
+import { CREATURES, GISEMENT, GISEMENTS, RELIQUES, ROYAUME, ROYAUMES } from '../data/monde.ts';
+import { CHARME_MAX_EXEMPLAIRES, MEUBLE, MEUBLES, PALIERS_CHARME } from '../data/meubles.ts';
+import { EPINGLES_MAX, PNJ, PNJS, QUETE_SECONDAIRE, QUETES_SECONDAIRES } from '../data/pnj.ts';
+import { EQUIPEMENTS, OMBRE, SAVOIR, SAVOIRS, SONGE, SONGES, SORT, type Emplacement, type SongeId } from '../data/songes.ts';
+import { ETOILES } from '../data/constellation.ts';
+import { CielUI } from './ciel-ui.ts';
+import { METIERS, PALIERS_SERIE, xpPourNiveau } from '../data/quetes.ts';
+import { RECETTES, STATIONS } from '../data/recettes.ts';
+import { RESSOURCE, RESSOURCES } from '../data/ressources.ts';
+import type { Categorie, MetierId, StationId } from '../data/types.ts';
+import { NIVEAUX_ZOOM, type Offrande } from '../jeu/etat.ts';
+import { OBJETS_UNIQUES, OFFRANDES_RECOMPENSEES_PAR_JOUR, type Jeu } from '../jeu/jeu.ts';
+import { jourLocal } from '../jeu/outils.ts';
+import { OUTIL_DU_METIER, outilDe } from '../data/outils.ts';
+import { PASSAGES } from '../data/passages.ts';
+import { PALIERS_MINES, etagesDuPalier, palierRiche } from '../data/mines.ts';
+import { EFFET_RELIQUE, ENSEMBLE } from '../data/reliques.ts';
+import { urlIcone } from './icones.ts';
+
+type Panneau = 'sac' | 'carnet' | 'quetes' | 'codex' | 'profil' | 'songes' | 'offrandes' | 'options' | 'echoppe' | 'maison' | 'pecheur' | 'mines' | `chantier:${string}`;
+type FiltreSac = 'tout' | 'matieres' | 'fabrique' | 'outils' | 'meubles' | 'arcanes' | 'collections';
+
+const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
+const echapper = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const ic = (id: string, cls = '') => `<img class="ic ${cls}" src="${urlIcone(id)}" alt="">`;
+const barre = (frac: number, cls = '') => `<div class="barre ${cls}"><div style="width:${Math.round(Math.max(0, Math.min(1, frac)) * 100)}%"></div></div>`;
+const pct = (f: number) => `${Math.floor(f * 100)} %`;
+
+const ORDRE_CATEGORIES: [Categorie, string][] = [
+  ['outil', 'Outils'], ['equipement', 'Équipement'], ['bois', 'Bois'], ['mineral', 'Minéraux'], ['vegetal', 'Végétaux'], ['animal', 'Produits animaux'], ['essence', 'Essences'],
+  ['raffine', 'Objets raffinés'], ['composant', 'Composants'], ['tisane', 'Tisanes'], ['cle', 'Clés de portail'],
+  ['collection', 'Collections'], ['relique', 'Reliques'], ['monnaie', 'Monnaie'],
+];
+
+const FILTRES_SAC: { id: FiltreSac; nom: string; categories: Categorie[] }[] = [
+  { id: 'tout', nom: 'Tout', categories: [] },
+  { id: 'matieres', nom: 'Matières', categories: ['bois', 'mineral', 'vegetal', 'animal', 'essence', 'songe'] },
+  { id: 'fabrique', nom: 'Fabriqué', categories: ['raffine', 'composant', 'tisane', 'cle'] },
+  { id: 'outils', nom: 'Outils', categories: ['outil', 'equipement'] },
+  { id: 'meubles', nom: 'Meubles', categories: ['meuble'] },
+  { id: 'arcanes', nom: 'Arcanes', categories: ['arcane'] },
+  { id: 'collections', nom: 'Collections', categories: ['collection', 'relique'] },
+];
+const NOM_CATEGORIE: Record<Categorie, string> = {
+  bois: 'Bois', mineral: 'Minéral', vegetal: 'Végétal', animal: 'Produit animal', essence: 'Essence', raffine: 'Objet raffiné',
+  composant: 'Composant', tisane: 'Tisane', cle: 'Clé de portail', outil: 'Outil', equipement: 'Équipement', meuble: 'Meuble',
+  arcane: 'Équipement des Songes', songe: 'Matière des Songes', relique: 'Relique', collection: 'Collection', monnaie: 'Monnaie',
+};
+const NOM_EMPLACEMENT: Record<Emplacement, string> = { baton: 'Bâton', tenue: 'Tenue', grimoire: 'Grimoire' };
+
+/** D'où vient chaque objet et à quoi il sert : calculé une fois depuis les données. */
+let index: { sources: Map<string, string[]>; usages: Map<string, string[]>; produits: Map<string, string[]> } | null = null;
+function indexObjets() {
+  if (index) return index;
+  const sources = new Map<string, string[]>(), usages = new Map<string, string[]>(), produits = new Map<string, string[]>();
+  const ajout = (m: Map<string, string[]>, id: string, v: string) => { const l = m.get(id) ?? []; if (!l.includes(v)) l.push(v); m.set(id, l); };
+  for (const g of GISEMENTS) {
+    for (const b of g.butin) ajout(sources, b.ressource, `${g.nom} · ${ROYAUME[g.royaume].nom}`);
+    for (const b of g.rares ?? []) ajout(sources, b.ressource, `${g.nom} (rare) · ${ROYAUME[g.royaume].nom}`);
+  }
+  for (const c of CREATURES) ajout(sources, c.essence, `Apaiser : ${c.nom} · ${ROYAUME[c.royaume].nom}`);
+  for (const r of RELIQUES) ajout(sources, r.id, `Rare : ${GISEMENT[r.source]?.nom ?? r.source} · ${ROYAUME[r.royaume].nom}`);
+  for (const r of RECETTES) {
+    ajout(sources, r.produit, `Fabriqué : ${STATIONS[r.station].nom}`);
+    for (const e of Object.keys(r.entrees)) ajout(produits, e, r.produit);
+  }
+  for (const m of MEUBLES) if (m.usage?.type === 'production') ajout(sources, m.usage.ressource, `${RESSOURCE[m.id].nom} (à poser dans le Bourg)`);
+  for (const p of PASSAGES) {
+    for (const id of Object.keys(p.coffre.objets)) ajout(sources, id, `Coffre : ${p.nom}`);
+    if ('objet' in p.requis) ajout(usages, p.requis.objet, `Ouvre : ${p.nom}`);
+  }
+  for (const r of RESSOURCES) if (r.categorie === 'songe') ajout(sources, r.id, 'Les Songes (Pierre des songes)');
+  for (const c of CHANTIERS) for (const e of c.etapes) for (const id of Object.keys(e.cout)) ajout(usages, id, `Chantier : ${c.nom}`);
+  for (const roy of ROYAUMES) if (roy.ouverture?.type === 'objet') ajout(usages, roy.ouverture.objet, `Ouvre le portail : ${roy.nom}`);
+  ajout(usages, 'poussiere_songe', 'La Constellation des Songes');
+  index = { sources, usages, produits };
+  return index;
+}
+
+const MENU: { id: Panneau; nom: string; touche: string; icone: string }[] = [
+  { id: 'sac', nom: 'Sac', touche: 'I', icone: 'sac' },
+  { id: 'carnet', nom: 'Artisanat', touche: 'C', icone: 'carnet' },
+  { id: 'quetes', nom: 'Quêtes', touche: 'J', icone: 'quete' },
+  { id: 'codex', nom: 'Codex', touche: 'K', icone: 'codex' },
+  { id: 'profil', nom: 'Métiers', touche: 'P', icone: 'profil' },
+  { id: 'songes', nom: 'Songes', touche: 'N', icone: 'songes' },
+  { id: 'offrandes', nom: 'Offrandes', touche: 'O', icone: 'offrande' },
+  { id: 'options', nom: 'Options', touche: 'Échap', icone: 'options' },
+];
+
+export class UI implements Interface {
+  private panneau: Panneau | null = null;
+  private ongletCodex: 'ressources' | 'reliques' | 'creatures' | 'habitants' | 'lieux' | 'savoirs' | 'royaumes' = 'ressources';
+  private filtreSac: FiltreSac = 'tout';
+  private selectionSac: string | null = null;
+  private presPierre: SongeId | null = null;  // pierre touchée : on peut partir d'ici
+  private ciel: CielUI;
+  private carnetFaisable = false;
+  private ongletCarnet: string | null = null;
+  private ongletEchoppe: 'comptoir' | 'troc' | 'vitrine' = 'comptoir';
+  private dialogueOuvert = false;
+  private rafraichissementPrevu = false;
+
+  constructor(private jeu: Jeu, private son: (cle: string, v?: number) => void) {
+    this.ciel = new CielUI(jeu, son);
+    $('#menu').innerHTML = MENU.map((m) => `<button data-panneau="${m.id}" title="${m.nom} (${m.touche})">${ic(m.icone)}<span>${m.nom}</span><kbd>${m.touche}</kbd></button>`).join('');
+    $('#menu').addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest('button');
+      if (b?.dataset.panneau) this.basculer(b.dataset.panneau as Panneau);
+    });
+    $('#panneau').addEventListener('click', (e) => this.surClic(e));
+    $('#panneau').addEventListener('input', (e) => this.surSaisie(e));
+    $('#panneau').addEventListener('change', (e) => this.surFichier(e));
+    $('#dialogue').addEventListener('click', () => this.fermerDialogue());
+    window.addEventListener('keydown', (e) => this.surTouche(e));
+    jeu.bus.on('change', () => this.prevoirRafraichissement());
+    jeu.bus.on('toast', (t) => this.toast(t.texte, t.icone, t.type));
+    jeu.bus.on('dialogue', (d) => setTimeout(() => this.dialogue(d.titre, d.texte), 900));
+    jeu.bus.on('son', (cle: string) => this.son(cle, 0.6));
+    this.rafraichir();
+  }
+
+  // ─── Interface (appelée par le monde) ───────────────────────────────
+  invite(texte: string | null) {
+    const el = $('#invite');
+    if (el.textContent !== (texte ?? '')) el.textContent = texte ?? '';
+    el.classList.toggle('visible', !!texte);
+  }
+  panneauOuvert() { return !!this.panneau || this.dialogueOuvert || this.ciel.estOuvert(); }
+  ouvrirChantier(id: string) { this.ouvrir(`chantier:${id}`); }
+  ouvrirEchoppe() { this.ouvrir('echoppe'); }
+  ouvrirMaison() { this.ouvrir('maison'); }
+  private eauPeche: EauId = 'etang';
+  ouvrirPecheur(eau: EauId = 'etang') { this.eauPeche = eau; this.ouvrir('pecheur'); }
+  /** Ligne d'état discrète en haut de l'écran (marée du Rivage…). */
+  bandeau(texte: string | null) {
+    let el = document.getElementById('bandeau');
+    if (!el) { el = document.createElement('div'); el.id = 'bandeau'; document.body.appendChild(el); }
+    if (el.textContent !== (texte ?? '')) el.textContent = texte ?? '';
+    el.classList.toggle('visible', !!texte);
+  }
+  ouvrirPanneau(p: string) { this.ouvrir(p as Panneau); }
+  /** Panneau des Songes ; `songe` : la pierre que le lapin vient de toucher (on peut partir d'ici). */
+  ouvrirSonges(songe: SongeId | null) {
+    if (songe) this.jeu.etat.songes.choisi = songe;
+    this.presPierre = songe;
+    this.ouvrir('songes');
+  }
+  /** La carte du ciel, en plein écran. */
+  ouvrirCiel() { this.fermer(); this.ciel.ouvrir(); }
+  message(texte: string) { this.toast(texte, undefined, 'info'); }
+
+  /** Boîte de dialogue ; `pnj` remplace le portrait de Mira par celui d'un habitant. */
+  dialogue(titre: string, texte: string, pnj?: string) {
+    this.dialogueOuvert = true;
+    const v = pnj ? PNJ[pnj]?.visuel : undefined;
+    let style = '';
+    if (v) {
+      const k = 64 / Math.max(v.l, v.h), cols = v.feuille[0] / v.l, f = v.repos[0];
+      style = ` style="background: #f6e7c8 url('assets/${v.chemin ?? `sprout/${v.cle}.png`}') ${-(f % cols) * v.l * k}px ${-Math.floor(f / cols) * v.h * k}px / ${v.feuille[0] * k}px ${v.feuille[1] * k}px no-repeat"`;
+    }
+    $('#dialogue').innerHTML = `<div class="portrait"${style}></div><div><h3>${echapper(titre)}</h3><p>${echapper(texte)}</p><small>Clique ou appuie sur Entrée pour continuer</small></div>`;
+    $('#dialogue').classList.remove('cache');
+    this.son('bip_1', 0.5);
+  }
+
+  private fermerDialogue() {
+    this.dialogueOuvert = false;
+    $('#dialogue').classList.add('cache');
+  }
+
+  fondu() {
+    $('#fondu').classList.add('noir');
+    return new Promise<void>((r) => setTimeout(r, 450));
+  }
+  apparition() { $('#fondu').classList.remove('noir'); }
+
+  // ─── Panneaux ───────────────────────────────────────────────────────
+  private basculer(p: Panneau) {
+    if (this.panneau === p) this.fermer();
+    else this.ouvrir(p);
+  }
+
+  private ouvrir(p: Panneau) {
+    this.panneau = p;
+    $('#panneau').classList.remove('cache');
+    this.son('bookFlip1', 0.5);
+    this.rendrePanneau();
+    document.querySelectorAll('#menu button').forEach((b) => b.classList.toggle('actif', (b as HTMLElement).dataset.panneau === p));
+  }
+
+  private fermer() {
+    this.panneau = null;
+    this.presPierre = null;
+    $('#panneau').classList.add('cache');
+    document.querySelectorAll('#menu button').forEach((b) => b.classList.remove('actif'));
+  }
+
+  private surTouche(e: KeyboardEvent) {
+    if (!$('#accueil').classList.contains('cache')) return;
+    if (document.body.classList.contains('en-songe') || this.ciel.estOuvert()) return;
+    // Dans un champ de texte, les touches servent à écrire ; sur un curseur ou une case, Échap ferme quand même le panneau.
+    const cible = e.target as HTMLElement;
+    const champ = cible.tagName === 'TEXTAREA' || (cible.tagName === 'INPUT' && !['range', 'checkbox'].includes((cible as HTMLInputElement).type));
+    if (champ || ((cible.tagName === 'INPUT') && e.key !== 'Escape')) return;
+    if (this.dialogueOuvert && (e.key === 'Enter' || e.key === 'e' || e.key === 'E' || e.key === ' ' || e.key === 'Escape')) {
+      e.preventDefault();
+      this.fermerDialogue();
+      return;
+    }
+    const k = e.key.toLowerCase();
+    const raccourcis: Record<string, Panneau> = { i: 'sac', c: 'carnet', j: 'quetes', k: 'codex', p: 'profil', n: 'songes', o: 'offrandes' };
+    if (raccourcis[k]) this.basculer(raccourcis[k]);
+    else if (e.key === 'Escape') {
+      if (this.panneau) this.fermer();
+      // Pendant la pêche, Échap sert à rentrer : la scène s'en occupe.
+      else if (!document.body.classList.contains('placement') && !document.body.classList.contains('en-peche')) this.ouvrir('options');
+    }
+  }
+
+  private prevoirRafraichissement() {
+    if (this.rafraichissementPrevu) return;
+    this.rafraichissementPrevu = true;
+    requestAnimationFrame(() => {
+      this.rafraichissementPrevu = false;
+      this.rafraichir();
+    });
+  }
+
+  rafraichir() {
+    this.rendreHud();
+    const saisie = document.activeElement as HTMLElement | null;
+    const enSaisie = saisie?.tagName === 'INPUT' && (saisie as HTMLInputElement).type !== 'range' && $('#panneau').contains(saisie);
+    if (this.panneau && !enSaisie) this.rendrePanneau();
+  }
+
+  // ─── HUD ────────────────────────────────────────────────────────────
+  private rendreHud() {
+    const j = this.jeu;
+    const e = j.etat;
+    const roy = ROYAUME[e.royaume];
+    const effets = e.effets.filter((x) => x.fin > Date.now()).map((x) => {
+      const min = Math.ceil((x.fin - Date.now()) / 60000);
+      const nom = x.id === 'inspiration' ? 'Inspiration (+50 % XP)' : RESSOURCE[x.id]?.nom ?? x.id;
+      return `<span class="effet" title="${echapper(nom)}">${ic(x.id === 'inspiration' ? 'inspiration' : x.id)}${min} min</span>`;
+    }).join('');
+    $('#hud-gauche').innerHTML = `
+      <div class="royaume" style="--c:${roy.couleur}">${echapper(roy.nom)}</div>
+      <div class="jauge" title="Chaque étape de chantier terminée rallume la Lueur du Bourg">
+        <label>${ic('eclat')} Lueur du Bourg <b>${pct(j.lueur())}</b></label>${barre(j.lueur(), 'or')}
+      </div>
+      <div class="jauge" title="Le souffle sert à apaiser les créatures. Il se régénère tout seul.">
+        <label>${ic('souffle')} Souffle <b>${Math.floor(e.souffle)} / ${j.souffleMax()}</b></label>${barre(e.souffle / j.souffleMax(), 'bleu')}
+      </div>
+      <div class="ligne">${ic('eclat')} <b>${j.a('eclat')}</b> éclats ${effets}</div>`;
+
+    const q = j.principale();
+    const p = j.progresPrincipale();
+    const quetes = e.journee.quetes.map((x) => `
+      <li class="${x.reclamee ? 'fait' : x.progres >= x.cible ? 'pret' : ''}">
+        <span>${x.reclamee ? '✓' : x.progres >= x.cible ? '!' : '•'}</span>${echapper(x.titre)} <b>${x.progres}/${x.cible}</b></li>`).join('');
+    const epinglees = e.epinglees.map((id) => QUETE_SECONDAIRE[id]).filter((x) => x && e.secondaires[x.id]?.etat === 'active').map((sq) => {
+      const pr = j.progresSecondaire(sq);
+      const fini = pr.fait >= pr.total;
+      const nom = PNJ[sq.pnj]?.nom ?? '';
+      return `<div class="carte-hud secondaire ${fini ? 'pret' : ''}"><h4>${ic('carnet')} ${echapper(sq.titre)}</h4>
+        <p>${fini ? `C’est prêt : va voir ${echapper(nom)} !` : echapper(sq.rappel)}</p><div class="ligne-sec">${barre(pr.fait / pr.total, 'rose')}<b class="compte">${pr.fait}/${pr.total}</b></div></div>`;
+    }).join('');
+    $('#hud-droite').innerHTML = `
+      ${q ? `<div class="carte-hud"><h4>${ic('quete')} ${echapper(q.titre)}</h4><p>${echapper(q.objectif)}</p>${barre(p.fait / p.total, 'vert')}</div>` : ''}
+      ${epinglees}
+      <div class="carte-hud"><h4>${ic('serie')} Quêtes du jour <span class="flamme" title="Flamme du Foyer : jours d’affilée">${e.serie.jours} j</span></h4><ul>${quetes}</ul></div>`;
+  }
+
+  private toast(texte: string, icone?: string, type = 'info') {
+    const el = document.createElement('div');
+    el.className = `toast ${type}`;
+    el.innerHTML = `${icone ? ic(icone) : ''}<span>${echapper(texte)}</span>`;
+    const pile = $('#toasts');
+    pile.prepend(el);
+    while (pile.children.length > 5) pile.lastElementChild!.remove();
+    setTimeout(() => el.classList.add('part'), 4800);
+    setTimeout(() => el.remove(), 5400);
+  }
+
+  // ─── Rendu des panneaux ─────────────────────────────────────────────
+  private rendrePanneau() {
+    const p = this.panneau;
+    if (!p) return;
+    let html = '';
+    if (p === 'sac') html = this.panneauSac();
+    else if (p === 'carnet') html = this.panneauCarnet();
+    else if (p === 'quetes') html = this.panneauQuetes();
+    else if (p === 'codex') html = this.panneauCodex();
+    else if (p === 'profil') html = this.panneauProfil();
+    else if (p === 'songes') html = this.panneauSonges();
+    else if (p === 'offrandes') html = this.panneauOffrandes();
+    else if (p === 'options') html = this.panneauOptions();
+    else if (p === 'echoppe') html = this.panneauEchoppe();
+    else if (p === 'maison') html = this.panneauMaison();
+    else if (p === 'pecheur') html = this.panneauPecheur();
+    else if (p === 'mines') html = this.panneauMines();
+    else if (p.startsWith('chantier:')) html = this.panneauChantier(p.slice(9));
+    const el = $('#panneau');
+    const defil = el.querySelector('.contenu')?.scrollTop ?? 0;
+    el.innerHTML = `<button class="fermer" data-action="fermer" title="Fermer (Échap)">×</button>${html}`;
+    const contenu = el.querySelector('.contenu');
+    if (contenu) contenu.scrollTop = defil;
+  }
+
+  private emplacement(id: string, n: number, extra = '') {
+    const r = RESSOURCE[id];
+    return `<div class="case palier-${r.palier}" title="${echapper(`${r.nom} — ${r.desc}`)}" ${extra}>${ic(id)}<b class="nb">${n}</b></div>`;
+  }
+
+  private panneauSac() {
+    const j = this.jeu;
+    const inv = j.etat.inventaire;
+    const ordre = new Map(ORDRE_CATEGORIES.map(([c], k) => [c, k]));
+    ordre.set('meuble', 0.5); ordre.set('arcane', 1.5); ordre.set('songe', 6.5);
+    const presents = RESSOURCES.filter((r) => (inv[r.id] ?? 0) > 0 && r.categorie !== 'monnaie')
+      .sort((a, b) => (ordre.get(a.categorie) ?? 99) - (ordre.get(b.categorie) ?? 99) || a.palier - b.palier || a.nom.localeCompare(b.nom));
+    const dans = (f: (typeof FILTRES_SAC)[number]) => presents.filter((r) => !f.categories.length || f.categories.includes(r.categorie));
+    const filtre = FILTRES_SAC.find((f) => f.id === this.filtreSac)!;
+    const liste = dans(filtre);
+    if (!this.selectionSac || !liste.some((r) => r.id === this.selectionSac)) this.selectionSac = liste[0]?.id ?? null;
+    const onglets = FILTRES_SAC.map((f) => {
+      const n = dans(f).length;
+      return `<button data-action="filtre-sac" data-id="${f.id}" class="${f.id === this.filtreSac ? 'actif' : ''}" ${n || f.id === 'tout' ? '' : 'disabled'}>${f.nom} <small>${n}</small></button>`;
+    }).join('');
+    const cases = liste.map((r) => `<button class="case palier-${r.palier} ${r.id === this.selectionSac ? 'choisie' : ''}" data-action="choisir" data-id="${r.id}" title="${echapper(r.nom)}">${ic(r.id)}<b class="nb">${inv[r.id]}</b>${this.equipeQuelquePart(r.id) ? '<i class="pastille" title="Équipé">✦</i>' : ''}</button>`).join('');
+    const charme = this.filtreSac === 'meubles' ? this.blocCharme() : '';
+    const vide = presents.length ? '<p class="vide">Rien dans cette poche.</p>' : '<p class="vide">Ton sac est vide. Approche-toi d’un arbre ou d’un rocher et appuie sur E.</p>';
+    return `<h2>${ic('sac')} Sac <span class="entete-sac">${ic('eclat')}<b>${j.a('eclat')}</b> éclats</span></h2>
+      <div class="onglets defilant">${onglets}</div>
+      <div class="sac"><div class="contenu">${charme}${liste.length ? `<div class="grille-sac">${cases}</div>` : vide}</div>
+      <aside class="fiche">${this.selectionSac ? this.ficheObjet(this.selectionSac) : ''}</aside></div>`;
+  }
+
+  private equipeQuelquePart(id: string) {
+    return Object.values(this.jeu.etat.songes.equipe).includes(id);
+  }
+
+  private blocCharme() {
+    const j = this.jeu;
+    const c = j.charme();
+    const p = j.palierCharme();
+    const suivant = PALIERS_CHARME[p + 1];
+    return `<div class="charme"><label>${ic('coeur')} Charme du Bourg <b>${c}${suivant ? ` / ${suivant.seuil}` : ''}</b></label>
+      ${barre(suivant ? c / suivant.seuil : 1, 'rose')}
+      <small>${p >= 0 ? `« ${PALIERS_CHARME[p].nom} » : ${PALIERS_CHARME.slice(0, p + 1).map((x) => x.bonus).join(' · ')}` : 'Pose des meubles dans le Bourg pour l’embellir.'}${suivant ? ` — Prochain : ${suivant.bonus}` : ''}</small></div>`;
+  }
+
+  /** Fiche détaillée de l'objet choisi dans le sac : description, origine, usages, action. */
+  private ficheObjet(id: string) {
+    const j = this.jeu;
+    const r = RESSOURCE[id];
+    const idx = indexObjets();
+    const sources = (idx.sources.get(id) ?? []).slice(0, 4);
+    const produits = idx.produits.get(id) ?? [];
+    const usages = idx.usages.get(id) ?? [];
+    let action = '';
+    let extra = '';
+    const m = MEUBLE[id];
+    if (m) {
+      const poses = j.etat.meubles.filter((x) => x.id === id).length;
+      const usage = m.usage?.type === 'repos' ? 'Utile : rend tout le souffle, une fois par heure.'
+        : m.usage?.type === 'avis' ? 'Utile : change une quête du jour, une fois par jour.'
+        : m.usage?.type === 'songes' ? 'Utile : la porte des Songes.'
+        : m.usage?.type === 'production' ? `Utile : produit ${RESSOURCE[m.usage.ressource].nom.toLowerCase()} toutes les ${m.usage.heures} h.` : 'Décoration.';
+      extra = `<p class="petit">${echapper(usage)} Charme +${m.charme} (${CHARME_MAX_EXEMPLAIRES} exemplaires comptent au plus). Déjà posés : ${poses}.</p>`;
+      action = j.etat.royaume === 'bourg'
+        ? `<button class="grand" data-action="poser" data-id="${id}">Poser ici</button><small class="aide">Ensuite : clic ou E pour poser, clic droit ou Échap pour annuler. Près d’un meuble posé, R le range.</small>`
+        : '<p class="petit">Rentre au Bourg d’Aube pour le poser.</p>';
+    } else if (r.categorie === 'tisane') {
+      action = `<button class="grand" data-action="boire" data-id="${id}">Boire</button>`;
+    } else if (EQUIPEMENTS[id]) {
+      const e = EQUIPEMENTS[id];
+      const porte = j.etat.songes.equipe[e.emplacement] === id;
+      extra = `<p class="petit">${NOM_EMPLACEMENT[e.emplacement]} des Songes${e.sort ? ` · enseigne : ${SORT[e.sort].nom}` : ''}.</p>`;
+      action = `<button class="grand" data-action="equiper" data-id="${id}">${porte ? 'Retirer' : 'Équiper'}</button>`;
+    }
+    const liste = (titre: string, l: string[]) => l.length ? `<h4>${titre}</h4><ul>${l.map((x) => `<li>${echapper(x)}</li>`).join('')}</ul>` : '';
+    const sert = produits.length ? `<h4>Sert à fabriquer</h4><div class="mini-icones">${produits.slice(0, 12).map((p) => `<span title="${echapper(j.etat.decouvert[p] ? RESSOURCE[p].nom : '???')}">${ic(p, j.etat.decouvert[p] ? '' : 'ombre')}</span>`).join('')}${produits.length > 12 ? `<small>+${produits.length - 12}</small>` : ''}</div>` : '';
+    return `<div class="fiche-tete">${ic(id, 'grande')}<div><h3>${echapper(r.nom)}</h3><span class="etiquette palier-${r.palier}">${NOM_CATEGORIE[r.categorie]} · palier ${r.palier}</span></div></div>
+      <p class="quantite">Dans ton sac : <b>${j.a(id)}</b></p>
+      <p class="desc">${echapper(r.desc)}</p>${extra}${action}
+      ${liste('Où le trouver', sources)}${sert}${liste('Sert aussi', usages.slice(0, 4))}`;
+  }
+
+  private ingredient(id: string, besoin: number) {
+    const a = this.jeu.a(id);
+    const connu = !!this.jeu.etat.decouvert[id];
+    return `<span class="ingr ${a >= besoin ? '' : 'manque'}" title="${connu ? echapper(RESSOURCE[id].nom) : '???'}">${ic(id, connu ? '' : 'ombre')}${Math.min(a, 999)}/${besoin}</span>`;
+  }
+
+  private panneauCarnet() {
+    const j = this.jeu;
+    const parStation = new Map<StationId, typeof RECETTES>();
+    for (const r of RECETTES) {
+      if (!parStation.has(r.station)) parStation.set(r.station, []);
+      parStation.get(r.station)!.push(r);
+    }
+    const stations = [...parStation.keys()];
+    const ouvertes = stations.filter((st) => j.etat.stations.includes(st));
+    const faisables = (st: string) => parStation.get(st as never)!.filter((r) => j.etatRecette(r).ok).length;
+    if (!this.ongletCarnet || (this.ongletCarnet !== 'avenir' && !ouvertes.includes(this.ongletCarnet as never))) {
+      this.ongletCarnet = ouvertes.find((st) => faisables(st)) ?? ouvertes[0] ?? 'avenir';
+    }
+    const fermees = stations.filter((st) => !j.etat.stations.includes(st));
+    const onglets = ouvertes.map((st) => {
+      const n = faisables(st);
+      return `<button data-action="onglet-carnet" data-id="${st}" class="${this.ongletCarnet === st ? 'actif' : ''}">${echapper(STATIONS[st].nom)}${n ? ` <small class="pastille">${n}</small>` : ''}</button>`;
+    }).join('') + (fermees.length ? `<button data-action="onglet-carnet" data-id="avenir" class="${this.ongletCarnet === 'avenir' ? 'actif' : ''}">À restaurer <small>${fermees.length}</small></button>` : '');
+    const montrees = this.ongletCarnet === 'avenir' ? fermees : [this.ongletCarnet as (typeof stations)[number]];
+    const blocs = [...parStation.entries()].filter(([st]) => montrees.includes(st)).map(([st, recettes]) => {
+      const construite = j.etat.stations.includes(st);
+      if (this.carnetFaisable && !recettes.some((r) => j.etatRecette(r).ok)) return '';
+      const lignes = recettes.map((r) => {
+        const etat = j.etatRecette(r);
+        if (this.carnetFaisable && !etat.ok) return '';
+        const prod = RESSOURCE[r.produit];
+        const connu = (construite && (!r.savoir || j.etat.songes.savoirs[r.savoir])) || j.etat.decouvert[r.produit];
+        return `<div class="recette ${etat.ok ? 'ok' : ''} ${etat.deja ? 'deja' : ''}">
+          <div class="produit" title="${echapper(prod.desc)}">${ic(r.produit, connu ? '' : 'ombre')}<span>${connu ? echapper(prod.nom) : '???'}${r.quantite > 1 ? ` ×${r.quantite}` : ''}</span></div>
+          <div class="ingrs">${Object.entries(r.entrees).map(([id, n]) => this.ingredient(id, n)).join('')}</div>
+          <div class="actions">${etat.ok
+            ? `<button data-action="fabriquer" data-id="${r.id}" data-n="1">Fabriquer</button>${OBJETS_UNIQUES.has(prod.categorie) ? '' : `<button data-action="fabriquer" data-id="${r.id}" data-n="5">×5</button>`}`
+            : etat.deja ? `<small class="deja">✓ ${echapper(etat.raison ?? '')}</small>` : `<small>${echapper(etat.raison ?? '')}</small>`}</div>
+        </div>`;
+      }).join('');
+      return `<section class="station ${construite ? '' : 'verrou'}"><h3>${echapper(STATIONS[st].nom)} <small>${construite ? '' : `— restaure ${echapper(STATIONS[st].lieu)}`}</small></h3>${lignes}</section>`;
+    }).join('');
+    return `<h2>${ic('carnet')} Carnet d’artisan</h2>
+      <div class="onglets defilant">${onglets}</div>
+      <label class="bascule"><input type="checkbox" data-action="carnet-faisable" ${this.carnetFaisable ? 'checked' : ''}> Seulement ce que je peux fabriquer maintenant</label>
+      <div class="contenu">${blocs || '<p class="vide">Rien à fabriquer ici pour l’instant : il manque des ingrédients.</p>'}</div>`;
+  }
+
+  private panneauChantier(id: string) {
+    const j = this.jeu;
+    const c = CHANTIER[id];
+    const etat = j.chantier(id);
+    const total = c.etapes.length;
+    const points = c.etapes.map((et, i) => `<span class="${i < etat.etape ? 'fait' : i === etat.etape ? 'encours' : ''}" title="${echapper(et.nom)}">${i + 1}</span>`).join('');
+    let corps: string;
+    if (!j.chantierAccessible(c)) {
+      const pr = c.prerequis!;
+      const quoi = pr.type === 'chantier' ? `Termine d’abord l’étape ${pr.etape} : ${CHANTIER[pr.chantier].nom}.`
+        : pr.type === 'royaume' ? `Ouvre d’abord : ${ROYAUME[pr.royaume].nom}.` : `Il faut : ${RESSOURCE[pr.objet].nom}.`;
+      corps = `<p class="vide">${echapper(quoi)}</p>`;
+    } else if (etat.etape >= total) {
+      corps = `<p class="vide">Ce bâtiment est entièrement restauré. Merci, Allumeur !</p>`;
+    } else {
+      const et = c.etapes[etat.etape];
+      const lignes = Object.entries(et.cout).map(([res, n]) => {
+        const depose = etat.depot[res] ?? 0;
+        return `<div class="cout ${depose >= n ? 'fait' : ''}">${ic(res)}<span>${echapper(RESSOURCE[res].nom)}</span>${barre(depose / n, 'or')}<b>${depose}/${n}</b><small>sac : ${j.a(res)}</small></div>`;
+      }).join('');
+      const peutDeposer = Object.entries(et.cout).some(([res, n]) => (etat.depot[res] ?? 0) < n && j.a(res) > 0);
+      corps = `<h3>Étape ${etat.etape + 1} : ${echapper(et.nom)}</h3>${lignes}
+        <p class="recompense">${ic('eclat')} ${echapper(et.recompense)}</p>
+        <button class="grand" data-action="deposer" data-id="${id}" ${peutDeposer ? '' : 'disabled'}>Déposer ce que j’ai</button>`;
+    }
+    return `<h2>${ic('chantier')} ${echapper(c.nom)}</h2><div class="contenu"><p class="desc">${echapper(c.desc)}</p><div class="etapes">${points}</div>${corps}
+      <p class="petit">Lueur du Bourg : ${pct(j.lueur())} (${j.etapesFaites()} étapes restaurées)</p></div>`;
+  }
+
+  private panneauQuetes() {
+    const j = this.jeu;
+    const e = j.etat;
+    const q = j.principale();
+    const p = j.progresPrincipale();
+    const principale = q ? `<section class="principale"><h3>${ic('quete')} ${echapper(q.titre)}</h3><p class="mira">« ${echapper(q.texte)} »</p>
+      <p><b>${echapper(q.objectif)}</b></p>${barre(p.fait / p.total, 'vert')}<small>${p.fait}/${p.total}</small></section>`
+      : '<section class="principale"><p>Tu as terminé toutes les quêtes de cette version !</p></section>';
+    // Récompense d'une quête du jour (le Collier des Cerisiers ajoute un éclat) ; le Dé du destin en relance une par jour.
+    const gain = 3 + j.bonusRelique('quetes');
+    const de = j.peutRelancer();
+    const jour = e.journee.quetes.map((x) => `<div class="quete-jour ${x.reclamee ? 'fait' : ''}">
+      <span>${echapper(x.titre)}</span>${barre(x.progres / x.cible, 'or')}<b>${x.progres}/${x.cible}</b>
+      ${x.reclamee ? '<em>Réclamée</em>' : x.progres >= x.cible ? `<button data-action="reclamer" data-id="${x.id}">Réclamer (+${gain} ${ic('eclat')})</button>` : `<em>+${gain} éclats</em>`}
+      ${de && !x.reclamee && x.progres < x.cible ? `<button class="relancer" data-action="relancer-quete" data-id="${x.id}" title="Le Fil du destin : une fois par jour, échange cette quête contre une autre">${ic('rel_de')} Relancer</button>` : ''}
+    </div>`).join('');
+    const prochain = PALIERS_SERIE.find((x) => x.jours > e.serie.jours);
+    const actives = j.quetesActives();
+    const secondaires = actives.map((sq) => {
+      const pr = j.progresSecondaire(sq);
+      const fini = pr.fait >= pr.total;
+      const epinglee = e.epinglees.includes(sq.id);
+      const nom = PNJ[sq.pnj]?.nom ?? '';
+      return `<div class="quete-sec ${fini ? 'pret' : ''}">
+        <div class="titre-sec"><b>${echapper(sq.titre)}</b> <small>${echapper(nom)}</small></div>
+        <p>${fini ? `C’est prêt : va voir ${echapper(nom)} pour la rendre.` : echapper(sq.rappel)}</p>
+        <div class="ligne-sec">${barre(pr.fait / pr.total, 'rose')}<b class="compte">${pr.fait}/${pr.total}</b>
+        <button data-action="epingler" data-id="${sq.id}" class="${epinglee ? 'actif' : ''}" title="${epinglee ? 'Retirer du HUD' : 'Afficher dans le HUD'}">${epinglee ? '📌 Désépingler' : 'Épingler'}</button></div>
+      </div>`;
+    }).join('');
+    const attendent = PNJS.filter((x) => j.pnjPresent(x.id) && j.queteProposee(x.id)).map((x) => echapper(x.nom));
+    const rendues = QUETES_SECONDAIRES.filter((x) => e.secondaires[x.id]?.etat === 'rendue').length;
+    const blocSec = `<section><h3>${ic('carnet')} Quêtes secondaires <small>${rendues} / ${QUETES_SECONDAIRES.length} rendues · ${e.epinglees.length} / ${EPINGLES_MAX} épinglées</small></h3>
+      ${secondaires || '<p class="petit">Aucune quête en cours. Parle aux habitants du Bourg : une bulle « ! » au-dessus de leur tête veut dire qu’ils ont besoin de toi.</p>'}
+      ${attendent.length ? `<p class="petit">${attendent.join(' et ')} ${attendent.length > 1 ? 'ont' : 'a'} quelque chose à te demander.</p>` : ''}
+      <p class="petit">Les quêtes épinglées s’affichent à droite de l’écran (${EPINGLES_MAX} au plus).</p></section>`;
+    return `<h2>${ic('quete')} Quêtes</h2><div class="contenu">${principale}${blocSec}
+      <section><h3>${ic('serie')} Quêtes du jour <small>${jourLocal()}</small></h3>${jour}
+      <p class="petit">${e.journee.bonusRecupere ? 'Coffre du jour récupéré ✓' : 'Termine les trois pour un coffre bonus de 5 éclats.'}</p></section>
+      <section><h3>Flamme du Foyer : ${e.serie.jours} jour${e.serie.jours > 1 ? 's' : ''}</h3>
+      <p class="petit">Réclame au moins une quête par jour pour garder la flamme. Un jour oublié est pardonné, deux l’éteignent. Record : ${e.serie.record} jours.</p>
+      ${prochain ? `${barre(e.serie.jours / prochain.jours, 'rouge')}<p class="petit">Prochain palier : ${prochain.jours} jours</p>` : ''}</section></div>`;
+  }
+
+  private panneauCodex() {
+    const j = this.jeu;
+    const d = j.etat.decouvert;
+    const onglets = (['ressources', 'reliques', 'creatures', 'habitants', 'lieux', 'savoirs', 'royaumes'] as const).map((o) =>
+      `<button data-action="onglet" data-id="${o}" class="${this.ongletCodex === o ? 'actif' : ''}">${{ ressources: 'Ressources', reliques: 'Reliques', creatures: 'Créatures', habitants: 'Habitants', lieux: 'Lieux secrets', savoirs: 'Savoirs', royaumes: 'Royaumes' }[o]}</button>`).join('');
+    let corps = '';
+    if (this.ongletCodex === 'ressources') {
+      const liste = RESSOURCES.filter((r) => r.categorie !== 'relique');
+      const vus = liste.filter((r) => d[r.id]).length;
+      corps = `<p>${vus} / ${liste.length} découvertes</p>${barre(vus / liste.length, 'vert')}
+        <div class="grille">${liste.map((r) => d[r.id]
+          ? `<div class="case" title="${echapper(`${r.nom} — ${r.desc}`)}">${ic(r.id)}</div>`
+          : `<div class="case inconnu" title="???">${ic(r.id, 'ombre')}</div>`).join('')}</div>`;
+    } else if (this.ongletCodex === 'reliques') {
+      const vus = RELIQUES.filter((r) => d[r.id]).length;
+      corps = `<p>${vus} / ${RELIQUES.length} reliques</p>${barre(vus / RELIQUES.length, 'or')}` + ROYAUMES.map((roy) => {
+        const rels = RELIQUES.filter((r) => r.royaume === roy.id);
+        // Chaque relique trouvée donne son effet ; les quatre réunies éveillent le pouvoir de la collection.
+        const trouvees = rels.filter((r) => d[r.id]).length;
+        const ens = ENSEMBLE[roy.id];
+        const complet = !!ens && trouvees === rels.length && rels.length > 0;
+        const liste = rels.map((r) => d[r.id]
+          ? `<div class="relique-codex">${ic(r.id)}<div><b>${echapper(RESSOURCE[r.id].nom)}</b><small>${echapper(EFFET_RELIQUE[r.id]?.texte ?? '')}</small></div></div>`
+          : `<div class="relique-codex inconnu">${ic(r.id, 'ombre')}<div><b>???</b><small>Une relique se cache quelque part dans ce royaume…</small></div></div>`).join('');
+        const pouvoir = ens ? `<div class="ensemble ${complet ? 'actif' : ''}"><b>${complet ? '✦' : '◇'} ${echapper(ens.nom)}</b><small>${complet ? echapper(ens.texte) : `Réunis les ${rels.length} reliques pour éveiller ce pouvoir.`}</small></div>` : '';
+        return `<h3 style="color:${roy.couleur}">${echapper(roy.nom)} <small>${trouvees}/${rels.length}</small></h3><div class="reliques-codex">${liste}</div>${pouvoir}`;
+      }).join('');
+    } else if (this.ongletCodex === 'creatures') {
+      corps = CREATURES.map((c) => {
+        const n = j.etat.creaturesApaisees[c.id] ?? 0;
+        return `<div class="ligne-codex ${n ? '' : 'inconnu'}">${ic(c.essence, n ? '' : 'ombre')}<span>${n ? echapper(c.nom) : '???'}</span><small>${echapper(ROYAUME[c.royaume].nom)}</small><b>${n ? `apaisée ${n} fois` : ''}</b></div>`;
+      }).join('');
+    } else if (this.ongletCodex === 'habitants') {
+      const vus = j.etat.pnjRencontres.filter((id) => PNJ[id]).length;
+      corps = `<p>${vus} / ${PNJS.length} habitants rencontrés</p>${barre(vus / PNJS.length, 'rose')}` + PNJS.map((x) => {
+        const roy = ROYAUME[x.royaume];
+        const vu = j.etat.pnjRencontres.includes(x.id);
+        const sesQuetes = QUETES_SECONDAIRES.filter((q) => q.pnj === x.id);
+        const faites = sesQuetes.filter((q) => j.etat.secondaires[q.id]?.etat === 'rendue').length;
+        const indice = !x.actif ? 'Quelqu’un vit dans ce royaume. Tu le rencontreras plus tard.'
+          : j.pnjPresent(x.id) ? 'Quelqu’un t’attend près de sa maisonnette, dans le Bourg.' : 'Une maisonnette attend son habitant. Il reviendra quand le Foyer brillera.';
+        return `<div class="royaume-codex ${vu ? '' : 'inconnu'}" style="--c:${roy.couleur}"><h3>${vu ? `${echapper(x.nom)} <small>${echapper(x.espece)}</small>` : '???'}</h3>
+          <p>${echapper(vu ? x.desc : indice)}</p><small>${echapper(roy.nom)}${vu && sesQuetes.length ? ` · quêtes rendues : ${faites} / ${sesQuetes.length}` : ''}</small></div>`;
+      }).join('');
+    } else if (this.ongletCodex === 'lieux') {
+      const ouverts = PASSAGES.filter((p) => j.passageOuvert(p.id)).length;
+      corps = `<p>${ouverts} / ${PASSAGES.length} lieux secrets</p>${barre(ouverts / PASSAGES.length, 'or')}` + PASSAGES.map((p) => {
+        const roy = ROYAUME[p.royaume];
+        const ouvert = j.passageOuvert(p.id);
+        const visite = j.etat.royaumesVisites.includes(p.royaume);
+        const etat = !ouvert ? '' : j.coffreOuvert(p.id) ? 'Coffre ouvert' : 'Un coffre t’attend encore';
+        return `<div class="royaume-codex ${ouvert ? '' : 'inconnu'}" style="--c:${roy.couleur}"><h3>${ouvert ? echapper(p.nom) : '???'} ${ouvert ? '' : '🔒'}</h3>
+          <p>${ouvert ? echapper(p.desc) : visite ? `Un passage barré t’attend dans ce royaume : ${echapper(p.obstacle.toLowerCase())}.` : 'Un lieu fermé se cache dans ce royaume.'}</p><small>${echapper(roy.nom)}${etat ? ` · ${etat}` : ''}</small></div>`;
+      }).join('');
+    } else if (this.ongletCodex === 'savoirs') {
+      const connus = SAVOIRS.filter((s) => j.etat.songes.savoirs[s.id]).length;
+      corps = `<p>${connus} / ${SAVOIRS.length} pages de savoir, gagnées dans les Songes</p>${barre(connus / SAVOIRS.length, 'bleu')}` + SAVOIRS.map((s) => {
+        const su = !!j.etat.songes.savoirs[s.id];
+        return `<div class="royaume-codex ${su ? '' : 'inconnu'}" style="--c:#9d7bff"><h3>${su ? echapper(s.titre) : '???'}</h3><p>${echapper(su ? s.texte : `Pour l’apprendre : ${s.indice}`)}</p></div>`;
+      }).join('');
+    } else {
+      corps = ROYAUMES.map((roy) => {
+        const ouvert = j.etat.royaumesOuverts.includes(roy.id);
+        const h = j.etat.harmonie[roy.id] ?? 0;
+        return `<div class="royaume-codex ${ouvert ? '' : 'inconnu'}" style="--c:${roy.couleur}"><h3>${echapper(roy.nom)} ${ouvert ? '' : '🔒'}</h3>
+          <p>${echapper(roy.desc)}</p>${ouvert ? `<label>Harmonie ${Math.floor(h)} %</label>${barre(h / 100, 'rose')}` : ''}${roy.jouable ? '' : '<small>Arrive dans une prochaine version</small>'}</div>`;
+      }).join('');
+    }
+    return `<h2>${ic('codex')} Codex</h2><div class="onglets">${onglets}</div><div class="contenu">${corps}</div>`;
+  }
+
+  private panneauProfil() {
+    const j = this.jeu;
+    const e = j.etat;
+    const metiers = (Object.keys(METIERS) as MetierId[]).map((m) => {
+      const s = e.metiers[m];
+      const besoin = xpPourNiveau(s.niveau);
+      const type = OUTIL_DU_METIER[m];
+      const outil = type ? outilDe(type, j.palierOutil(m)) : null;
+      const outilTxt = type ? ` · ${outil ? outil.nom : 'mains nues'}` : '';
+      const mt = lignesMaitrise(m, s.niveau);
+      const effets = `<small class="maitrise">${mt.actifs.map(echapper).join(' · ')}${mt.prochain ? `<br><i>Prochain cap — ${echapper(mt.prochain)}</i>` : ''}</small>`;
+      return `<div class="metier">${ic(`metier:${m}`)}<div><label>${METIERS[m].nom} <b>niv. ${s.niveau}</b></label>${barre(s.xp / besoin, 'vert')}<small>${s.xp} / ${besoin} XP${outilTxt}</small>${effets}</div></div>`;
+    }).join('');
+    const fab = Object.values(e.stats.fabriques).reduce((a, b) => a + b, 0);
+    return `<h2>${ic('profil')} Métiers et progression</h2><div class="contenu"><div class="metiers">${metiers}</div>
+      <h3>Ton parcours</h3><div class="stats">
+        <div><b>${pct(j.lueur())}</b>Lueur du Bourg</div><div><b>${e.stats.recoltes}</b>récoltes</div>
+        <div><b>${fab}</b>fabrications</div><div><b>${e.stats.apaisees}</b>créatures apaisées</div>
+        <div><b>${e.stats.contributions}</b>objets déposés</div><div><b>${e.serie.record}</b>jours de flamme (record)</div>
+        <div><b>${j.charme()}</b>charme du Bourg</div><div><b>${e.meubles.length}</b>meubles posés</div><div><b>${e.songes.stats.songes}</b>songes</div><div><b>${e.songes.stats.ombres}</b>Ombres dissipées</div>
+        <div><b>${Object.keys(e.decouvert).length}</b>entrées du Codex</div><div><b>${PASSAGES.filter((p) => j.passageOuvert(p.id)).length} / ${PASSAGES.length}</b>lieux secrets</div><div><b>${e.royaumesOuverts.length} / ${ROYAUMES.length}</b>royaumes ouverts</div>
+      </div></div>`;
+  }
+
+  // ─── L'Échoppe de Noisette ──────────────────────────────────────────
+  private panneauEchoppe() {
+    const j = this.jeu;
+    const etape = j.chantier('echoppe').etape;
+    const total = CHANTIER.echoppe.etapes.length;
+    const comptoirs = [
+      { id: 'comptoir', nom: 'Comptoir', ouvert: j.echoppeOuverte('echoppe_achat') },
+      { id: 'troc', nom: 'Troc', ouvert: j.echoppeOuverte('echoppe_troc') },
+      { id: 'vitrine', nom: 'Vitrine', ouvert: j.echoppeOuverte('echoppe_vitrine') },
+    ];
+    if (!comptoirs.find((c) => c.id === this.ongletEchoppe)?.ouvert) this.ongletEchoppe = 'comptoir';
+    const onglets = comptoirs.map((c) => `<button data-action="onglet-echoppe" data-id="${c.id}" class="${this.ongletEchoppe === c.id ? 'actif' : ''}" ${c.ouvert ? '' : 'disabled'}>${c.nom}</button>`).join('');
+    const eclats = j.a('eclat');
+    let corps = '';
+    if (this.ongletEchoppe === 'comptoir') {
+      const achats = j.achatsDuJour().map((a) => {
+        const r = RESSOURCE[a.ressource];
+        const ok = a.reste > 0 && eclats >= a.prix;
+        return `<div class="ligne-boutique">${ic(a.ressource)}<span>${a.lot} × ${echapper(r.nom)}</span><small>${a.reste > 0 ? `${a.reste} lot${a.reste > 1 ? 's' : ''} aujourd’hui` : 'épuisé'}</small>
+          <button data-action="acheter" data-id="${a.ressource}" ${ok ? '' : 'disabled'}>${ic('eclat')} ${a.prix}</button></div>`;
+      }).join('') || '<p class="vide">Noisette ne vend que ce que tu sais déjà récolter. Explore et forge de meilleurs outils !</p>';
+      const bourse = j.bourseRestante();
+      const aVendre = RESSOURCES.filter((r) => j.a(r.id) > 0 && j.prixRachat(r.id) > 0 && !OBJETS_UNIQUES.has(r.categorie))
+        .sort((a, b) => j.prixRachat(b.id) - j.prixRachat(a.id) || a.nom.localeCompare(b.nom));
+      const ventes = aVendre.map((r) => {
+        const prix = j.prixRachat(r.id);
+        const lot = prix >= 1 ? 1 : Math.round(1 / prix);
+        const txt = prix >= 1 ? `${prix} éclat${prix > 1 ? 's' : ''} pièce` : `1 éclat les ${lot}`;
+        return `<div class="ligne-boutique">${ic(r.id)}<span>${echapper(r.nom)} <b>${j.a(r.id)}</b></span><small>${txt}</small>
+          <button data-action="vendre" data-id="${r.id}" data-n="${lot * 5}" ${bourse > 0 && j.a(r.id) >= lot ? '' : 'disabled'}>Vendre ${lot * 5 > j.a(r.id) ? 'tout' : lot * 5}</button></div>`;
+      }).join('') || '<p class="vide">Rien que Noisette puisse racheter dans ton sac.</p>';
+      corps = `<h3>Noisette vend</h3>${achats}
+        <h3>Noisette rachète <small>— il lui reste ${bourse} éclat${bourse > 1 ? 's' : ''} aujourd’hui (sur ${ECHOPPE.bourseJour})</small></h3>${ventes}`;
+    } else if (this.ongletEchoppe === 'troc') {
+      const trocs = j.trocsDuJour().map((x) => {
+        const ok = !x.fait && j.possede(x.donne);
+        const liste = (o: Record<string, number>) => Object.entries(o).map(([id, n]) => `${ic(id)}<b>${n}</b>`).join(' ');
+        return `<div class="ligne-boutique troc ${x.fait ? 'fait' : ''}"><span class="echange">${liste(x.donne)} <i>→</i> ${liste(x.recoit)}</span>
+          <button data-action="troquer" data-id="${x.id}" ${ok ? '' : 'disabled'}>${x.fait ? 'Fait ✓' : 'Troquer'}</button></div>`;
+      }).join('') || '<p class="vide">Aucun troc possible pour l’instant : Noisette ne propose que des matières que tu connais.</p>';
+      corps = `<p class="petit">Chaque jour, de nouveaux trocs. Une maison accueillante (confort 25) en ajoute un.</p>${trocs}`;
+    } else {
+      const articles = j.vitrineDuJour().map((v) => {
+        const nom = v.type === 'meuble' ? RESSOURCE[v.id].nom : DECORATION[v.id]?.nom ?? v.id;
+        const image = v.type === 'meuble' ? ic(v.id) : this.apercuDeco(v.id);
+        const genre = v.type === 'meuble' ? `Charme ${MEUBLE[v.id]?.charme ?? 0}` : v.type === 'mur' ? 'Papier peint' : 'Parquet';
+        const fini = v.vendu || v.deja;
+        return `<div class="ligne-boutique">${image}<span>${echapper(nom)}</span><small>${genre}</small>
+          <button data-action="vitrine" data-id="${v.id}" ${!fini && eclats >= v.prix ? '' : 'disabled'}>${fini ? 'Acheté ✓' : `${ic('eclat')} ${v.prix}`}</button></div>`;
+      }).join('');
+      corps = `<p class="petit">La vitrine change chaque jour : meubles, papiers peints et parquets pour ta maison.</p>${articles}`;
+    }
+    const chantier = etape < total
+      ? `<p class="petit">Prochaine étape de la boutique : « ${echapper(CHANTIER.echoppe.etapes[etape].nom)} ». <button data-action="voir-chantier" data-id="echoppe">Voir le chantier</button></p>` : '';
+    return `<h2>${ic('eclat')} ${echapper(ECHOPPE.nom)} <span class="entete-sac">${ic('eclat')}<b>${eclats}</b> éclats</span></h2>
+      <div class="onglets">${onglets}</div><div class="contenu boutique">${chantier}${corps}</div>`;
+  }
+
+  /** Petit aperçu d'un papier peint ou d'un parquet (tuile Solaria agrandie). */
+  private apercuDeco(id: string) {
+    const d = DECORATION[id];
+    if (!d) return '';
+    const mur = id.startsWith('mur_');
+    const [c, r] = d.tuile;
+    const img = mur ? 'int_murs.png' : 'int_sols.png';
+    const taille = mur ? '512px 480px' : '256px 512px';
+    return `<span class="apercu-deco" style="background-image:url(assets/solaria/${img});background-size:${taille};background-position:-${c * 32}px -${r * 32}px"></span>`;
+  }
+
+  // ─── Ta maison ──────────────────────────────────────────────────────
+  private panneauMaison() {
+    const j = this.jeu;
+    const m = j.etat.maison;
+    const actuel = NIVEAUX_MAISON[m.niveau];
+    const suivant = j.prochainNiveauMaison();
+    let agrandir = '<p class="vide">Ta maison est la plus belle du Bourg !</p>';
+    if (suivant) {
+      const e = j.etatAgrandissement();
+      const couts = Object.entries(suivant.cout).map(([id, n]) => `<div class="cout ${j.a(id) >= n ? 'fait' : ''}">${ic(id)}<span>${echapper(RESSOURCE[id].nom)}</span>${barre(Math.min(1, j.a(id) / n), 'or')}<b>${Math.min(j.a(id), n)}/${n}</b></div>`).join('');
+      agrandir = `<h3>${m.niveau === 0 ? 'Relever' : 'Agrandir'} : ${echapper(suivant.nom)}</h3><p class="desc">${echapper(suivant.desc)} <small>(pièce de ${suivant.piece.l - 2} × ${suivant.piece.h - 3} cases)</small></p>${couts}
+        <button class="grand" data-action="agrandir" ${e.ok ? '' : 'disabled'}>${m.niveau === 0 ? 'Construire la cabane' : 'Agrandir la maison'}</button>${e.ok ? '' : `<small>${echapper(e.raison ?? '')}</small>`}`;
+    }
+    const c = j.confort();
+    const p = j.palierConfort();
+    const prochainSeuil = PALIERS_CONFORT.find((x) => x.seuil > c)?.seuil ?? PALIERS_CONFORT[PALIERS_CONFORT.length - 1].seuil;
+    const paliers = PALIERS_CONFORT.map((x, i) => `<li class="${i <= p ? 'fait' : ''}"><b>${x.seuil}</b> ${echapper(x.nom)} — ${echapper(x.bonus)}</li>`).join('');
+    const choix = (liste: typeof MURS, actif: string) => liste.map((d) => {
+      const a = m.decorations.includes(d.id);
+      return `<button class="choix-deco ${actif === d.id ? 'actif' : ''}" data-action="deco" data-id="${d.id}" ${a ? '' : 'disabled'} title="${echapper(a ? d.nom : `${d.nom} — à la vitrine de l’Échoppe`)}">${this.apercuDeco(d.id)}<small>${echapper(a ? d.nom : '???')}</small></button>`;
+    }).join('');
+    const deco = m.niveau >= 1 ? `<h3>Papier peint</h3><div class="decos">${choix(MURS, m.mur)}</div><h3>Parquet</h3><div class="decos">${choix(SOLS, m.sol)}</div>` : '';
+    return `<h2>${ic('planche')} Ta maison — ${echapper(actuel.nom)}</h2><div class="contenu">
+      <h3>Confort <small>${c} / ${prochainSeuil}</small></h3>${barre(Math.min(1, c / prochainSeuil), 'or')}
+      <p class="petit">Le confort vient du charme des meubles posés chez toi (trois exemplaires au plus par meuble).</p><ul class="paliers">${paliers}</ul>
+      ${agrandir}${deco}</div>`;
+  }
+
+  // ─── Papy Nénuphar, le pêcheur ──────────────────────────────────────
+  /** Le choix du palier des Mines : au portail du Bourg, ou à la porte du haut d'un palier. */
+  private panneauMines() {
+    const j = this.jeu;
+    const atteint = j.palierAtteint();
+    const dedans = j.etat.royaume === 'mines';
+    const ici = dedans ? j.palierActuel() : -1;
+    // Le Flair du prospecteur révèle le palier aux filons abondants du jour.
+    const riche = j.pouvoir('flair') ? palierRiche(jourLocal()) : -1;
+    const lignes = PALIERS_MINES.map((p, k) => {
+      const [a, b] = etagesDuPalier(k);
+      const connu = k <= atteint + 1;
+      const manque = k > atteint ? j.manqueAuPalier(k) : null;
+      const action = k === ici ? '<span class="ici">Tu es ici</span>'
+        : k <= atteint ? `<button data-action="descendre-palier" data-id="${k}">${dedans && k < ici ? 'Remonter' : 'Descendre'}</button>`
+        : k === atteint + 1 ? `<span class="verrou">${manque ? `Porte scellée : ${echapper(manque.nom)}` : 'Trouve la porte au bas du palier d’avant'}</span>`
+        : '<span class="verrou">Plus bas encore…</span>';
+      const teinte = `#${p.roche.toString(16).padStart(6, '0')}`;
+      return `<div class="palier-mine${k <= atteint ? '' : ' ferme'}${k === riche ? ' riche' : ''}" style="--teinte: ${teinte}">
+        <div class="etages"><b>${a}–${b}</b><small>étages</small></div>
+        <div class="texte"><b>${connu ? echapper(p.nom) : '???'}</b>${k === riche && k <= atteint ? ' <em>★ filons abondants aujourd’hui</em>' : ''}<p class="petit">${connu ? echapper(p.desc) : 'Personne n’est descendu si bas depuis longtemps.'}</p></div>
+        ${action}</div>`;
+    }).join('');
+    const remonter = dedans ? '<button class="grand" data-action="remonter-bourg">Remonter au Bourg d’Aube</button>' : '';
+    return `<h2>${ic('metier:minage')} Les Mines Profondes</h2><div class="contenu mines">
+      <p class="petit">Trente étages en six paliers. Chaque palier atteint devient un point de départ ; tout en bas de chacun, une porte scellée mène plus profond.</p>
+      ${remonter}<div class="paliers-mines">${lignes}</div></div>`;
+  }
+
+  private panneauPecheur() {
+    const j = this.jeu;
+    const eau = EAUX[this.eauPeche];
+    const etang = eau.id === 'etang';
+    const prises = j.etat.peche.prises;
+    const especes = j.especesPechees(eau.id);
+    const collection = eau.poissons.map((f) => {
+      const n = prises[f.id] ?? 0;
+      const r = RESSOURCE[f.id];
+      return `<div class="case ${n ? '' : 'inconnu'}" title="${echapper(n ? `${r.nom} — ${r.desc} (${f.min}–${f.max} m)` : `??? — entre ${f.min} et ${f.max} m`)}">${ic(f.id, n ? '' : 'ombre')}${n ? `<b class="nb">${n}</b>` : ''}</div>`;
+    }).join('');
+    const rec = j.recompensePecheur(eau.id);
+    const prochaine = rec
+      ? `<div class="ligne-boutique troc"><span>${rec.especes} espèces : ${Object.entries(rec.objets).map(([id, n]) => `${ic(id)}<b>${n}</b>`).join(' ')}</span>
+        <button data-action="reclamer-pecheur" ${rec.prete ? '' : 'disabled'}>${rec.prete ? 'Recevoir' : `${especes} / ${rec.especes}`}</button></div>`
+      : `<p class="vide">Tu as reçu toutes les récompenses de ${echapper(eau.pecheur.nom)}. Quelle fierté !</p>`;
+    const ameliorations = AMELIORATIONS.map((a) => {
+      const n = j.amelioration(a.id);
+      const e = j.etatAmelioration(a.id);
+      const cout = e.cout ? Object.entries(e.cout).map(([id, q]) => `${ic(id)}<b class="${j.a(id) >= q ? '' : 'manque'}">${q}</b>`).join(' ') : '';
+      return `<div class="ligne-boutique materiel"><span><b>${echapper(a.nom)}</b> <small>niv. ${n}/${a.couts.length} — ${echapper(a.effet(n))}</small></span><span class="cout-ligne">${cout}</span>
+        <button data-action="ameliorer-peche" data-id="${a.id}" ${e.ok ? '' : 'disabled'}>${e.cout ? 'Améliorer' : 'Max'}</button></div>`;
+    }).join('');
+    const etapes = CHANTIER.etang.etapes.length;
+    const ponton = etang && j.chantier('etang').etape < etapes ? `<p class="petit">Le ponton n’est pas encore construit : +10 m de ligne une fois fait. <button data-action="voir-chantier" data-id="etang">Voir le chantier</button></p>` : '';
+    const mot = etang ? '« Plus ton hameçon descend, plus l’étang te montre ses trésors. Évite les petits poissons à la descente, et ramasse tout à la remontée ! »'
+      : eau.id === 'glace' ? '« Sous la glace, l’eau est noire et calme. Les plus beaux poissons dorment tout au fond : descends doucement. »'
+      : '« La mer est profonde, moussaillon. Chaque espèce que tu remontes, je la note dans mon carnet. »';
+    const materiel = etang ? `<h3>Le matériel</h3>${ameliorations}`
+      : `<p class="petit">Ta canne et le matériel de Papy Nénuphar (ligne, moulinet, plomb, appât) servent ici aussi : on les améliore à l’étang du Bourg.</p>`;
+    return `<h2>${ic('canne_bois')} ${echapper(eau.pecheur.nom)} <small>${echapper(eau.nom)}</small></h2><div class="contenu">
+      <p class="desc">${mot}</p>
+      <div class="stats"><div><b>${j.profondeurMax()} m</b>profondeur</div><div><b>${j.capacitePeche()}</b>prises par remontée</div><div><b>×${j.chanceBelles().toFixed(2).replace('.', ',')}</b>belles prises</div><div><b>${j.etat.peche.sorties}</b>sorties</div></div>
+      ${ponton}
+      <h3>${echapper(eau.collection)} <small>${especes} / ${eau.poissons.length}</small></h3><div class="grille-sac collection-peche">${collection}</div>
+      <h3>Récompense suivante <small>${j.paliersPeche(eau.id)} / ${eau.recompenses.length}</small></h3>${prochaine}
+      ${materiel}</div>`;
+  }
+
+  // ─── Les Songes ─────────────────────────────────────────────────────
+  private panneauSonges() {
+    const j = this.jeu;
+    const e = j.etat;
+    const st = e.songes.stats;
+    const ouverts = j.songesOuverts();
+    const intro = `<p class="desc">La nuit, les rêves du Bourg se peuplent d’Ombres. Touche une Pierre des songes pour y entrer : tes sorts partent tout seuls,
+      tu choisis une lumière à chaque niveau, et tu rapportes de la poussière de songe, des larmes d’ombre et des savoirs. Tu ne perds jamais rien.</p>`;
+    if (!ouverts.length && !j.a('pierre_songes')) {
+      return `<h2>${ic('songes')} Les Songes</h2><div class="contenu">${intro}
+        <p class="vide">Fabrique une Pierre des songes à l’Autel des portails (pierre taillée ×3, fragment runique, essence florale), puis pose-la dans le Bourg.</p></div>`;
+    }
+    const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    const art = (nom: string) => nom.replace(/^(Le|La|Les) /, (m) => m.toLowerCase());
+    const choisi = SONGE[e.songes.choisi] ?? SONGES[0];
+    const cartes = SONGES.map((s, i) => {
+      const ouvert = ouverts.includes(s.id);
+      const recette = RECETTES.find((r) => r.produit === s.pierre);
+      const connue = !recette?.savoir || !!e.songes.savoirs[recette.savoir];
+      const etat = ouvert ? '<span class="etat-songe ok">Pierre posée dans le Bourg</span>'
+        : j.a(s.pierre) ? `<span class="etat-songe">${echapper(RESSOURCE[s.pierre].nom)} dans ton sac : pose-la</span>`
+        : connue ? `<span class="etat-songe">Fabrique la ${echapper(RESSOURCE[s.pierre].nom)} à l’Autel</span>`
+        : `<span class="etat-songe">Vaincs ${echapper(art(OMBRE[SONGES[i - 1]?.boss ?? s.boss].nom))} pour trouver la pierre</span>`;
+      const rec = e.songes.parSonge[s.id];
+      const record = rec ? `<small>${rec.victoires} victoire${rec.victoires > 1 ? 's' : ''} · ${rec.tentatives} nuit${rec.tentatives > 1 ? 's' : ''} · record ${mmss(rec.meilleurTemps)}</small>` : '<small>Jamais visité</small>';
+      return `<button class="carte-songe ${s.id === choisi.id ? 'choisi' : ''} ${ouvert ? '' : 'ferme'}" data-action="choisir-songe" data-id="${s.id}" title="${echapper(s.accroche)}">
+        <b>${echapper(s.nom)}</b><span class="etoiles-diff">${'★'.repeat(s.difficulte)}${'☆'.repeat(4 - s.difficulte)}</span>
+        <small>${echapper(s.accroche)}</small><small>Boss : ${echapper(OMBRE[s.boss].nom)} à ${mmss(s.tempsBoss)} · butin ×${s.butin}</small>${record}${etat}</button>`;
+    }).join('');
+    const prof = j.profilSonge();
+    const emplacements = (['baton', 'tenue', 'grimoire'] as Emplacement[]).map((emp) => {
+      const porte = j.equipe(emp);
+      const possedes = Object.entries(EQUIPEMENTS).filter(([id, x]) => x.emplacement === emp && j.a(id) > 0).map(([id]) => id);
+      const choix = possedes.map((id) => `<button class="case ${id === porte ? 'choisie' : ''}" data-action="equiper" data-id="${id}" title="${echapper(`${RESSOURCE[id].nom} — ${RESSOURCE[id].desc}`)}">${ic(id)}</button>`).join('');
+      return `<div class="emplacement-songe"><label>${NOM_EMPLACEMENT[emp]}</label><b>${porte ? echapper(RESSOURCE[porte].nom) : '—'}</b>
+        <div class="choix">${choix || '<small>Rien à équiper : fabrique-en un dans le Carnet.</small>'}</div></div>`;
+    }).join('');
+    const resume = `<div class="stats petites"><div><b>${prof.pv}</b>PV</div><div><b>+${prof.degats} %</b>dégâts</div><div><b>−${prof.recharge} %</b>recharge</div><div><b>${prof.vitesse >= 0 ? '+' : ''}${prof.vitesse} %</b>vitesse</div></div>
+      <p class="petit">Sorts au tirage : ${prof.pool.map((s) => `${ic(`sort:${s}`)} ${SORT[s].nom}`).join(' · ')}</p>
+      <p class="petit">Au départ : ${prof.depart.map((s) => SORT[s].nom).join(' + ')}</p>`;
+    const partir = this.presPierre
+      ? (ouverts.includes(choisi.id)
+        ? `<button class="grand" data-action="entrer-songe">Entrer dans ${echapper(art(choisi.nom))}</button>`
+        : `<p class="petit">Pour entrer dans ${echapper(art(choisi.nom))}, pose d’abord sa ${echapper(RESSOURCE[choisi.pierre].nom)} dans le Bourg.</p>`)
+      : `<p class="petit">${ouverts.length ? 'Touche une de tes Pierres des songes, dans le Bourg, pour partir.' : 'Pose ta Pierre des songes dans le Bourg (Sac → Meubles).'}</p>`;
+    const allumees = e.songes.constellation.length;
+    const ciel = j.lunettePosee()
+      ? `<div class="resume-ciel"><span><b>${allumees}</b> étoiles allumées sur ${ETOILES.length - 1}</span><span>${ic('poussiere_songe')} ${j.a('poussiere_songe')}</span><button data-action="ouvrir-ciel">Regarder le ciel</button></div>`
+      : `<p class="petit">La Constellation se lit à la Lunette des songes. ${e.songes.savoirs.eveil ? 'Fabrique-la à la Forge (verre, cuivre, planches, poussière de songe), puis pose-la dans le Bourg.' : `Termine un premier songe : le savoir « ${echapper(SAVOIR.eveil.titre)} » t’apprendra à la fabriquer.`}</p>`;
+    return `<h2>${ic('songes')} Les Songes</h2><div class="contenu songes">
+      ${intro}
+      <h3>Les quatre songes</h3><div class="songes-liste">${cartes}</div>${partir}
+      <h3>Équipement des arcanes</h3><div class="emplacements">${emplacements}</div>${resume}
+      <h3>La Constellation</h3>${ciel}
+      <h3>Tes nuits</h3><div class="stats"><div><b>${st.songes}</b>songes</div><div><b>${st.victoires}</b>boss vaincus</div>
+        <div><b>${mmss(st.meilleurTemps)}</b>plus longue nuit</div><div><b>${st.meilleurNiveau}</b>meilleur niveau</div><div><b>${st.ombres}</b>Ombres dissipées</div>
+        <div><b>${Object.keys(e.songes.savoirs).length} / ${SAVOIRS.length}</b>savoirs (Codex)</div></div></div>`;
+  }
+
+  private panneauOffrandes() {
+    const e = this.jeu.etat;
+    const auj = e.offrandes.parJour[jourLocal()] ?? 0;
+    const journal = e.offrandes.journal.slice(0, 12).map((o) => `<li><b>${echapper(o.titre || o.type)}</b> <small>${echapper(o.source)} · ${o.date}</small><br><em>${echapper(o.effet)}</em></li>`).join('');
+    return `<h2>${ic('offrande')} Offrandes</h2><div class="contenu">
+      <p class="desc">Ce que tu accomplis dans ta vraie vie nourrit le Bourg. Chaque offrande donne de l’<b>Inspiration</b> (+50 % d’XP pendant 10 min), du souffle et un éclat. Jamais de pénalité si tu n’en fais pas.</p>
+      <p>Aujourd’hui : <b>${auj}</b> / ${OFFRANDES_RECOMPENSEES_PAR_JOUR} offrandes récompensées</p>${barre(auj / OFFRANDES_RECOMPENSEES_PAR_JOUR, 'rose')}
+      <h3>Offrir à la main</h3>
+      <div class="offrir">
+        <input id="offrande-titre" maxlength="60" placeholder="Ce que tu as fait (facultatif)">
+        <button data-action="offrir" data-id="tache">J’ai fini une tâche</button>
+        <button data-action="offrir" data-id="focus">J’ai fait une session de concentration</button>
+        <button data-action="offrir" data-id="habitude">J’ai tenu une habitude</button>
+        <button data-action="offrir" data-id="sport">J’ai bougé</button>
+      </div>
+      <h3>Depuis une autre application</h3>
+      <p class="petit">Importe un fichier JSON d’offrandes (un objet ou une liste) produit par ton agenda, ta liste de tâches ou un script. Format : <code>{"id":"todo-1234","source":"todo","type":"tache","titre":"Rapport envoyé"}</code>. Chaque <code>id</code> n’est compté qu’une fois.</p>
+      <label class="fichier">Importer un fichier…<input type="file" id="offrande-fichier" accept=".json,application/json"></label>
+      <h3>Journal</h3><ul class="journal">${journal || '<li class="vide">Aucune offrande pour l’instant.</li>'}</ul></div>`;
+  }
+
+  private panneauOptions() {
+    const o = this.jeu.etat.options;
+    return `<h2>${ic('options')} Options</h2><div class="contenu">
+      <label class="option">Musique <input type="range" min="0" max="1" step="0.05" value="${o.musique}" data-option="musique"></label>
+      <label class="option">Sons <input type="range" min="0" max="1" step="0.05" value="${o.sons}" data-option="sons"></label>
+      <label class="option">Distance de la caméra <input type="range" min="0" max="${NIVEAUX_ZOOM.length - 1}" step="1" value="${Math.max(0, NIVEAUX_ZOOM.findIndex((n) => n.valeur === (o.zoom ?? 1)))}" data-option="zoom"><b class="valeur-zoom">${NIVEAUX_ZOOM.find((n) => n.valeur === (o.zoom ?? 1))?.nom ?? 'Normale'}</b></label>
+      <p class="petit">Éloigne ou rapproche la vue du jeu (dans le Bourg, les royaumes, les Mines et les Songes). L’interface garde sa taille.</p>
+      <h3>Ton personnage</h3>
+      <div class="choix-heros">${HEROS.map((h) => `<button data-action="heros" data-id="${h.id}" class="${o.heros === h.id ? 'actif' : ''}" title="${h.desc}"><img src="${h.portrait}" alt=""><span>${h.nom}</span></button>`).join('')}</div>
+      <p class="petit">${HEROS_PAR_ID[o.heros ?? 'lapin'].desc} Le même héros t’accompagne partout : Bourg, royaumes, Mines et Songes.</p>
+      <h3>Commandes</h3>
+      <p class="petit">Se déplacer : ZQSD, WASD ou flèches · Agir : E ou Espace (garde la touche pour récolter en continu) · Ranger un meuble : R · Sac I · Artisanat C · Quêtes J · Codex K · Métiers P · Songes N · Offrandes O · Fermer Échap</p>
+      <h3>Sauvegarde</h3>
+      <p class="petit">Le jeu se sauvegarde tout seul dans ce navigateur.</p>
+      <button data-action="exporter">Exporter ma sauvegarde</button>
+      <label class="fichier">Importer une sauvegarde…<input type="file" id="sauvegarde-fichier" accept=".json,application/json"></label>
+      <button data-action="recommencer" class="danger">Recommencer de zéro</button>
+      <h3>Crédits</h3>
+      <p class="petit">Graphismes : World of Solaria par Jamie Brownhill, Sprout Lands par Cup Nooble, HUGE pixelart asset pack par s4m_ur4i (Mines), HAS Creature Pack et HAS Overworld par Aleksandr Makarov (élémentaires, sable) · Icônes : Shikashi’s Fantasy Icons Pack, RPG Items - Retro Pack par Blodyavenger · Bulles : RPG Asset Pack 2 par cottoncandynapalm · Interface de la pêche : Paper UI System par Humble Pixel · Songes : 16x16 DungeonTileset II par 0x72 (CC0) · Musique : JRPG Pack #4 [Calm] par Juhani Junkala (CC0) · Sons : Kenney (CC0), Cup Nooble · Police : Pixelify Sans (OFL) · Moteur : Phaser 4. Détails dans docs/CREDITS.md.</p></div>`;
+  }
+
+  // ─── Actions ────────────────────────────────────────────────────────
+  private surClic(e: Event) {
+    const b = (e.target as HTMLElement).closest('[data-action]') as HTMLElement | null;
+    if (!b) return;
+    const j = this.jeu;
+    const id = b.dataset.id ?? '';
+    switch (b.dataset.action) {
+      case 'fermer': this.fermer(); break;
+      case 'onglet-carnet': this.ongletCarnet = id; this.rendrePanneau(); this.son('bip_1', 0.3); break;
+      case 'onglet-echoppe': this.ongletEchoppe = id as typeof this.ongletEchoppe; this.rendrePanneau(); this.son('bip_1', 0.3); break;
+      case 'acheter': this.toast(j.acheter(id).message, id, 'info'); break;
+      case 'vendre': this.toast(j.vendre(id, Number(b.dataset.n ?? 1)).message, 'eclat', 'info'); break;
+      case 'troquer': this.toast(j.troquer(id).message, undefined, 'info'); break;
+      case 'vitrine': this.toast(j.acheterVitrine(id).message, undefined, 'info'); break;
+      case 'voir-chantier': this.ouvrirChantier(id); break;
+      case 'agrandir': if (j.agrandirMaison()) this.rendrePanneau(); break;
+      case 'deco': j.choisirDecoration(id); this.rendrePanneau(); break;
+      case 'ameliorer-peche': if (j.ameliorer(id as AmeliorationId)) this.toast('Papy Nénuphar règle ton matériel. Croâ !', 'canne_bois', 'info'); break;
+      case 'reclamer-pecheur': { const mot = j.reclamerPecheur(this.eauPeche); if (mot) this.dialogue(EAUX[this.eauPeche].pecheur.nom, mot); break; }
+      case 'heros': j.etat.options.heros = id as HerosId; j.sauvegarder(); j.bus.emit('heros'); this.son('bip_1', 0.4); this.rendrePanneau(); break;
+      case 'boire': j.boire(id); break;
+      case 'fabriquer': {
+        const n = j.fabriquer(id, Number(b.dataset.n ?? 1));
+        if (n) this.toast(`Fabriqué : ${RESSOURCE[RECETTES.find((r) => r.id === id)!.produit].nom} ×${n}`, RECETTES.find((r) => r.id === id)!.produit, 'info');
+        break;
+      }
+      case 'deposer': {
+        const n = j.contribuer(id);
+        if (n) this.toast(`${n} objet${n > 1 ? 's' : ''} déposé${n > 1 ? 's' : ''} au chantier.`, 'chantier', 'info');
+        break;
+      }
+      case 'reclamer': j.reclamerQuete(id); break;
+      case 'relancer-quete': j.relancerQuete(id); this.son('bip_1', 0.4); break;
+      case 'onglet': this.ongletCodex = id as typeof this.ongletCodex; this.rendrePanneau(); break;
+      case 'filtre-sac': this.filtreSac = id as FiltreSac; this.selectionSac = null; this.rendrePanneau(); this.son('bip_1', 0.3); break;
+      case 'choisir': this.selectionSac = id; this.rendrePanneau(); this.son('bip_1', 0.3); break;
+      case 'poser': this.fermer(); j.bus.emit('placer', id); break;
+      case 'equiper': j.equiper(id); break;
+      case 'epingler': { const r = j.epingler(id); if (r.message) this.toast(r.message, undefined, 'info'); break; }
+      case 'choisir-songe': j.etat.songes.choisi = id as SongeId; this.son('bip_1', 0.3); this.rendrePanneau(); break;
+      case 'ouvrir-ciel': this.ouvrirCiel(); break;
+      case 'carnet-faisable': this.carnetFaisable = (b as HTMLInputElement).checked; this.rendrePanneau(); break;
+      case 'entrer-songe': { const s = j.etat.songes.choisi; this.fermer(); j.bus.emit('songe:entrer', s); break; }
+      case 'descendre-palier': this.fermer(); j.bus.emit('mines:descendre', Number(id)); break;
+      case 'remonter-bourg': this.fermer(); j.bus.emit('mines:remonter'); break;
+      case 'offrir': {
+        const titre = ($('#offrande-titre') as HTMLInputElement)?.value.trim();
+        j.recevoirOffrande({ id: `manuel-${Date.now()}`, source: 'manuel', type: id as Offrande['type'], titre: titre || undefined });
+        break;
+      }
+      case 'exporter': {
+        const blob = new Blob([JSON.stringify(j.etat, null, 1)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `lueur-sauvegarde-${jourLocal()}.json`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+        break;
+      }
+      case 'recommencer':
+        if (confirm('Tout effacer et recommencer ? Ta progression sera perdue (exporte-la d’abord si tu veux la garder).')) {
+          j.recommencer();
+          location.reload();
+        }
+        break;
+    }
+  }
+
+  private surSaisie(e: Event) {
+    const el = e.target as HTMLInputElement;
+    const opt = el.dataset.option as 'musique' | 'sons' | 'zoom' | undefined;
+    if (!opt) return;
+    if (opt === 'zoom') {
+      const niveau = NIVEAUX_ZOOM[Number(el.value)] ?? NIVEAUX_ZOOM[2];
+      this.jeu.etat.options.zoom = niveau.valeur;
+      const etiquette = el.parentElement?.querySelector('.valeur-zoom');
+      if (etiquette) etiquette.textContent = niveau.nom;
+    } else this.jeu.etat.options[opt] = Number(el.value);
+    this.jeu.bus.emit('options');
+    this.jeu.sauvegarder();
+  }
+
+  private async surFichier(e: Event) {
+    const el = e.target as HTMLInputElement;
+    const f = el.files?.[0];
+    if (!f) return;
+    const texte = await f.text();
+    let donnees: unknown;
+    try { donnees = JSON.parse(texte); } catch { this.toast('Ce fichier n’est pas un JSON valide.', undefined, 'info'); return; }
+    if (el.id === 'offrande-fichier') {
+      const liste = Array.isArray(donnees) ? donnees : [donnees];
+      let ok = 0;
+      for (const o of liste) if (this.jeu.recevoirOffrande(o as Offrande).ok) ok++;
+      this.toast(`${ok} offrande${ok > 1 ? 's' : ''} importée${ok > 1 ? 's' : ''} sur ${liste.length}.`, 'offrande', 'offrande');
+    } else if (el.id === 'sauvegarde-fichier') {
+      if (confirm('Remplacer ta partie actuelle par cette sauvegarde ?')) {
+        localStorage.setItem('lueur.sauvegarde', texte);
+        location.reload();
+      }
+    }
+    el.value = '';
+  }
+}

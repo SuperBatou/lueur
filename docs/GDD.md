@@ -1,0 +1,268 @@
+# Lueur — document de design
+
+*Version 0.1 · jeu 2D d’exploration et d’artisanat, vue de dessus, dans le navigateur.*
+
+## 1. Intention
+Un jeu cosy où l’on reconstruit un monde en ruines, un bâtiment à la fois, en explorant des royaumes très différents. Beaucoup d’objectifs, beaucoup de jauges à remplir, beaucoup de choses à collectionner, et une économie où chaque ressource a une origine et un usage.
+
+**Piliers**
+1. **Reconstruire** : le Bourg d’Aube en ruines est la base. Chaque étape restaurée se voit sur la carte et rallume la Lueur.
+2. **Explorer** : des portails mènent à sept royaumes, chacun avec son sol, sa musique, ses matières, sa créature et ses reliques.
+3. **Fabriquer** : magie et artisanat. Les matières brutes deviennent des objets raffinés, puis des composants, puis des clés de portail.
+4. **Revenir chaque jour** : trois quêtes du jour, la Flamme du Foyer, et les Offrandes venues de la vraie vie.
+
+**Ce que Lueur n’est pas** : pas de faim, pas de soif, pas de ferme, pas de mort, aucune pénalité. Le seul combat se passe dans les **Songes**, un second jeu à part, et on n’y perd jamais rien.
+
+## 2. Univers
+La Lueur s’est éteinte et le Bourg d’Aube est tombé en ruines. Le joueur est le dernier Allumeur. Mira, l’esprit du Foyer, le guide. Restaurer le Bourg réveille les portails ; apaiser les créatures des royaumes donne leur essence, qui ouvre le royaume suivant. Ton et règles d’écriture : skill `lueur-univers`.
+
+| Royaume | Ambiance | Essence | Créature | État v0.3 |
+|---|---|---|---|---|
+| Bourg d’Aube | prairie, ruines du village | — | — | jouable |
+| Bois des Cerisiers | fleurs, abeilles, mares | essence florale | Grenouille chanteuse | jouable |
+| Forêt des Brumes | automne éternel, brume, soie, ambre | essence spectrale | Esprit égaré | jouable |
+| Mines Profondes | galeries en vue de côté, échelles, lanternes, filons | essence tellurique | Chauve-souris des galeries | jouable (vue de côté) |
+| Toundra Givrée | lac gelé où l’on glisse, braseros à rallumer, neige qui tombe vers le ciel | essence de givre | Esprit du givre | jouable (Sprout Lands hiver) |
+| Rivage Englouti | plage de sable, marée qui suit l’horloge, estran, épaves, pêche en mer | essence marine | Tortue des marées, Ondin des flaques | jouable (plage World of Solaria) |
+| Plaine Astrale | quartz, métal stellaire | essence astrale | Feu follet | à construire |
+
+**Un monde, un style.** Chaque royaume peut avoir son propre gameplay (vue de dessus, vue de côté…) et ses propres graphismes. La cohérence graphique entre royaumes n’est pas recherchée : passer un portail doit donner l’impression de changer de monde. Le Bourg d’Aube garde le style Sprout Lands et sert de point commun ; la cohérence se joue sur les règles (ressources, essences, chantiers), pas sur l’image. Le champ `vue` de chaque royaume (`src/data/monde.ts`) fait ce choix : `dessus` (scène `Monde`) ou `cote` (scène `Galeries`). **Le héros reste toujours le lapin du Bourg** : seuls le décor, les créatures et la façon de jouer changent.
+
+**Gemmes des profondeurs.** Chaque filon des Mines cache une gemme rare de collection : grenat dans la roche, citrine dans le cuivre, péridot dans le fer, tourmaline rose dans l’or, aigue-marine dans les géodes, et le très rare Cœur de la montagne, lui aussi dans les géodes.
+
+**Signes dans le monde.** Une bulle « … » flotte au-dessus d’une créature encore agitée quand on s’en approche, un cœur une fois qu’elle est apaisée. Des étoiles surgissent au-dessus du lapin quand un métier gagne un niveau. Un « ! » rouge se balance au-dessus d’un chantier dès que le sac contient tout ce qu’il faut pour finir l’étape en cours.
+
+**Mines Profondes (vue de côté).** Six étages de galeries creusés dans la montagne, reliés par des puits à échelles, générés à partir de la graine de la sauvegarde. Plus on descend, plus les filons rares sont fréquents : le fer apparaît à partir du deuxième étage, l’or et les géodes à partir du quatrième. Graphismes du pack HUGE de s4m_ur4i (tuiles de 8 px).
+
+## 3. Boucles
+**Boucle d’action (secondes)** : se déplacer → viser un gisement → appuyer sur E (ou garder E) → butin qui s’envole, XP, Codex.
+**Boucle d’outils (heures)** : un gisement qui résiste → fabriquer l’outil du palier suivant → il s’ouvre, et les anciens gisements tombent plus vite.
+**Boucle de session (10–20 min)** : quêtes du jour → récolter dans un royaume → fabriquer à l’établi ou dans une station → déposer au chantier → récompense.
+**Boucle longue (semaines)** : restaurer les 11 bâtiments (29 étapes) et agrandir ta maison → ouvrir les 7 royaumes → monter 6 métiers jusqu’au niveau 50 → compléter le Codex (75 matières et objets, 12 pièces de collection, 28 reliques, 6 créatures, 7 royaumes).
+
+## 4. Le Bourg et ses chantiers
+| Bâtiment | Étapes et déblocages |
+|---|---|
+| Le Foyer | Déblayer (Établi) · Rallumer l’âtre (Autel des portails, Bois des Cerisiers) · Toit de chaume (Souffle +10) |
+| La Scierie | Roue (station Scierie) · Lame (+1 bois par arbre) · Charpente (+10 % XP bûcheronnage) |
+| L’Herboristerie | Jardin (tisanes, teintures) · Étagères (cueillette double 10 %) · Alambic (tisanes ×2 en durée) |
+| La Bibliothèque des Arcanes | Rayonnages (parchemins runiques) · Grimoires (reliques ×2) · Dôme (+10 % XP arcanes) |
+| La Forge | Foyer de forge (lingots, verre, lanternes) · Enclume (minage double 10 %) · Cheminée (+10 % XP minage) |
+| L’Atelier de tissage | Métier à tisser (fil, tissu) · Tentures (Souffle plus rapide) |
+| Le Port | Ponton (pêche double 10 %) · Feu de pêche (+10 % XP pêche) |
+| L’Observatoire | Coupole (Clé Astrale) · Grande lunette (reliques sur la carte) |
+| Le Grand Phare de la Lueur | Fondations · Cœur · Rallumer la Lueur (fin de l’histoire principale) |
+| L’Échoppe de Noisette | Comptoir (achat et revente) · Étagères du troc · Vitrine (meubles, papiers peints, parquets) |
+| L’Étang du Bourg | Curer l’étang (ouvre la pêche et Papy Nénuphar) · Ponton (+10 m de ligne) |
+
+L’ordre complet de progression, calculé par `npm run check:eco`, va du Foyer jusqu’au Grand Phare en passant par les sept royaumes.
+
+## 5. Économie
+### Outils à paliers
+Quatre outils, un par métier de récolte : hache (bûcheronnage), pioche (minage), faucille (cueillette), canne (pêche). Les arcanes se pratiquent à mains nues.
+
+| Palier | Hache | Pioche | Faucille | Canne | Où |
+|---|---|---|---|---|---|
+| 0 · mains nues | jeunes arbres | décombres | fleurs, herbes, buissons | — | — |
+| 1 · pierre (canne en bois) | chêne, cerisier, arbre mort | rocher, roche, charbon, cuivre, dune | ruche, cocon, érable d’ambre, algues | huîtres | Établi |
+| 2 · cuivre (canne de soie) | grand cerisier, vieil arbre | fer, bloc de glace | buisson de givre, champignons astraux | ponton | Forge, Tissage |
+| 3 · fer | pin enneigé | or, géodes, cristaux de givre, quartz, roche dure, argent | — | — | Forge |
+| 4 · or serti | — | météorite, obsidienne, roche de braise, cœur de cristal | — | — | Forge |
+
+- Chaque gisement déclare `outil: n` (`src/data/monde.ts`). Sans l’outil, l’invite dit lequel il faut et E affiche un message doux, sans rien consommer.
+- Chaque palier au-dessus du minimum retire un coup (au moins un coup).
+- L’amélioration reprend l’outil précédent (pioche de pierre + 3 lingots de cuivre → pioche de cuivre). Le meilleur outil du sac est utilisé ; le panneau Métiers l’affiche.
+- La Forge se rallume avec du cuivre (pioche de pierre) ; le fer demande la pioche de cuivre, et la Clé de Givre demande des lingots de fer.
+- Les parties d’avant les outils (sauvegarde v1) qui avaient l’établi reçoivent hache, pioche et faucille de pierre.
+- **Un outil ne se fabrique qu’une fois.** Dans le Carnet, sa recette est grisée avec « ✓ Déjà dans ton sac », ou « ✓ Tu as mieux : … » quand un palier supérieur du même outil est dans le sac. Pareil pour l’équipement (lanterne, lampes), les arcanes des Songes (bâtons, tenues, grimoires) et **les clés des portails** : une clé se fabrique une fois, et sa recette reste grisée (« ✓ Portail déjà ouvert ») une fois le portail allumé. Le bouton ×5 n’existe pas pour eux (`OBJETS_UNIQUES` dans `src/jeu/jeu.ts`).
+
+### Passages d’exploration
+Des lieux fermés que l’exploration ouvre une fois pour toutes (`src/data/passages.ts`). L’outil ou l’objet n’est jamais consommé.
+
+| Lieu | Royaume | Ce qui barre | Il faut | Dedans |
+|---|---|---|---|---|
+| Le Verger oublié | Bourg | ronces dans l’entrée d’un enclos | faucille de pierre | pommiers, fraisiers, fleurs d’aube, coffre de chêne |
+| Le Sanctuaire des pétales | Cerisiers | tronc abattu | hache de cuivre | grands cerisiers, ruche, souche runique, coffre de cerisier |
+| Le Cœur de la brume | Brumes | brume épaisse qui cache tout l’enclos | lanterne des esprits (Autel, arcanes 3) | vieux arbres, tombe runique, cocon, coffre de bouleau |
+| Les Profondeurs | Mines | porte des Grottes d’encre (étage 11), noir complet | lampe de mineur (Forge 5) | or, géodes, quartz, coffre d’argent au 15e étage |
+
+- Une clairière est un enclos de 12 × 10 cases à clôture Sprout, placé loin du centre de l’île avec sa propre graine : le reste de l’île ne bouge pas. Le coffre se voit à travers la clôture.
+- Le coffre donne des éclats, quelques matières du royaume et une relique de ce royaume pas encore trouvée (sinon 5 éclats de plus).
+- Les Profondeurs s’ouvrent quand on franchit la porte des Grottes d’encre avec la lampe (voir « Les Mines Profondes »). Sans elle, l’or et les géodes sont hors d’atteinte, et les quêtes du jour ne les demandent pas.
+- Codex : onglet « Lieux secrets » (jauge sur 4) ; le panneau Métiers compte aussi les lieux ouverts. Quêtes de Mira : « Le Verger oublié » (après les outils de pierre) et « Une lampe pour les profondeurs » (avant la Clé de Givre). 28 quêtes principales.
+| La Grotte de givre | Toundra | mur de glace dans l’entrée | brasero portatif (Forge 6) | cristaux de givre, blocs de glace, pins, coffre d’argent |
+| La Coque du Lumen | Rivage | barque échouée en travers de l’entrée | hache de fer | palmiers, tas de sable, algues, coffre de chêne |
+- La Grotte de givre et la Coque du Lumen (v0.6) suivent les mêmes règles que les autres clairières.
+
+### Meubles du Bourg
+60 meubles : 42 se fabriquent (à l’Établi, à la Scierie, à l’Herboristerie, à la Forge, au Métier à tisser et à l’Autel), 18 s’achètent à la vitrine de l’Échoppe. Ils vont dans le Sac (onglet « Meubles »), puis se posent sur l’île principale : « Poser ici » dans la fiche de l’objet, la souris ou la case devant le lapin choisit l’endroit (vert : libre, rouge : pris), clic ou E pour poser, clic droit ou Échap pour annuler, **R** près d’un meuble pour le ranger. Les bâtiments, leurs seuils, les portails, Mira, les clairières et les gisements restent toujours dégagés.
+
+- **Décoration** : chaque meuble ajoute du **Charme** au Bourg (3 exemplaires du même meuble comptent au plus). Paliers : 10 (+5 de souffle max), 30 (+10 % d’XP), 60 (+1 éclat par quête du jour), 100 (+20 % de poussière de songe).
+- **Utilitaires** : le banc rend tout le souffle (une fois par heure), la ruche de jardin produit un pot de miel toutes les 3 h (3 au plus en attente), le panneau des avis change une quête du jour par jour, la Pierre des songes ouvre les Songes. Les lampes, bougies et la lanterne onirique éclairent doucement.
+
+### Ta maison
+Une ruine au sud de la place, à relever puis agrandir en quatre fois : cabane (après le Foyer 1), maisonnette (Scierie 1), maison (Forge 1), grande maison (Bibliothèque 1). Chaque niveau coûte des planches, puis de la pierre taillée, de la corde, des lingots, du verre, du tissu et des éclats, et agrandit la pièce (de 7 × 4 à 14 × 7 cases). On y entre par la porte ; le paillasson ouvre les plans.
+- **Décorer** : les meubles « du dedans » (lits, tapis, plantes, étagères, horloge…) ne se posent que chez toi, ceux « du dehors » (puits, lampadaires, bancs de parc…) que dans le Bourg ; les autres vont partout. Papiers peints et parquets s’achètent à la vitrine de l’Échoppe puis se choisissent dans les plans.
+- **Confort** : la somme du charme des meubles posés chez toi (trois exemplaires au plus par meuble). Paliers : 10 « Un nid douillet » (le Souffle revient 25 % plus vite), 25 « Une maison accueillante » (un troc de plus par jour), 45 « Un vrai foyer » (dormir dans ton lit donne « Bien reposé » : +10 % d’XP pendant une heure, une fois par jour), 70 « La maison de rêve » (+10 % de belles prises à l’étang).
+
+### L’Échoppe de Noisette
+Noisette, la marchande, tient boutique dès la première étape du chantier. Tout est remis à zéro chaque jour à minuit.
+- **Comptoir** : vend par lots les matières que tu sais déjà récolter (royaume ouvert et bon outil), avec un stock par jour. Rachète tes matières contre des éclats, dans la limite d’une bourse de 30 éclats par jour ; le prix dépend de la catégorie (raffiné et composant valent plus que le brut). Les outils, l’équipement, les clés et les reliques ne se vendent pas.
+- **Troc** : trois échanges par jour (quatre avec une maison accueillante), tirés parmi 15, seulement avec des matières que tu connais.
+- **Vitrine** : six articles par jour parmi 18 meubles, 6 papiers peints et 5 parquets. Treize meubles ne s’obtiennent qu’ici.
+
+### La Toundra Givrée (v0.6)
+Une île de neige dans le style hiver de Sprout Lands, autour d’un **lac gelé** creusé dans l’île (15 × 11 cases).
+- **La glissade** : sur la glace on file plus vite (120 au lieu de 82) mais on garde son élan ; il faut viser, et les blocs de glace servent de butées. Réglage : `LAC` dans `src/data/givre.ts`.
+- **La pêche sous la glace** : un trou au milieu du lac ouvre la vue en coupe avec 6 espèces (éperlan, crevette de givre, omble, triton des neiges, coffre gelé, poisson-cristal). Flocon tient le carnet (touche R devant le trou) et récompense 2, 4 puis 6 espèces.
+- **Les cinq braseros** : éteints, ils sont gris. Les rallumer coûte 2 charbons et 2 bois de pin, rapporte une essence de givre, 3 éclats et de l’XP d’arcanes ; les cinq ensemble ajoutent 20 éclats et 3 cristaux. La quête de Mira « Rallumer les braseros » en demande trois.
+- **Ambiance** : la neige monte vers le ciel, l’eau est bleu glacier, des esprits du givre (élémentaires du HAS Creature Pack) errent entre les pins.
+- **Flocon**, lièvre des neiges et gardien des braseros, vit dans une maison d’hiver World of Solaria : 4 quêtes (charbon, braseros, poissons sous la glace, tisane).
+
+### Le Rivage Englouti (v0.6)
+Une plage de sable World of Solaria, avec ses palmiers, bouées, caisses et barques.
+- **La marée** suit l’horloge réelle (cycle de 8 min : basse 3,5 min, montée 30 s, haute 3,5 min, descente 30 s) et continue quand on n’est pas là. Un bandeau en haut de l’écran dit où elle en est. Réglage : `MAREE` dans `src/data/rivage.ts`.
+- **L’estran** : une bande de 3 à 4 cases autour de l’île, en sable mouillé à marée basse, sous l’eau à marée haute. Ses huîtres et coquillages (et parfois une barque échouée) ne se récoltent qu’à marée basse. Si la mer monte pendant qu’on y est, les vagues ramènent doucement le héros sur le sable sec.
+- **La pêche en mer** : un ponton de 5 planches au sud de l’île. 15 espèces de 0 à 100 m, de la truite des lagons à la baudroie-lanterne, avec une bouteille à la mer et un coffre d’épave. Le Capitaine Bigorneau tient le carnet et récompense 4, 8, 12 puis 15 espèces. L’étape « Le ponton » du Port double parfois les prises en mer.
+- **Le Capitaine Bigorneau**, crabe et ancien capitaine du port, vit dans une cabane de plage : 4 quêtes (coquillages, espèces de la mer, bouteille à la mer, lanternes pour le port).
+- Le matériel de pêche se règle toujours chez Papy Nénuphar et sert dans les trois eaux.
+
+### Les Mines Profondes (v0.6.5)
+Trente étages en six paliers de cinq (`src/data/mines.ts`). Chaque palier a sa roche teintée, son ambiance (de plus en plus sombre, la lampe du lapin perce autour de lui) et ses filons (`etageMin` / `etageMax` dans `src/data/monde.ts`).
+| Palier | Étages | Pour franchir la porte | Filons |
+|---|---|---|---|
+| Les Galeries hautes | 1–5 | — | roche tendre, grès tendre (sable), charbon, cuivre |
+| Les Veines rouillées | 6–10 | pioche de cuivre | fer, et ceux du dessus |
+| Les Grottes d’encre | 11–15 | lampe de mineur | or, géodes, veines de quartz ; coffre des Profondeurs |
+| Les Salles d’argent | 16–20 | pioche de fer | roche dure, filons d’argent |
+| La Forge enfouie | 21–25 | pioche d’or sertie | coulées d’obsidienne, roche de braise (braises qui montent) |
+| Le Cœur de la montagne | 26–30 | lanterne de cristal | cœurs de cristal (quartz, gemmes, opales, cœur de la montagne) |
+- **Portes** : en haut de chaque palier, une porte remonte au Bourg ; une fois un deuxième palier atteint, elle ouvre le panneau des Mines (remonter, ou changer de palier). Tout en bas, une porte scellée mène au palier suivant ; son invite dit ce qui manque. Rien n’est consommé.
+- **Choisir où descendre** : au portail des Mines, le panneau liste les six paliers. Ceux déjà atteints sont des points de départ ; le suivant montre ce qu’il faut ; les plus profonds restent « ??? ».
+- **Nouvelles matières** : quartz laiteux, minerai et lingot d’argent, obsidienne, pierre de braise ; opale de lune et larme de volcan pour la collection. Recettes de Forge : lingot d’argent, verre de quartz (3 verres pour 1 quartz), lingots de fer à la braise (3 lingots pour 5 minerais et 1 braise), lanterne de cristal (quartz, argent, obsidienne, braise). L’Échoppe échange 3 obsidiennes contre 2 gemmes brutes.
+- **Palier riche** : chaque jour, un palier (jamais le premier) a 30 % de filons en plus ; le Flair du prospecteur le montre dans le panneau.
+- Un numéro est gravé au début de chaque étage, et le bandeau du haut affiche « palier · étage n sur 30 ».
+- Sauvegarde : `mines.atteint` et `mines.actuel`. Qui avait déjà éclairé les anciennes Profondeurs retrouve les Grottes d’encre.
+
+### Noms des bâtiments
+Au-dessus de chaque bâtiment du Bourg (et de l’étang), une étiquette donne son nom et son état : coche verte une fois restauré, camembert ambré et « n/total » en chantier, cadenas gris s’il n’est pas encore accessible. Elle s’efface quand le lapin passe juste dessous.
+
+### La pêche à l’étang
+Une fois l’étang curé, Papy Nénuphar (une vieille grenouille) attend au bout du ponton. « Pêcher dans l’étang » ouvre une vue en coupe :
+- l’hameçon descend seul ; on le guide à gauche et à droite. Il remonte au premier poisson touché, ou au bout de la ligne ;
+- pendant la remontée, chaque poisson touché est pris, jusqu’à la capacité du moulinet ;
+- plus on descend, plus les trouvailles sont rares : 13 espèces de 0 à 100 m, de l’ablette et de la vieille botte jusqu’à la tortue-nénuphar, l’ammonite et le poisson-lueur.
+- **Le matériel** (chez Papy) : ligne plus longue (+10 m par niveau, 4 niveaux), moulinet (+1 prise par niveau), plomb (ignore les premiers poissons touchés à la descente, et descend plus vite), appât (plus de belles prises). La canne fixe la profondeur de base (30 m en bois, 45 m en cuivre…), le ponton ajoute 10 m.
+- **La collection** : Papy récompense 3, 6, 9 puis les 13 espèces (éclats, tonneau, fragments runiques, gemmes taillées). Les poissons se revendent à l’Échoppe ou servent au troc.
+- **La scène (v0.6.5)** : vue moins zoomée (largeur du monde adaptée à l’écran), lapin sur un ponton de planches (ou une corniche de glace), canne qui plie selon la tension, fil souple (une corde simulée de 18 points entre le flotteur et l’hameçon), lancer en arc, flotteur qui s’enfonce à la touche. Hameçon et flotteur dessinés au pixel ; halo doux qui éclaire les profondeurs. Les poissons accélèrent et ralentissent, font demi-tour en douceur, ondulent, s’assombrissent avec la profondeur, et un sur trois vient voir l’hameçon. Les prises s’envolent jusqu’au panier.
+- **L’interface** (papier de Humble Pixel) : jauge de profondeur à gauche avec les espèces à leur profondeur (silhouettes tant qu’elles sont inconnues) et la limite de la ligne, cases de prises en haut, carte de résultat avec ruban et tampon « Nouveau ! ». Le HUD du jeu se cache pendant la pêche.
+
+### Maîtrise des métiers
+Chaque niveau de métier compte, et le panneau Métiers dit ce qu’il apporte et le prochain cap :
+- **Récolte** (bûcheronnage, minage, cueillette, pêche) : +0,6 % de chance de récolte double par niveau (30 % au plus), un coup de moins au niveau 15 et deux au niveau 35, trouvailles rares plus fréquentes (jusqu’à ×2), gisements qui repoussent plus vite (jusqu’à 40 %).
+- **Artisanat** : +0,5 % par niveau (25 % au plus) de fabriquer un lot en plus pour les objets raffinés et les composants (« Main sûre »).
+- **Arcanes** : un point de souffle de moins pour apaiser une créature tous les 10 niveaux, et +1 % de poussière de songe par niveau (50 % au plus).
+
+### Ton personnage
+Le lapin reste le héros par défaut. Dans les Options, on peut prendre à la place Charlie, Zoé ou Odderf (World of Solaria) ; le même héros t’accompagne partout : Bourg, royaumes, Mines en vue de côté, pêche et Songes. Hache et pioche changent de couleur avec le palier de l’outil (pierre, cuivre, fer, or).
+
+### Les Songes (second jeu)
+Une survie en arène, façon « survivors » : le lapin se déplace, ses sorts partent tout seuls, les Ombres arrivent par vagues de plus en plus denses. On ramasse des fragments de lumière (XP) ; à chaque niveau, on choisit une lumière parmi 3 (ou plus) : un nouveau sort, un sort renforcé ou un passif. Des Ombres majeures ponctuent la nuit, puis **le boss se lève** ; le dissiper termine le songe en victoire. Tomber ou se réveiller (Échap) termine aussi le songe, et **on garde tout ce qui a été ramassé**.
+
+- **Des salles fermées** (44×30 à 50×34 cases) : sol de dalles, murs avec bannières, deux fontaines animées, colonnes et caisses en miroir qui bloquent les Ombres et leurs éclats, crânes, fioles et champignons lumineux, nappes de brume, et un ciel étoilé au-delà des murs. Les Ombres entrent par les bords hors de vue, ou dans un nuage de fumée si elles apparaissent plus près.
+- **Quatre songes**, chacun avec sa pierre, ses vagues, son décor, son boss et ses multiplicateurs (PV, dégâts, vitesse, densité, butin) :
+
+  | Songe | Pierre | Difficulté | Boss (attaques) | Butin |
+  |---|---|---|---|---|
+  | Le Jardin endormi | Pierre des songes | ★ | Grand Cauchemar à 8:00 (charge) | ×1 |
+  | La Crypte des brumes | Pierre des brumes | ★★ | Dormeur pâle à 8:00 (charge, appelle 7 rôdeurs) | ×1,6 |
+  | Les Grottes de cristal | Pierre d’abîme | ★★★ | Gardien de cristal à 8:30 (charge, salve de 14 éclats) | ×2,3 |
+  | La Nef des étoiles | Pierre étoilée | ★★★★ | Reine des Ombres à 9:00 (charge, salve de 18 éclats, appelle 8 grinches) | ×3,2 |
+
+  Chaque boss vaincu donne le savoir qui débloque la pierre suivante (et le Dormeur, le Miroir des étoiles). Records par songe (victoires, nuits, meilleur temps et niveau) dans le panneau des Songes.
+- **23 Ombres** (pack 0x72) : 10 d’origine, 7 nouvelles (rôdeur, boue, grande limace, tisseur qui tire, citrouille, brute, grinche), 2 majeures, 4 boss (teintés et agrandis). Le chaman et le tisseur lancent des éclats.
+- **Entrée** : fabriquer une pierre (Autel), la poser dans le Bourg, la toucher. Le panneau montre les quatre songes ; on choisit celui où entrer.
+- **8 sorts** (Étincelle, Onde de lueur, Orbes gardiens, Pétales tranchants, Brume dévorante, Éclats de cristal, Lucioles, Étoile filante), 5 niveaux chacun, 4 sorts au plus. **6 passifs** (bottes, cœur, anneau-aimant, sablier, prisme, trèfle). L’Étincelle et l’Onde sont connues d’office ; chaque **grimoire** équipé enseigne un sort de plus et le donne dès le départ.
+- **Équipement** fabriqué dans le Bourg : 4 bâtons (dégâts, recharge, projectiles), 4 tenues (PV, vitesse, régénération, protection), 6 grimoires.
+- **Ce qu’on rapporte** : poussière de songe (3 par minute tenue, +25 en cas de victoire, et des gouttes, le tout multiplié par le butin du songe), larmes d’ombre (Ombres majeures, 2 à partir des Grottes), cristal de rêve (boss), essences des royaumes (étoile « Moisson des songes »), XP d’arcanes (1 pour 8 Ombres).
+- **13 savoirs** (onglet « Savoirs » du Codex) : les 10 d’origine, plus le Dormeur, le Gardien et la Reine. Onze débloquent une recette ou une pierre.
+- **Quêtes** : trois quêtes principales (« Un peu de douceur », « La Pierre des songes », « Le premier songe ») et une quête du jour « Dissiper N Ombres ».
+
+### La Constellation
+Un grand arbre de passifs en forme de ciel, dans [src/data/constellation.ts](../src/data/constellation.ts). On l’ouvre en posant la **Lunette des songes** (Forge, après le premier songe) dans le Bourg.
+
+- **204 étoiles, 252 liens**, générés depuis une graine fixe : le Bourg au centre, 7 étoiles du seuil, une corolle, puis **7 figures** (Lièvre, Lanterne, Chouette, Baleine, Cerf, Renard, Couronne) qui rayonnent, chacune avec sa colonne de 9 étoiles, ses branches, sa boucle, ses ponts vers les figures voisines et un arc extérieur.
+- **Types** : étoiles mineures (petits bonus), **35 notables** (effets nommés, comme « Bulle d’égide » ou « Renouveau »), **7 étoiles clés**, une par figure, puissantes mais avec un prix (« Lièvre de lune » : +30 % vitesse, +12 % esquive, −25 % PV).
+- **Trois anneaux** : Ciel proche (visible d’office), Ciel du milieu (Lentille de lune, Autel), Ciel lointain (Miroir des étoiles, savoir du Dormeur). Les anneaux fermés sont voilés.
+- **Prix** : poussière (4 / 10 / 24 selon le type, +50 % par anneau, et qui monte avec le nombre d’étoiles allumées) ; les notables demandent aussi des larmes d’ombre, les clés un cristal de rêve. L’Observatoire restauré retire 15 %. Tout allumer coûte environ 9 000 poussières.
+- **Règle** : on allume une étoile reliée à une étoile déjà allumée. « Éteindre le ciel » rend tout ce qui a été dépensé.
+- **La carte** : plein écran, déplacer en glissant, molette ou +/− pour zoomer, survol pour la fiche (effet, prix, ce qui manque), clic pour allumer. Le panneau de côté résume le lapin dans les songes, les anneaux et les figures.
+- **Ancienne Constellation (15 nœuds)** : à la mise à jour de la sauvegarde (v5), la poussière dépensée est rendue et Mira le dit.
+
+### Habitants et quêtes secondaires
+Les habitants (PNJ) vivent dans des maisonnettes Sprout Lands, posées près de la place du Bourg avec leur propre graine (`src/data/pnj.ts`, placement dans `src/monde/carte.ts`). Bulle au-dessus de leur tête : **!** une quête à confier, **…** une quête en cours, **étoiles** une quête prête à rendre. E pour leur parler : ils confient leur quête (acceptée d’office), rappellent l’objectif, reprennent les objets à livrer et donnent la récompense, ou bavardent.
+
+| Habitant | Sprite | Arrivée | Quêtes (dans l’ordre) |
+|---|---|---|---|
+| Pipette, souris grise collectionneuse | `little_grey_mouse` (extension halloween), ×2 | dès le début | Un nid pour l’hiver (fibre, chêne) → Le cabinet de curiosités (20 matières au Codex) → Un trésor d’autrefois (1 relique) → Confiture des deux royaumes (fraises, miel ; après les Cerisiers) |
+| Marguerite, vache amie des jolies choses | `Free Cow Sprites` (pack de base) | Foyer étape 1 (elle arrive en cours de partie, avec un message) | Un coin pour rêvasser (poser un banc) → Des fleurs aux fenêtres (2 pots de fleurs) → Un Bourg accueillant (Charme 30) → Le goût du miel (5 miels) |
+
+- **Objectifs possibles** : livrer des objets (repris en rendant la quête), récolter, fabriquer, apaiser, dissiper des Ombres (compteurs qui partent de zéro), poser des meubles, atteindre un Charme, remplir le Codex, trouver des reliques. Récompenses : éclats, meubles, matières, tisanes.
+- **Épingler** : une quête acceptée s’épingle d’office s’il reste de la place. Elle s’affiche à droite de l’écran, sous la quête de Mira, avec sa jauge. Le journal (J) a une section « Quêtes secondaires » avec Épingler / Désépingler, **3 épingles au plus** (`EPINGLES_MAX`). Une quête rendue se désépingle.
+- **Codex** : onglet « Habitants » (jauge sur tous les habitants, prévus compris).
+- **Habitants prévus** (12, `actif: false`, avec leur sprite repéré et des idées de quêtes) : Cocotte la poule postière, Tilio l’apprenti (Bourg) ; Neige la souris poétesse, Maître Coassin le crapaud (Cerisiers) ; Brumaille le petit fantôme, Filomène l’araignée tisserande (Brumes) ; Charbonnette la souris noire, Grisou le mineur (Mines) ; Flocon (Toundra), Capitaine Bigorneau (Rivage), Sélène (Plaine Astrale), le Marchand de sable (Songes).
+- Pour activer un habitant : remplir `visuel`, `maison`, `desc`, `bavardages`, passer `actif: true`, écrire ses quêtes, importer son sprite (`tools/importer-assets.py`), puis `npm run check:eco`. Un habitant hors du Bourg attendra que les maisonnettes existent dans les autres royaumes (et en vue de côté pour les Mines).
+
+### Ressources et recettes
+231 ressources en 17 catégories : outils, équipement, bois, minéraux, végétaux, produits animaux, essences, collections (poissons du Rivage, gemmes des Mines), objets raffinés, composants, tisanes, clés, monnaie (Éclats de Lueur), reliques, meubles, arcanes (équipement des Songes) et matières des Songes. 75 recettes réparties sur 8 stations : Établi, Autel des portails, Scierie, Herboristerie, Bibliothèque, Forge, Métier à tisser, Observatoire. 42 types de gisements. Règles et validateur : skill `lueur-economie`.
+
+## 6. Jauges et récompenses
+Lueur du Bourg, étapes de chantier, 6 métiers, Harmonie par royaume (paliers à 25/50/75/100 %), Codex, Souffle, Flamme du Foyer (paliers à 3/7/14/30 jours). Détails et règles : skill `lueur-progression`.
+
+**Quêtes du jour** : trois quêtes faisables tirées chaque jour parmi 24 modèles de six types (récolter, fabriquer, apaiser, déposer, gagner de l’XP, visiter). +3 éclats chacune, coffre de 5 éclats pour les trois.
+
+**Quêtes secondaires** : 16 quêtes confiées par Pipette, Marguerite, Flocon et le Capitaine Bigorneau, à épingler dans le HUD (voir « Habitants et quêtes secondaires »).
+
+**Quêtes principales** : quarante et une quêtes racontées par Mira, de « Premiers pas » à « Vers la Plaine Astrale » (Brumes, esprits égarés, soie, métier à tisser, encre, grimoires, Mines, chauves-souris, charbon et fer, Forge, lingots, puis Toundra, braseros, Rivage, Coque du Lumen, ponton du Port et Clé astrale).
+
+**Restauration visible** : un bâtiment en ruine ne montre que le bas de ses murs, gris et entouré de gravats. Chaque étape le relève, lui rend ses couleurs et ajoute ses décors (âtre allumé, piles de bois, fleurs, bougies…). Terminé, il brille doucement.
+
+**Reliques (v0.6.5)** : chaque relique trouvée donne un petit effet permanent, et les quatre reliques d’un royaume réunies éveillent un pouvoir (`src/data/reliques.ts`, Codex → Reliques).
+| Royaume | Effets des reliques | Collection complète |
+|---|---|---|
+| Bourg | +5 % d’XP partout, apaiser −15 % de souffle, +6 % de vitesse, coffres +50 % d’éclats | **Le Trousseau du gardien** : H ramène au Bourg, ou devant le Foyer |
+| Cerisiers | +15 % d’XP des Arcanes, cueillette double +8 %, +1 éclat par quête du jour, cueillette rare +25 % | **Le Chœur du Bois** : des pétales sous tes pas, les fleurs repoussent deux fois plus vite |
+| Brumes | repousse +10 %, +10 de souffle max, récolte double +4 %, trouvailles rares +10 % | **Le Fil du destin** : une fois par jour, « Relancer » une quête du jour |
+| Mines | minage double +8 %, achats −10 %, minage rare +25 %, rachat +10 % | **Le Flair du prospecteur** : filons gorgés de gemmes qui scintillent (×3 rares), palier riche révélé |
+| Givre | bûcheronnage double +8 %, meilleure prise sur la glace, belles prises +10 %, souffle +15 % plus vite | **Les Patins d’argent** : sur la glace, 40 % plus vite, sans glisser, avec une traînée de givre |
+| Rivage | +4 % de vitesse, trouvailles rares +5 %, belles prises +15 %, marée basse +1 min | **L’Amie des marées** : Perle, une petite tortue, te suit ; marée basse +1 min 30 |
+| Astral | Constellation −5 %, +5 % d’XP, +10 de souffle max, repousse +5 % | **Le Ciel retrouvé** : étoiles filantes sur le Bourg, Constellation −10 % de plus |
+## 7. Vie réelle : les Offrandes
+Une tâche terminée, une session de concentration, une habitude tenue ou du sport deviennent une Offrande : Inspiration (+50 % d’XP pendant 10 min), Souffle et un éclat, dans la limite de 8 par jour. Saisie à la main, import JSON, ou `window.lueur.offrande()` pour un futur connecteur d’agenda, de liste de tâches ou de santé. Règles et format : skill `lueur-vie-reelle`.
+
+## 8. Commandes
+ZQSD, WASD ou flèches pour se déplacer · E ou Espace pour agir (et parler aux habitants) (garder pour récolter en continu) · **en vue de côté** : gauche/droite pour courir, Espace (ou haut) pour sauter, haut/bas pour grimper aux échelles, E pour agir · R ranger un meuble · H rentrer au Bourg (avec le Trousseau du gardien) · I Sac · C Artisanat · J Quêtes · K Codex · P Métiers · N Songes · O Offrandes · Échap Options ou fermer. **Options** : « Distance de la caméra » (Très loin, Loin, Normale, Proche, Très proche) éloigne ou rapproche la vue du jeu dans le Bourg, les royaumes, les Mines et les Songes ; l’interface garde sa taille. **Dans les Songes** : ZQSD, WASD ou flèches pour bouger, 1 à 4 ou clic pour choisir une lumière, Échap pour la pause.
+
+## 9. Technique
+Phaser 4.3 + TypeScript + Vite. Moteur de règles indépendant de Phaser (`src/jeu`), contenu déclaratif (`src/data`), rendu Phaser (`src/monde`), interface HTML (`src/ui`). Cartes générées à partir d’une graine propre à chaque sauvegarde (île, autotile, gisements). Sauvegarde automatique dans le navigateur, export et import en JSON.
+
+## 10. Feuille de route
+- **v0.2 (faite)** : Forêt des Brumes jouable (sol automnal, brume, lucioles, esprits égarés, soie, ambre), restauration visible de tous les bâtiments, sept nouvelles quêtes principales.
+- **v0.3 (faite)** : Mines Profondes jouables en vue de côté (style S4M, six étages, échelles, filons selon la profondeur, chauves-souris), six nouvelles quêtes jusqu’à la Clé de Givre.
+- **v0.3.1 (faite)** : icônes exactes de RPG Items - Retro Pack pour 40 matières, collection de 6 gemmes dans les Mines, bulles d’émotion et « ! » des chantiers (RPG Asset Pack 2), grenouilles redécoupées.
+- **v0.3.2 (faite)** : outils à paliers (hache, pioche, faucille, canne ; pierre → cuivre → fer → or), 26 gisements verrouillés, trois nouvelles quêtes (outils de pierre, pioche de cuivre, fer), Forge rallumée au cuivre.
+- **v0.3.3 (faite)** : passages d’exploration (Verger oublié, Sanctuaire des pétales, Cœur de la brume, Profondeurs des Mines), lanterne des esprits et lampe de mineur, coffres et onglet « Lieux secrets ».
+- **v0.4 (faite)** : chiffres lisibles partout (police système nette pour les chiffres, badges sombres), nouveau Sac (onglets, fiche d’objet avec origine et usages), 19 meubles à poser dans le Bourg et Charme, les Songes (roguelite de survie, 8 sorts, 6 passifs, 13 Ombres, équipement, Constellation, 10 savoirs), filtre « ce que je peux fabriquer » dans le Carnet.
+- **v0.4.1 (faite)** : outils et équipements fabriqués une seule fois, distance de la caméra dans les Options, deux habitants (Pipette, Marguerite) et 8 quêtes secondaires à épingler, 12 habitants prévus, onglet « Habitants » du Codex.
+- **Habitants, suite** : activer Cocotte et Tilio dans le Bourg, puis un ou deux habitants par royaume ; maisonnettes hors du Bourg et en vue de côté.
+- **Progression, couche suivante** : recettes découvertes en ramassant une matière ou en trouvant un plan (les coffres des passages pourront en contenir).
+- **v0.3.x** : marqueurs de reliques de la Grande lunette ; chariots ou monte-charges entre les étages.
+- **v0.4.2 (faite)** : salles des Songes fermées et décorées, quatre songes avec leurs pierres, difficultés et boss à attaques, Constellation de 204 étoiles sur trois anneaux, Lunette, Lentille et Miroir, carte du ciel.
+- **v0.5 (faite)** : refonte du Bourg avec World of Solaria (herbe, eau animée, chemins tracés entre les bâtiments, place pavée, bâtiments et maisons, animaux), décors plus denses dans tous les royaumes, maîtrise des métiers, l’Échoppe de Noisette (achat, troc, vitrine), ta maison à agrandir et décorer (murs, sols, confort), l’étang et son mini-jeu de pêche avec Papy Nénuphar, un onglet par bâtiment dans le carnet d’artisan, trois héros au choix, 24 nouvelles Ombres.
+- **v0.6.5 (faite)** : pêche refaite (fil souple, canne qui plie, poissons animés, interface en papier), Mines de 30 étages en 6 paliers avec portes et choix du palier, 7 nouveaux filons et 7 matières, noms et état au-dessus des bâtiments, clés fabriquées une seule fois, effets des 28 reliques et 7 pouvoirs de collection.
+- **Cartes étendues** : chaque carte aura plus tard une seconde forme, plus grande, débloquée dans l’aventure (le Bourg au-delà des falaises, les royaumes au-delà de leur île). La génération par graine le permet : une taille et des zones de plus par royaume.
+- **v0.6 (faite)** : Toundra Givrée (lac gelé et glissade, cinq braseros, pêche sous la glace, neige qui monte, esprits du givre) et Rivage Englouti (plage de sable, marée en temps réel, estran, ponton et pêche en mer, ondins), Flocon et le Capitaine Bigorneau avec 8 quêtes secondaires, Grotte de givre et Coque du Lumen, 17 nouvelles matières, sept quêtes de Mira jusqu’à la Clé astrale.
+- **Suite possible de la v0.6** : bateau pour rejoindre un îlot au large à marée basse, aurores boréales la nuit dans la Toundra, coquillages de collection.
+- **v0.7** : Plaine Astrale, Grand Phare, fin de l’histoire principale.
+- **Vie réelle** : pont local qui transforme un export d’agenda ou de liste de tâches en Offrandes.
+- **Avant toute diffusion publique** : remplacer les assets Sprout Lands (licence non commerciale, sans redistribution) ou obtenir l’accord de l’auteur.
