@@ -6,6 +6,7 @@ import {
   COULEUR_ELEMENT, DUREE_MARQUE, ELEMENTS_PRISME, MODS_VIDES, RUNE, fusionner, lireTir, reactionEntre,
   type Element, type Mods, type Noeud, type Reaction, type SortRunique, type StatsBaton,
 } from '../data/runes.ts';
+import { StatutsFx, imageFx, jouerFx, type FxId } from './fx.ts';
 
 export interface CibleRune {
   s: Phaser.GameObjects.Sprite;
@@ -44,6 +45,8 @@ export interface HoteBaguette {
 
 interface Proj {
   img: Phaser.GameObjects.Image;
+  /** Cœur du projectile (une image de FX qui tourne), par-dessus le halo. */
+  coeur?: Phaser.GameObjects.Image;
   x: number; y: number; vx: number; vy: number;
   vitesse: number;
   age: number; vie: number;
@@ -61,7 +64,9 @@ interface Proj {
 }
 
 interface Zone {
-  img: Phaser.GameObjects.Image;
+  img: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite;
+  /** Brume qui respire (FX en boucle). */
+  fx?: Phaser.GameObjects.Sprite | null;
   x: number; y: number; rayon: number;
   fin: number; prochain: number;
   degats: number;
@@ -75,6 +80,11 @@ interface Zone {
 }
 
 const MAX_EFFETS = 420;
+
+/** Cœur des projectiles selon l'élément : une image de planche de FX. */
+const COEUR: Record<Element, [FxId, number]> = {
+  lumiere: ['nova', 3], givre: ['cristal', 1], braise: ['explosion', 2], foudre: ['nova', 3], nature: ['cristal', 1],
+};
 const PORTEE_VISEE = 280;
 
 export class Baguette {
@@ -93,12 +103,17 @@ export class Baguette {
   /** Réactions déclenchées pendant la nuit, par réaction (pour le bilan et les quêtes). */
   reactions: Record<string, number> = {};
   private pastilles = new Map<CibleRune, Phaser.GameObjects.Arc>();
+  /** Flammes sur les Ombres qui brûlent, éclairs sur celles dont l'armure est brisée. */
+  private flammes: StatutsFx;
+  private auras: StatutsFx;
 
   constructor(private h: HoteBaguette, public stats: StatsBaton, suite: (string | null)[]) {
     this.suite = [...suite];
     while (this.suite.length < stats.emplacements) this.suite.push(null);
     this.mana = this.manaMax();
     if (stats.melange) Phaser.Utils.Array.Shuffle(this.suite);
+    this.flammes = new StatutsFx(h.scene, 'flamme', { taille: 13, dy: -9, alpha: 0.95, important: true });
+    this.auras = new StatutsFx(h.scene, 'aura', { taille: 30, dy: -8, ajout: true, alpha: 0.9, important: true });
   }
 
   manaMax() { return Math.round(this.stats.mana * this.h.bonusMana()); }
@@ -122,11 +137,19 @@ export class Baguette {
     this.majZones(t);
     this.majBrulures(t);
     this.majPastilles(t);
+    this.majStatuts(t);
+  }
+
+  private majStatuts(t: number) {
+    const ennemis = this.h.ennemis();
+    this.flammes.maj(ennemis.map((e) => ({ cle: e, x: e.s.x, y: e.s.y, actif: !e.mort && !!e.brule && e.brule.fin > t })));
+    this.auras.maj(ennemis.map((e) => ({ cle: e, x: e.s.x, y: e.s.y, actif: !e.mort && (e.fragile ?? 0) > t })));
   }
 
   detruire() {
-    for (const p of this.projs) p.img.destroy();
-    for (const z of this.zones) z.img.destroy();
+    for (const p of this.projs) { p.img.destroy(); p.coeur?.destroy(); }
+    for (const z of this.zones) { z.img.destroy(); z.fx?.destroy(); }
+    this.flammes.detruire(); this.auras.detruire();
     for (const c of this.pastilles.values()) c.destroy();
     this.projs = []; this.zones = []; this.pastilles.clear();
   }
@@ -240,6 +263,7 @@ export class Baguette {
     }
     const force = 1 + m.catalyse;
     const mult = reaction?.id === 'fonte' ? 1 + 1.5 * force : 1;
+    if (!zone) jouerFx(this.h.scene, 'scintille', e.s.x + (Math.random() - 0.5) * 6, e.s.y - 8, { teinte: element, taille: 30, ajout: true });
     this.h.blesser(e, degats * mult, { element, zone, recul: (s.recul ?? 3) + m.recul, critique: m.critique });
     if (reaction) this.reagir(reaction, e, degats, force, t);
     const lent = (s.ralentit ?? 0) + m.ralentit;
@@ -260,28 +284,36 @@ export class Baguette {
       .filter((o) => o !== e && !o.mort && Math.hypot(o.s.x - x, o.s.y - 6 - y) < rayon + o.rayon)
       .sort((a, b) => Math.hypot(a.s.x - x, a.s.y - y) - Math.hypot(b.s.x - x, b.s.y - y)).slice(0, n);
     switch (r.id) {
-      case 'fonte': break; // le coup lui-même a frappé plus fort
+      case 'fonte': // le coup lui-même a frappé plus fort, dans un nuage de vapeur
+        jouerFx(this.h.scene, 'vapeur', x, y, { teinte: 'blanc', taille: 54, alpha: 0.85, important: true });
+        break;
       case 'surcharge': {
         const rayon = 46 * Math.sqrt(force) * this.h.facteurZone();
         const eclat = this.h.scene.add.image(x, y, 'halo_doux').setTint(r.couleur).setDisplaySize(rayon * 2.4, rayon * 2.4)
           .setBlendMode(Phaser.BlendModes.ADD).setDepth(y + 5);
+        eclat.setAlpha(0.6);
         this.h.scene.tweens.add({ targets: eclat, alpha: 0, scale: eclat.scale * 1.3, duration: 260, onComplete: () => eclat.destroy() });
+        jouerFx(this.h.scene, 'explosion', x, y, { teinte: 'braise', taille: rayon * 2.3, ajout: true, important: true, profondeur: 72000 });
+        jouerFx(this.h.scene, 'foudre', x, y, { taille: rayon * 1.2, ajout: true, important: true, profondeur: 72001 });
         for (const o of [e, ...autour(rayon, 99)]) if (!o.mort) this.h.blesser(o, degats * 0.7 * force, { element: 'braise', zone: true, recul: 6 });
         break;
       }
       case 'embrasement':
         for (const o of [e, ...autour(70, 2)]) {
           if (o.mort) continue;
+          jouerFx(this.h.scene, 'eclat', o.s.x, o.s.y - 8, { teinte: 'braise', taille: 44, ajout: true, important: true });
           const dps = degats * force / 3;
           o.brule = { fin: t + 3000, dps: Math.max(dps, o.brule && o.brule.fin > t ? o.brule.dps : 0), prochain: t + 250 };
           this.brules.add(o);
         }
         break;
       case 'supraconduction':
+        jouerFx(this.h.scene, 'foudre', x, y, { taille: 40, ajout: true, important: true });
         e.fragile = t + 4000 * force;
         e.gel = Math.max(e.gel ?? 0, t + 500);
         break;
       case 'gel':
+        jouerFx(this.h.scene, 'cristal', x, y, { teinte: 'givre', taille: 48, ajout: true, important: true });
         e.gel = Math.max(e.gel ?? 0, t + (e.def?.boss ? 400 : 1500) * force);
         break;
       case 'ronces': {
@@ -290,6 +322,7 @@ export class Baguette {
         g.lineStyle(2, r.couleur, 0.9);
         for (const o of cibles) {
           g.lineBetween(x, y, o.s.x, o.s.y - 6);
+          jouerFx(this.h.scene, 'griffes', o.s.x, o.s.y - 8, { teinte: 'nature', taille: 40, ajout: true, important: true });
           this.h.blesser(o, degats * 0.6 * force, { element: 'nature', recul: 2 });
         }
         this.h.scene.tweens.add({ targets: g, alpha: 0, duration: 220, onComplete: () => g.destroy() });
@@ -337,11 +370,18 @@ export class Baguette {
     const taille = m.taille;
     const rayon = s.rayon * taille;
     const vitesse = (s.vitesse ?? 200) * m.vitesse;
-    const img = this.imageSort(n?.sort?.id ?? 'rune_etincelle', element, rayon, x, y);
+    const id = n?.sort?.id ?? 'rune_etincelle';
+    const img = this.imageSort(id, element, rayon, x, y);
+    let coeur: Phaser.GameObjects.Image | undefined;
+    if (!['rune_petale', 'rune_cristal', 'rune_orbe', 'rune_bulle'].includes(id)) {
+      const [fx, k] = COEUR[element];
+      coeur = this.h.scene.add.image(x, y, `fx_${fx}`, imageFx(fx, element, k)).setDisplaySize(rayon * 4.6, rayon * 4.6)
+        .setBlendMode(Phaser.BlendModes.ADD).setDepth(70001).setRotation(Math.random() * Math.PI);
+    }
     const perce = (s.perce ?? 1) + m.perce;
     const j = this.h.joueur();
     this.projs.push({
-      img, x, y, vx: Math.cos(a) * vitesse, vy: Math.sin(a) * vitesse, vitesse, age: 0, vie: (s.vie ?? 1000) * m.vie,
+      img, coeur, x, y, vx: Math.cos(a) * vitesse, vy: Math.sin(a) * vitesse, vitesse, age: 0, vie: (s.vie ?? 1000) * m.vie,
       rayon, perce, rebonds: (s.rebonds ?? 0) + m.rebonds, degats, s, m, noeud: n, element, touches: new Map(),
       cooldown: perce >= 50 || orbite ? 450 : 0,
       angleOrbite: Math.atan2(y - j.y, x - j.x) || a, rayonOrbite: orbite ? 30 * Math.sqrt(taille) + 6 : 0,
@@ -395,6 +435,7 @@ export class Baguette {
         p.y += p.vy * dt / 1000;
       }
       p.img.setPosition(p.x, p.y);
+      if (p.coeur) { p.coeur.setPosition(p.x, p.y); p.coeur.rotation += 7 * dt / 1000; }
       if (p.noeud?.sort?.id === 'rune_petale' || p.noeud?.sort?.id === 'rune_cristal') p.img.rotation += 8 * dt / 1000;
       if (p.age >= 500) this.declencher(p, 'minuteur', p.x, p.y);
       // Contacts
@@ -426,6 +467,7 @@ export class Baguette {
 
   private finProj(p: Proj) {
     p.img.destroy();
+    p.coeur?.destroy();
     if (p.s.explosion) this.explosion(p.x, p.y, p.s.explosion * p.m.taille * this.h.facteurZone(), p.degats * 0.8, p.element, p.m, p.s);
     if (p.m.fission > 0 && !p.eclats) {
       const base = RUNE.rune_etincelle.sort!;
@@ -439,10 +481,11 @@ export class Baguette {
     this.declencher(p, 'impact', p.x, p.y);
   }
 
-  private explosion(x: number, y: number, rayon: number, degats: number, element: Element, m: Mods, s: SortRunique) {
+  private explosion(x: number, y: number, rayon: number, degats: number, element: Element, m: Mods, s: SortRunique, fx: FxId = 'explosion') {
     const sc = this.h.scene;
     const eclat = sc.add.image(x, y, 'halo_doux').setTint(COULEUR_ELEMENT[element]).setDisplaySize(rayon * 2.6, rayon * 2.6)
-      .setBlendMode(Phaser.BlendModes.ADD).setDepth(65000);
+      .setBlendMode(Phaser.BlendModes.ADD).setDepth(65000).setAlpha(0.55);
+    jouerFx(sc, fx, x, y, { teinte: element, taille: rayon * (fx === 'nova' ? 2.6 : 2.3), ajout: true, important: true, profondeur: 71000 });
     sc.tweens.add({ targets: eclat, alpha: 0, scale: eclat.scale * 1.2, duration: 320, onComplete: () => eclat.destroy() });
     for (const e of [...this.h.ennemis()]) {
       if (!e.mort && Math.hypot(e.s.x - x, e.s.y - y) < rayon + e.rayon) this.toucher(e, degats, element, m, s, true);
@@ -454,7 +497,8 @@ export class Baguette {
     const sc = this.h.scene;
     const rayon = s.rayon * m.taille * this.h.facteurZone();
     const c = COULEUR_ELEMENT[element];
-    const anneau = sc.add.circle(x, y, rayon, c, 0).setStrokeStyle(2, c, 0.9).setDepth(65000).setScale(0.2);
+    const anneau = sc.add.circle(x, y, rayon, c, 0).setStrokeStyle(1, c, 0.45).setDepth(65000).setScale(0.2);
+    jouerFx(sc, 'anneau', x, y, { teinte: element, taille: rayon * 2.5, ajout: true, important: true, profondeur: 65001 });
     sc.tweens.add({ targets: anneau, scale: 1, alpha: 0, duration: 360, ease: 'Cubic.easeOut', onComplete: () => anneau.destroy() });
     for (const e of [...this.h.ennemis()]) if (!e.mort && Math.hypot(e.s.x - x, e.s.y - y) < rayon + e.rayon) this.toucher(e, degats, element, m, s, true);
     this.chargeApres(n, x, y, profondeur);
@@ -478,7 +522,7 @@ export class Baguette {
       targets: etoile, x: tx, y: ty, duration: 340, ease: 'Quad.easeIn',
       onComplete: () => {
         etoile.destroy();
-        this.explosion(tx, ty, rayon, degats, element, m, s);
+        this.explosion(tx, ty, rayon, degats, element, m, s, 'nova');
         this.chargeApres(n, tx, ty, profondeur);
       },
     });
@@ -502,6 +546,7 @@ export class Baguette {
       const segs = 4;
       for (let i = 1; i < segs; i++) g.lineTo(px + (cx - px) * i / segs + (Math.random() - 0.5) * 8, py + (cy - py) * i / segs + (Math.random() - 0.5) * 8);
       g.lineTo(cx, cy); g.strokePath();
+      if (element === 'foudre') jouerFx(sc, 'foudre', cx, cy, { taille: 30, ajout: true });
       this.toucher(c, degats, element, m, s);
       px = cx; py = cy;
     }
@@ -532,6 +577,7 @@ export class Baguette {
       }
     }
     const fin = n.charge?.quand === 'impact' && premier ? premier : { x: fx, y: fy };
+    jouerFx(sc, 'eclat', premier?.x ?? fx, premier?.y ?? fy, { teinte: element, taille: 44, ajout: true });
     this.chargeApres(n, fin.x, fin.y, profondeur);
   }
 
@@ -546,12 +592,13 @@ export class Baguette {
     const rayon = s.rayon * m.taille * this.h.facteurZone();
     const couleur = COULEUR_ELEMENT[element];
     const img = piege
-      ? sc.add.image(zx, zy, 'icone:sort:orbes').setTint(0x6fae4a).setDisplaySize(rayon * 1.8, rayon * 1.8).setDepth(zy - 20)
+      ? jouerFx(sc, 'vrilles', zx, zy - rayon * 0.4, { teinte: element, taille: rayon * 3.4, garder: true, important: true, profondeur: zy - 20 })!
       : sc.add.image(zx, zy, 'halo_doux').setTint(couleur).setDisplaySize(rayon * 2.4, rayon * 2.4).setAlpha(0).setDepth(zy - 30).setBlendMode(Phaser.BlendModes.ADD);
-    if (!piege) sc.tweens.add({ targets: img, alpha: 0.7, duration: 220 });
+    const brume = piege ? null : jouerFx(sc, 'vapeur', zx, zy, { teinte: element === 'lumiere' ? 'blanc' : element, taille: rayon * 2.7, boucle: true, yoyo: true, vitesse: 0.6, alpha: 0, ajout: true, profondeur: zy - 25 });
+    if (!piege) sc.tweens.add({ targets: brume ? [img, brume] : img, alpha: { getEnd: (o: unknown) => (o === img ? 0.4 : 0.5) }, duration: 220 });
     const t = this.h.tms();
     this.zones.push({
-      img, x: zx, y: zy, rayon, fin: t + (s.vie ?? 3000) * m.vie, prochain: t, degats, s, m, noeud: n, element, piege,
+      img, fx: brume, x: zx, y: zy, rayon, fin: t + (s.vie ?? 3000) * m.vie, prochain: t, degats, s, m, noeud: n, element, piege,
       touches: new Map(), chargeFaite: false, profondeur, debut: t,
     });
   }
@@ -564,8 +611,8 @@ export class Baguette {
       if (t >= z.fin) {
         this.declencher(z, 'fin', z.x, z.y);
         this.declencher(z, 'impact', z.x, z.y);
-        const img = z.img;
-        this.h.scene.tweens.add({ targets: img, alpha: 0, duration: 250, onComplete: () => img.destroy() });
+        const img = z.img, fx = z.fx;
+        this.h.scene.tweens.add({ targets: fx ? [img, fx] : img, alpha: 0, duration: 250, onComplete: () => { img.destroy(); fx?.destroy(); } });
         return false;
       }
       if (z.piege) {
@@ -573,6 +620,7 @@ export class Baguette {
           if (e.mort || (z.touches.get(e) ?? 0) > t) continue;
           if (Math.hypot(e.s.x - z.x, e.s.y - z.y) < z.rayon + e.rayon) {
             z.touches.set(e, t + 600);
+            jouerFx(this.h.scene, 'pointes', e.s.x, e.s.y - 6, { teinte: z.element, taille: 40, ajout: true, important: true });
             this.toucher(e, z.degats, z.element, z.m, z.s);
             this.declencher(z, 'impact', z.x, z.y, e);
           }

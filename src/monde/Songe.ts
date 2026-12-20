@@ -13,6 +13,7 @@ import type { ProfilSonge, ResultatSonge } from '../jeu/jeu.ts';
 import { jouerMusique, suivreZoom, textureHalo } from './commun.ts';
 import type { ChoixSonge } from '../ui/songe-ui.ts';
 import { Baguette, type CoupRune } from './baguette.ts';
+import { jouerFx } from './fx.ts';
 import { EMPLACEMENTS_SONGE_MAX, RUNES, type Element } from '../data/runes.ts';
 import { NIVEAU_ELAN, dureeRecharge } from '../data/talents.ts';
 
@@ -70,7 +71,7 @@ interface Ramassable {
   attire: boolean;
 }
 
-interface Brume { img: Phaser.GameObjects.Image; x: number; y: number; rayon: number; fin: number; prochain: number; degats: number }
+interface Brume { img: Phaser.GameObjects.Image; fx?: Phaser.GameObjects.Sprite | null; x: number; y: number; rayon: number; fin: number; prochain: number; degats: number }
 interface Obstacle { x: number; y: number; r: number }
 interface Point { x: number; y: number; cache: boolean }
 
@@ -852,8 +853,10 @@ export class Songe extends Phaser.Scene {
         const r = def.rayon![n] * zone;
         const img = this.add.image(x, y, 'halo_doux').setTint(0xb9a2ff).setDisplaySize(r * 2.4, r * 2.4).setAlpha(0).setDepth(y - 30)
           .setBlendMode(Phaser.BlendModes.ADD);
-        this.tweens.add({ targets: img, alpha: 0.75, duration: 250 });
-        this.brumes.push({ img, x, y, rayon: r, fin: this.tms + 3000, prochain: this.tms, degats });
+        const fx = jouerFx(this, 'vapeur', x, y, { teinte: 'foudre', taille: r * 2.7, boucle: true, yoyo: true, vitesse: 0.6, alpha: 0, ajout: true, profondeur: y - 25 });
+        this.tweens.add({ targets: img, alpha: 0.45, duration: 250 });
+        if (fx) this.tweens.add({ targets: fx, alpha: 0.5, duration: 250 });
+        this.brumes.push({ img, fx, x, y, rayon: r, fin: this.tms + 3000, prochain: this.tms, degats });
       } else if (id === 'etoile') {
         const v = this.cameras.main.worldView;
         const visibles = this.ennemis.filter((e) => v.contains(e.s.x, e.s.y));
@@ -913,6 +916,7 @@ export class Songe extends Phaser.Scene {
         if (Math.hypot(e.s.x - p.img.x, e.s.y - 6 - p.img.y) < e.rayon + p.rayon) {
           p.touches.add(e);
           p.perce--;
+          jouerFx(this, 'scintille', e.s.x, e.s.y - 8, { teinte: p.sort === 'etincelle' ? 'lumiere' : p.sort === 'cristaux' ? 'givre' : 'nature', taille: 28, ajout: true });
           this.blesser(e, p.degats, 3);
         }
       }
@@ -924,7 +928,8 @@ export class Songe extends Phaser.Scene {
 
   private onde(rayon: number, degats: number, recul: number) {
     const x = this.joueur.x, y = this.joueur.y - 4;
-    const anneau = this.add.circle(x, y, rayon, 0xffe9a8, 0).setStrokeStyle(2, 0xffe9a8, 0.9).setDepth(65000).setScale(0.2);
+    const anneau = this.add.circle(x, y, rayon, 0xffe9a8, 0).setStrokeStyle(1, 0xffe9a8, 0.45).setDepth(65000).setScale(0.2);
+    jouerFx(this, 'anneau', x, y, { teinte: 'lumiere', taille: rayon * 2.5, ajout: true, important: true, profondeur: 65001 });
     this.tweens.add({ targets: anneau, scale: 1, alpha: 0, duration: 380, ease: 'Cubic.easeOut', onComplete: () => anneau.destroy() });
     for (const e of [...this.ennemis]) {
       if (Math.hypot(e.s.x - x, e.s.y - y) < rayon + e.rayon) this.blesser(e, degats, recul, true, { element: 'lumiere', zone: true });
@@ -937,7 +942,8 @@ export class Songe extends Phaser.Scene {
       targets: etoile, x, y, duration: 360, ease: 'Quad.easeIn',
       onComplete: () => {
         etoile.destroy();
-        const eclat = this.add.image(x, y, 'halo_doux').setTint(0xffe08a).setDisplaySize(rayon * 2.6, rayon * 2.6).setBlendMode(Phaser.BlendModes.ADD).setDepth(65000);
+        const eclat = this.add.image(x, y, 'halo_doux').setTint(0xffe08a).setDisplaySize(rayon * 2.6, rayon * 2.6).setBlendMode(Phaser.BlendModes.ADD).setDepth(65000).setAlpha(0.55);
+        jouerFx(this, 'nova', x, y, { teinte: 'lumiere', taille: rayon * 2.6, ajout: true, important: true, profondeur: 71000 });
         this.tweens.add({ targets: eclat, alpha: 0, duration: 380, onComplete: () => eclat.destroy() });
         for (const e of [...this.ennemis]) if (Math.hypot(e.s.x - x, e.s.y - y) < rayon + e.rayon) this.blesser(e, degats, 6, true, { element: 'lumiere', zone: true });
         ctx.son('chop', 0.25);
@@ -948,7 +954,7 @@ export class Songe extends Phaser.Scene {
   private majBrumes() {
     this.brumes = this.brumes.filter((b) => {
       if (this.tms >= b.fin) {
-        this.tweens.add({ targets: b.img, alpha: 0, duration: 300, onComplete: () => b.img.destroy() });
+        this.tweens.add({ targets: b.fx ? [b.img, b.fx] : b.img, alpha: 0, duration: 300, onComplete: () => { b.img.destroy(); b.fx?.destroy(); } });
         return false;
       }
       if (this.tms >= b.prochain) {

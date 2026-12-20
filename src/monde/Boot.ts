@@ -5,6 +5,7 @@ import { ctx } from '../contexte.ts';
 import { creerAnimsHeros, sceneDuRoyaume } from './commun.ts';
 import { OMBRES } from '../data/songes.ts';
 import { PNJS } from '../data/pnj.ts';
+import { chargerFx } from './fx.ts';
 
 const ANIMAUX_BOURG: [string, number][] = [
   ['poule_blanche', 48], ['poule_rousse', 48], ['coq', 48], ['lapin_blanc', 48], ['lapin_brun', 48], ['cochon', 64], ['vache', 64],
@@ -26,6 +27,7 @@ export class Boot extends Phaser.Scene {
   preload() {
     const A = 'assets/';
     this.load.spritesheet('joueur', A + 'sprout/joueur.png', { frameWidth: 48, frameHeight: 48 });
+    chargerFx(this.load, A);
     this.load.spritesheet('joueur_actions', A + 'sprout/joueur_actions.png', { frameWidth: 48, frameHeight: 48 });
     for (const h of HEROS) if (h.id !== 'lapin') this.load.spritesheet(`heros_${h.id}`, `${A}heros/${h.id}.png`, { frameWidth: 48, frameHeight: 48 });
     this.load.spritesheet('eau', A + 'sprout/eau.png', { frameWidth: 16, frameHeight: 16 });

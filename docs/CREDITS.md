@@ -19,6 +19,8 @@
 | Skills Phaser 4 | Phaser Studio | https://github.com/phaserjs/skills | MIT | Skills `phaser4-core` et suivantes |
 | Skills `pixel-art`, `check-skills`, `systematic-debugging` | projet Miette (local) | `E:/Miette/.agents/skills` | interne | Package de skills |
 | Skills `jeu-*` | projet ArcadeBibli (local) | `E:/ArcadeBibli/.agents/skills` | interne | Adaptées pour Lueur |
+| Effect and FX Pixel, RPG Effect (versions gratuites) | BDragon1727 | https://bdragon1727.itch.io (ajoutés par Benjamin le 2026-12-20, archives dans `E:/Graphic Files`, planches dans `assets-fx/`) | Licence gratuite de l’auteur : libre pour un jeu non commercial (contribution demandée pour un jeu commercial) ; revente et redistribution des fichiers interdites | FX des sorts (v1.0) : impacts, onde, explosion, étoile, cristal de givre, vapeur, ronces, vrilles et pointes, une rangée de couleur par élément (`public/assets/fx/`, préparés par `tools/fx.py`) |
+| Super Pixel Effects Gigapack (version gratuite 3.4.0) | Will Tice / unTied Games | https://untiedgames.itch.io (ajouté par Benjamin le 2026-12-20, `assets-fx/super-pixel-effects-gigapack/license.txt`) | Usage commercial permis dans un jeu, crédit demandé ; redistribution publique des fichiers hors d’un jeu interdite | FX des sorts (v1.0) : éclair (Arc de foudre, Surcharge, Supraconduction), aura électrique, flammes des brûlures (`public/assets/fx/foudre.png`, `aura.png`, `flamme.png`) |
 
 ## À retenir
 - **Humble Pixel** (Paper UI, World Map Scroll, Pocket Inventory Pixel Map) : usage commercial permis, mais les fichiers ne doivent jamais être partagés, même modifiés ; le projet reste privé tant qu’ils y sont. `Pixel UI pack 3.rar` n’a pas de licence dans l’archive : il n’est pas utilisé.
