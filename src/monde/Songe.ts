@@ -41,6 +41,9 @@ interface Ennemi {
   armure: number;
   bouclier: number;
   brule?: { fin: number; dps: number; prochain: number };
+  marque?: { el: Element; fin: number };
+  gel?: number;        // pris dans la glace jusqu'à (réaction Gel)
+  fragile?: number;    // armure ignorée jusqu'à (réaction Supraconduction)
 }
 
 interface Projectile {
@@ -512,7 +515,7 @@ export class Songe extends Phaser.Scene {
       if (e === this.boss && this.charge) {
         if (this.charge.phase === 'fonce') { e.s.x += this.charge.vx * dt / 1000; e.s.y += this.charge.vy * dt / 1000; }
       } else {
-        const v = e.vitesse * (e.lent > this.tms ? 0.55 : 1) * dt / 1000;
+        const v = (e.gel ?? 0) > this.tms ? 0 : e.vitesse * (e.lent > this.tms ? 0.55 : 1) * dt / 1000;
         const c = Math.cos(e.biais), s = Math.sin(e.biais);
         const ux = dx / d, uy = dy / d;
         e.s.x += (ux * c - uy * s) * v;
@@ -520,7 +523,7 @@ export class Songe extends Phaser.Scene {
       }
       e.s.setFlipX(dx < 0);
       this.contenir(e.s, Math.min(8, e.rayon * 0.6));
-      if (e.def.tireur && this.tms >= e.tir && d < 260 && e.s.alpha > 0.9) {
+      if (e.def.tireur && this.tms >= e.tir && d < 260 && e.s.alpha > 0.9 && !((e.gel ?? 0) > this.tms)) {
         e.tir = this.tms + e.def.tireur.toutes * (0.8 + Math.random() * 0.4);
         this.lancerEclat(e.s.x, e.s.y - 8, Math.atan2(dy, dx), e.def.tireur.vitesse, e.def.tireur.degats * this.songe.degats);
       }
@@ -528,6 +531,10 @@ export class Songe extends Phaser.Scene {
       const liste = grille.get(k);
       if (liste) liste.push(e); else grille.set(k, [e]);
       if (e.flash && this.tms > e.flash) { e.flash = 0; if (e.teinte !== null) e.s.setTint(e.teinte); else e.s.clearTint(); }
+      // Pris dans la glace : bleu pâle tant que dure le Gel.
+      const gele = (e.gel ?? 0) > this.tms;
+      if (gele && !e.flash) e.s.setTint(0xbfe8ff);
+      else if (!gele && e.gel && !e.flash) { e.gel = 0; if (e.teinte !== null) e.s.setTint(e.teinte); else e.s.clearTint(); }
     }
     // Écartement : les Ombres d'une même case se repoussent un peu.
     for (const liste of grille.values()) {
@@ -645,7 +652,7 @@ export class Songe extends Phaser.Scene {
     if (duLapin) {
       if (e.def.resiste?.includes(element)) degats *= 0.4;
       else if (e.def.faible?.includes(element)) degats *= 1.6;
-      if (e.armure > 0 && !coup?.brulure) degats = Math.max(degats * 0.2, degats - e.armure);
+      if (e.armure > 0 && !coup?.brulure && !((e.fragile ?? 0) > this.tms)) degats = Math.max(degats * 0.2, degats - e.armure);
     }
     const critique = duLapin && Math.random() * 100 < this.profil.critique + (coup?.critique ?? 0);
     e.pv -= critique ? degats * 2 : degats;

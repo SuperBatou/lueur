@@ -34,12 +34,15 @@ export interface Mods {
   chaos: boolean;       // part dans une direction au hasard
   recul: number;        // repousse les Ombres touchées
   echo: number;         // le sort est lancé une fois de plus (70 % des dégâts)
+  catalyse: number;     // réactions élémentaires plus fortes (+100 % par point)
+  prisme: boolean;      // l'élément change à chaque tir (et à chaque copie) : givre, braise, foudre, nature
   element?: Element;    // change l'élément du sort
 }
 
 export const MODS_VIDES: Mods = {
   degats: 0, multDegats: 1, vitesse: 1, vie: 1, taille: 1, perce: 0, rebonds: 0, eventail: 0, anneau: 0, chercheur: false, fission: 0,
   ralentit: 0, brulure: 0, vampire: 0, retour: false, orbite: false, croissance: 0, critique: 0, chaos: false, recul: 0, echo: 0,
+  catalyse: 0, prisme: false,
 };
 
 /** Combine deux jeux de modifications (le second s'ajoute au premier). */
@@ -52,7 +55,29 @@ export function fusionner(a: Mods, b: Partial<Mods>): Mods {
     vampire: a.vampire + (b.vampire ?? 0), retour: a.retour || !!b.retour, orbite: a.orbite || !!b.orbite,
     croissance: a.croissance + (b.croissance ?? 0), critique: a.critique + (b.critique ?? 0), chaos: a.chaos || !!b.chaos,
     recul: a.recul + (b.recul ?? 0), echo: a.echo + (b.echo ?? 0), element: b.element ?? a.element,
+    catalyse: a.catalyse + (b.catalyse ?? 0), prisme: a.prisme || !!b.prisme,
   };
+}
+
+// ─── Réactions élémentaires ──────────────────────────────────────────
+// Un coup de givre, de braise, de foudre ou de nature laisse une marque de son élément sur l'Ombre (3 s).
+// Un coup d'un AUTRE élément sur une Ombre marquée déclenche une réaction et efface la marque.
+// La lumière ne marque pas et ne réagit pas. Les brûlures et les coups nés d'une réaction non plus.
+export const DUREE_MARQUE = 3000;
+export const ELEMENTS_PRISME: Element[] = ['givre', 'braise', 'foudre', 'nature'];
+export type ReactionId = 'fonte' | 'surcharge' | 'embrasement' | 'supraconduction' | 'gel' | 'ronces';
+export interface Reaction { id: ReactionId; nom: string; elements: [Element, Element]; desc: string; couleur: number }
+export const REACTIONS: Reaction[] = [
+  { id: 'fonte', nom: 'Fonte', elements: ['givre', 'braise'], couleur: 0xffd0a0, desc: 'Le coup qui réagit frappe ×2,5.' },
+  { id: 'surcharge', nom: 'Surcharge', elements: ['braise', 'foudre'], couleur: 0xffa060, desc: 'Explosion autour de l’Ombre (70 % du coup) : elle brise les boucliers.' },
+  { id: 'embrasement', nom: 'Embrasement', elements: ['braise', 'nature'], couleur: 0xff7040, desc: 'L’Ombre et ses deux voisines brûlent 3 s (100 % du coup en tout).' },
+  { id: 'supraconduction', nom: 'Supraconduction', elements: ['givre', 'foudre'], couleur: 0xb8d0ff, desc: 'L’armure de l’Ombre ne compte plus pendant 4 s, et elle est sonnée un instant.' },
+  { id: 'gel', nom: 'Gel', elements: ['givre', 'nature'], couleur: 0xc8f4ff, desc: 'L’Ombre est prise dans la glace 1,5 s (0,4 s pour un gardien).' },
+  { id: 'ronces', nom: 'Ronces électriques', elements: ['foudre', 'nature'], couleur: 0xc0f080, desc: 'Des ronces chargées sautent sur trois Ombres proches (60 % du coup chacune).' },
+];
+export function reactionEntre(a: Element, b: Element): Reaction | null {
+  if (a === b) return null;
+  return REACTIONS.find((r) => r.elements.includes(a) && r.elements.includes(b)) ?? null;
 }
 
 export interface SortRunique {
@@ -156,6 +181,12 @@ export const RUNES: Rune[] = [
     desc: 'Le sort suivant devient de braise et brûle : +60 % de ses dégâts en 2 secondes.', mods: { element: 'braise', brulure: 0.6 } },
   { id: 'rune_orage', nom: 'Enchantement d’orage', type: 'modif', mana: 5, delai: 20, symbole: 60, rarete: 2,
     desc: 'Le sort suivant devient de foudre et touche deux fois de plus en rebondissant.', mods: { element: 'foudre', rebonds: 1, critique: 10 } },
+  { id: 'rune_seve', nom: 'Enchantement de sève', type: 'modif', mana: 4, delai: 20, symbole: 53, rarete: 1,
+    desc: 'Le sort suivant devient de nature, et chaque coup te rend 0,3 PV.', mods: { element: 'nature', vampire: 0.3 } },
+  { id: 'rune_prisme', nom: 'Prisme', type: 'modif', mana: 6, delai: 40, symbole: 176, rarete: 2,
+    desc: 'Le sort suivant change d’élément à chaque tir et à chaque copie : givre, braise, foudre, nature. Il réagit avec lui-même.', mods: { prisme: true } },
+  { id: 'rune_catalyse', nom: 'Catalyse', type: 'modif', mana: 9, delai: 60, symbole: 1, rarete: 3,
+    desc: 'Les réactions élémentaires du sort suivant sont deux fois plus fortes (dégâts, durée, zone).', mods: { catalyse: 1 } },
   { id: 'rune_vampire', nom: 'Sang de lune', type: 'modif', mana: 7, delai: 40, symbole: 6, rarete: 2,
     desc: 'Chaque coup du sort suivant te rend 0,5 PV (×0,9 dégâts).', mods: { vampire: 0.5, multDegats: 0.9 } },
   { id: 'rune_retour', nom: 'Retour', type: 'modif', mana: 3, delai: 0, symbole: 37, rarete: 1,

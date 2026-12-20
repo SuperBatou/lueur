@@ -3,8 +3,8 @@
 // ses délais, et tous les effets qu'il fait naître (projectiles, ondes, brumes, foudre, ronces…).
 import Phaser from 'phaser';
 import {
-  COULEUR_ELEMENT, MODS_VIDES, RUNE, fusionner, lireTir,
-  type Element, type Mods, type Noeud, type SortRunique, type StatsBaton,
+  COULEUR_ELEMENT, DUREE_MARQUE, ELEMENTS_PRISME, MODS_VIDES, RUNE, fusionner, lireTir, reactionEntre,
+  type Element, type Mods, type Noeud, type Reaction, type SortRunique, type StatsBaton,
 } from '../data/runes.ts';
 
 export interface CibleRune {
@@ -13,6 +13,14 @@ export interface CibleRune {
   mort: boolean;
   lent: number;
   brule?: { fin: number; dps: number; prochain: number };
+  /** Marque élémentaire laissée par le dernier coup (réactions). */
+  marque?: { el: Element; fin: number };
+  /** Pris dans la glace jusqu'à (ms de songe) : l'Ombre ne bouge plus. */
+  gel?: number;
+  /** Armure ignorée jusqu'à (Supraconduction). */
+  fragile?: number;
+  /** Les gardiens résistent mieux au gel. */
+  def?: { boss?: boolean };
 }
 
 export interface CoupRune { element: Element; zone?: boolean; recul?: number; critique?: number; brulure?: boolean }
@@ -82,6 +90,9 @@ export class Baguette {
   dernierTir = 0;
   /** Tirs lancés pendant la nuit (aptitude Concentration). */
   tirs = 0;
+  /** Réactions déclenchées pendant la nuit, par réaction (pour le bilan et les quêtes). */
+  reactions: Record<string, number> = {};
+  private pastilles = new Map<CibleRune, Phaser.GameObjects.Arc>();
 
   constructor(private h: HoteBaguette, public stats: StatsBaton, suite: (string | null)[]) {
     this.suite = [...suite];
@@ -110,12 +121,14 @@ export class Baguette {
     this.majProjs(dt, t);
     this.majZones(t);
     this.majBrulures(t);
+    this.majPastilles(t);
   }
 
   detruire() {
     for (const p of this.projs) p.img.destroy();
     for (const z of this.zones) z.img.destroy();
-    this.projs = []; this.zones = [];
+    for (const c of this.pastilles.values()) c.destroy();
+    this.projs = []; this.zones = []; this.pastilles.clear();
   }
 
   // ─── Lecture et tir ─────────────────────────────────────────────────
@@ -198,10 +211,10 @@ export class Baguette {
       const pas = 0.24;
       for (let k = 0; k < total; k++) angles.push(angle + (k - (total - 1) / 2) * pas);
     }
-    for (const a0 of angles) {
+    angles.forEach((a0, k) => {
       const a = m.chaos ? Math.random() * Math.PI * 2 : a0;
       const degats = (s.degats + m.degats) * m.multDegats * mult * this.h.bonusDegats();
-      const element = m.element ?? s.element;
+      const element = m.prisme ? ELEMENTS_PRISME[(this.tirs + k) % ELEMENTS_PRISME.length] : m.element ?? s.element;
       const forme = m.orbite && (s.forme === 'projectile' || s.forme === 'orbite') ? 'orbite' : s.forme;
       switch (forme) {
         case 'projectile': case 'orbite': this.creerProj(n, s, m, x, y, a, degats, element, profondeur, forme === 'orbite'); break;
@@ -211,13 +224,24 @@ export class Baguette {
         case 'chaine': this.foudre(n, s, m, x, y, degats, element, profondeur); break;
         case 'rayon': this.rayon(n, s, m, x, y, a, degats, element, profondeur); break;
       }
-    }
+    });
   }
 
   /** Coup porté par un sort runique : élément, ralentissement, brûlure, vol de vie. */
   private toucher(e: CibleRune, degats: number, element: Element, m: Mods, s: SortRunique, zone = false) {
     const t = this.h.tms();
-    this.h.blesser(e, degats, { element, zone, recul: (s.recul ?? 3) + m.recul, critique: m.critique });
+    // Marque ou réaction : un autre élément sur une Ombre marquée la fait réagir.
+    let reaction: Reaction | null = null;
+    if (element !== 'lumiere' && !e.mort) {
+      const marque = e.marque && e.marque.fin > t ? e.marque : null;
+      reaction = marque ? reactionEntre(marque.el, element) : null;
+      e.marque = reaction ? undefined : { el: element, fin: t + DUREE_MARQUE };
+      if (!reaction) this.pastille(e, element);
+    }
+    const force = 1 + m.catalyse;
+    const mult = reaction?.id === 'fonte' ? 1 + 1.5 * force : 1;
+    this.h.blesser(e, degats * mult, { element, zone, recul: (s.recul ?? 3) + m.recul, critique: m.critique });
+    if (reaction) this.reagir(reaction, e, degats, force, t);
     const lent = (s.ralentit ?? 0) + m.ralentit;
     if (lent > 0) e.lent = Math.max(e.lent, t + lent);
     if (m.brulure > 0 && !e.mort) {
@@ -226,6 +250,76 @@ export class Baguette {
       this.brules.add(e);
     }
     if (m.vampire > 0) this.h.soigner(m.vampire);
+  }
+
+  /** Effet d'une réaction élémentaire. Les coups qu'elle porte ne marquent pas et ne réagissent pas. */
+  private reagir(r: Reaction, e: CibleRune, degats: number, force: number, t: number) {
+    this.reactions[r.id] = (this.reactions[r.id] ?? 0) + 1;
+    const x = e.s.x, y = e.s.y - 6;
+    const autour = (rayon: number, n: number) => this.h.ennemis()
+      .filter((o) => o !== e && !o.mort && Math.hypot(o.s.x - x, o.s.y - 6 - y) < rayon + o.rayon)
+      .sort((a, b) => Math.hypot(a.s.x - x, a.s.y - y) - Math.hypot(b.s.x - x, b.s.y - y)).slice(0, n);
+    switch (r.id) {
+      case 'fonte': break; // le coup lui-même a frappé plus fort
+      case 'surcharge': {
+        const rayon = 46 * Math.sqrt(force) * this.h.facteurZone();
+        const eclat = this.h.scene.add.image(x, y, 'halo_doux').setTint(r.couleur).setDisplaySize(rayon * 2.4, rayon * 2.4)
+          .setBlendMode(Phaser.BlendModes.ADD).setDepth(y + 5);
+        this.h.scene.tweens.add({ targets: eclat, alpha: 0, scale: eclat.scale * 1.3, duration: 260, onComplete: () => eclat.destroy() });
+        for (const o of [e, ...autour(rayon, 99)]) if (!o.mort) this.h.blesser(o, degats * 0.7 * force, { element: 'braise', zone: true, recul: 6 });
+        break;
+      }
+      case 'embrasement':
+        for (const o of [e, ...autour(70, 2)]) {
+          if (o.mort) continue;
+          const dps = degats * force / 3;
+          o.brule = { fin: t + 3000, dps: Math.max(dps, o.brule && o.brule.fin > t ? o.brule.dps : 0), prochain: t + 250 };
+          this.brules.add(o);
+        }
+        break;
+      case 'supraconduction':
+        e.fragile = t + 4000 * force;
+        e.gel = Math.max(e.gel ?? 0, t + 500);
+        break;
+      case 'gel':
+        e.gel = Math.max(e.gel ?? 0, t + (e.def?.boss ? 400 : 1500) * force);
+        break;
+      case 'ronces': {
+        const cibles = autour(95, 3 * force);
+        const g = this.h.scene.add.graphics().setDepth(y + 6);
+        g.lineStyle(2, r.couleur, 0.9);
+        for (const o of cibles) {
+          g.lineBetween(x, y, o.s.x, o.s.y - 6);
+          this.h.blesser(o, degats * 0.6 * force, { element: 'nature', recul: 2 });
+        }
+        this.h.scene.tweens.add({ targets: g, alpha: 0, duration: 220, onComplete: () => g.destroy() });
+        break;
+      }
+    }
+    this.etiquette(r.nom, x, y - 14, r.couleur);
+  }
+
+  private etiquette(texte: string, x: number, y: number, couleur: number) {
+    const sc = this.h.scene;
+    const txt = sc.add.text(x, y, texte, {
+      fontFamily: 'monospace', fontSize: '8px', color: '#' + couleur.toString(16).padStart(6, '0'), stroke: '#1b1630', strokeThickness: 3,
+    }).setOrigin(0.5, 1).setDepth(100000).setResolution(4);
+    sc.tweens.add({ targets: txt, y: y - 12, alpha: { from: 1, to: 0 }, duration: 700, ease: 'Cubic.easeOut', onComplete: () => txt.destroy() });
+  }
+
+  /** Petite pastille de couleur au-dessus d'une Ombre marquée. */
+  private pastille(e: CibleRune, element: Element) {
+    let c = this.pastilles.get(e);
+    if (!c) { c = this.h.scene.add.circle(0, 0, 2.5, 0xffffff).setStrokeStyle(1, 0x1b1630).setDepth(99990); this.pastilles.set(e, c); }
+    c.setFillStyle(COULEUR_ELEMENT[element]);
+  }
+
+  private majPastilles(t: number) {
+    for (const [e, c] of this.pastilles) {
+      if (e.mort || !e.marque || e.marque.fin <= t) { c.destroy(); this.pastilles.delete(e); continue; }
+      c.setPosition(e.s.x, e.s.y - e.s.displayHeight * e.s.originY - 4);
+      c.setAlpha(e.marque.fin - t < 600 ? 0.4 + 0.6 * ((t / 90) % 2 < 1 ? 1 : 0) : 1);
+    }
   }
 
   private declencher(p: { noeud: Noeud | null; chargeFaite: boolean; profondeur: number }, quand: 'impact' | 'fin' | 'minuteur', x: number, y: number, sauf?: CibleRune) {
@@ -334,7 +428,7 @@ export class Baguette {
     if (p.m.fission > 0 && !p.eclats) {
       const base = RUNE.rune_etincelle.sort!;
       const decal = Math.random() * Math.PI * 2;
-      const m = { ...MODS_VIDES, element: p.element, brulure: p.m.brulure, ralentit: p.m.ralentit, vampire: p.m.vampire, critique: p.m.critique };
+      const m = { ...MODS_VIDES, element: p.element, brulure: p.m.brulure, ralentit: p.m.ralentit, vampire: p.m.vampire, critique: p.m.critique, catalyse: p.m.catalyse };
       for (let k = 0; k < p.m.fission; k++) {
         this.creerProj(null, base, m, p.x, p.y, decal + k / p.m.fission * Math.PI * 2, p.degats * 0.4, p.element, p.profondeur + 1, false, true);
       }

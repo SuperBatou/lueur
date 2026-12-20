@@ -643,3 +643,10 @@ body.en-peche #hud-gauche, body.en-peche #hud-droite, body.en-peche #menu { disp
 .talent.max { background: rgba(143, 196, 106, 0.25); }
 .talent > div { flex: 1; font-size: 13px; line-height: 1.25; }
 .talent button { min-width: 30px; font-weight: 700; }
+
+/* Réactions élémentaires (grimoire) */
+.grimoire details.reactions { margin: 8px 0; padding: 6px 10px; border-radius: 8px; background: rgba(60, 40, 90, 0.08); }
+.grimoire details.reactions summary { cursor: pointer; font-weight: bold; }
+.grimoire .reaction { display: flex; flex-direction: column; margin: 4px 0; font-size: 13px; }
+.grimoire .reaction i { font-style: normal; text-shadow: 0 0 1px #2a1d3d, 0 0 2px #2a1d3d; }
+.grimoire .reaction span { opacity: 0.85; }

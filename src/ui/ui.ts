@@ -25,7 +25,7 @@ import { PALIERS_MINES, etagesDuPalier, palierRiche } from '../data/mines.ts';
 import { EFFET_RELIQUE, ENSEMBLE } from '../data/reliques.ts';
 import { urlIcone } from './icones.ts';
 import { AUTOMATES } from '../data/automates.ts';
-import { COULEUR_TYPE, NOM_TYPE, RUNE, RUNES, decrireNoeud, lireTir } from '../data/runes.ts';
+import { COULEUR_ELEMENT, COULEUR_TYPE, NOM_ELEMENT, NOM_TYPE, REACTIONS, RUNE, RUNES, decrireNoeud, lireTir } from '../data/runes.ts';
 import { casesBaton } from './songe-ui.ts';
 import { APTITUDES, PRIX_OUBLI, SEUILS_PALIER, TALENTS, pratiquePourNiveau } from '../data/talents.ts';
 
@@ -1149,6 +1149,10 @@ export class UI implements Interface {
       <p class="petit">Le bâton lit ses runes de gauche à droite : une <b style="color:${COULEUR_TYPE.modif}">modification</b> change le sort qui la suit, un <b style="color:${COULEUR_TYPE.multi}">multi-lancer</b> tire plusieurs sorts d’un coup, un <b style="color:${COULEUR_TYPE.declencheur}">déclencheur</b> fait naître le sort d’après du premier. Clique une rune de ta réserve pour la poser, clique deux cases pour les échanger, clique deux fois une case pour la vider.</p>
       <div class="cases">${casesBaton(suite, -1, this.caseRune, 'case-rune').replaceAll('data-case-rune=', 'data-action="case-rune" data-id=')}</div>
       ${apercu}${sansRunes}
+      <details class="reactions"><summary>Réactions élémentaires</summary>
+        <p class="petit">Un coup de givre, de braise, de foudre ou de nature laisse une marque de sa couleur sur l’Ombre pendant 3 s. Un coup d’un autre élément la fait réagir. La lumière ne réagit pas.</p>
+        ${REACTIONS.map((r) => `<div class="reaction"><b>${r.elements.map((el) => `<i style="color:#${COULEUR_ELEMENT[el].toString(16).padStart(6, '0')}">${NOM_ELEMENT[el]}</i>`).join(' + ')} : ${echapper(r.nom)}</b><span>${echapper(r.desc)}</span></div>`).join('')}
+      </details>
       <div class="reserve">${reserve}</div>
       ${suite.some(Boolean) ? '<button data-action="vider-baton">Vider le bâton</button>' : ''}</div>`;
   }
