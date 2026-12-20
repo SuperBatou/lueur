@@ -60,7 +60,7 @@ export const PALIERS_SERIE: { jours: number; recompense: Record<string, number> 
 export const QUETES_PRINCIPALES: QuetePrincipale[] = [
   {
     id: 'premiers_pas', titre: 'Premiers pas',
-    texte: 'Te voilà enfin, Allumeur. Je suis Mira, l’esprit du Foyer. La Lueur s’est éteinte et le Bourg est tombé en ruines… Commence par ramasser un peu de bois et de pierre : approche-toi d’un arbre ou d’un rocher et appuie sur E.',
+    texte: 'Te voilà enfin, Allumeur. Je suis Mira, l’esprit du Foyer. La Lueur s’est éteinte un soir, sans un bruit, et personne n’a jamais su pourquoi. Depuis, le Bourg tombe en ruines… Commence par ramasser un peu de bois et de pierre : approche-toi d’un arbre ou d’un rocher et appuie sur E.',
     objectif: 'Récolter 3 bois de chêne et 3 pierres',
     condition: { type: 'posseder', objets: { bois_chene: 3, pierre: 3 } }, recompense: { eclat: 2 },
   },
@@ -144,21 +144,33 @@ export const QUETES_PRINCIPALES: QuetePrincipale[] = [
   },
   {
     id: 'pierre_songes', titre: 'La Pierre des songes',
-    texte: 'La nuit, j’entends le Bourg rêver… et ses rêves ont peur. À l’Autel des portails, taille une Pierre des songes avec de la pierre taillée, un fragment runique et un peu d’essence florale, puis pose-la sur la place.',
+    texte: 'La nuit, j’entends le Bourg rêver… et ses rêves ont peur, comme si quelque chose les guettait au bord du sommeil. À l’Autel des portails, taille une Pierre des songes avec de la pierre taillée, un fragment runique et un peu d’essence florale, puis pose-la sur la place.',
     objectif: 'Poser la Pierre des songes dans le Bourg',
     condition: { type: 'meuble', meuble: 'pierre_songes', n: 1 }, recompense: { eclat: 3 },
   },
   {
     id: 'premier_songe', titre: 'Le premier songe',
-    texte: 'Touche la Pierre et endors-toi. Dans les Songes, tes sorts partent tout seuls : déplace-toi, ramasse les fragments de lumière et tiens bon. Tu ne risques rien : au pire, tu te réveilles avec ce que tu as gagné.',
+    texte: 'Touche la Pierre et endors-toi. Dans les Songes, tes sorts partent tout seuls : déplace-toi, ramasse les fragments de lumière et tiens bon. Tu ne risques rien : au pire, tu te réveilles avec ce que tu as gagné. Et regarde bien les Ombres : elles boivent les rêves… Peut-être savent-elles où est partie la Lueur.',
     objectif: 'Terminer un songe',
     condition: { type: 'songe', n: 1 }, recompense: { poussiere_songe: 10 },
+  },
+  {
+    id: 'runiste', titre: 'La runiste d’Outre-mer',
+    texte: 'Une voyageuse est arrivée par le vieux chemin du sud, un sac plein de pierres gravées. Elle dit que les Songes sont remplis de runes, et que ton bâton pourrait en porter. Elle s’appelle Ysolde : va la voir près de la place.',
+    objectif: 'Aider Ysolde à tailler ses premières pierres vierges',
+    condition: { type: 'secondaire', quete: 'ysolde_rune' }, recompense: { eclat: 4, fragment_runique: 1 },
   },
   {
     id: 'bibliotheque', titre: 'Les rayonnages',
     texte: 'Les fragments runiques se cachent dans les décombres et les vieilles souches. Rapporte-en trois, avec des bougies, pour rouvrir la Bibliothèque.',
     objectif: 'Terminer l’étape 1 de la Bibliothèque',
     condition: { type: 'chantier', chantier: 'bibliotheque', etape: 1 }, recompense: { eclat: 5 },
+  },
+  {
+    id: 'dormeur', titre: 'Le dormeur des rayonnages',
+    texte: 'Allumeur ! Entre les rayonnages, quelqu’un dormait depuis la longue nuit… un humain, le premier que je revois. C’est Anselme, le gardien du Grand Phare. Il vient de se réveiller, tout engourdi. Va le voir devant sa maison, près de la Bibliothèque.',
+    objectif: 'Réveiller Anselme avec une tisane d’aube',
+    condition: { type: 'secondaire', quete: 'anselme_reveil' }, recompense: { eclat: 5 },
   },
   {
     id: 'cle_brumes', titre: 'Vers les Brumes',
@@ -336,9 +348,15 @@ export const QUETES_PRINCIPALES: QuetePrincipale[] = [
   },
   {
     id: 'lueur', titre: 'Rallumer la Lueur',
-    texte: 'Le cœur bat. Il ne reste qu’à allumer la flamme : six vitraux, six lanternes, six gemmes taillées et cinquante éclats. Après ça… la Lueur brillera de nouveau.',
+    texte: 'Le cœur bat. Il ne reste qu’à allumer la flamme : six vitraux, six lanternes, six gemmes taillées et cinquante éclats. Anselme est monté avec toi jusqu’au pied des marches. Après ça… la Lueur brillera de nouveau.',
     objectif: 'Rallumer la Lueur au sommet du phare',
     condition: { type: 'chantier', chantier: 'phare', etape: 3 }, recompense: { eclat: 30 },
+  },
+  {
+    id: 'voiles', titre: 'Des voiles à l’horizon',
+    texte: 'Regarde la mer ! Une voile, puis deux… Le phare a guidé un bateau à travers la nuit. Il accoste au Port, la coque abîmée. Va accueillir les voyageurs : le Bourg n’avait pas vu d’humains depuis si longtemps.',
+    objectif: 'Aider Élise à réparer son bateau',
+    condition: { type: 'secondaire', quete: 'elise_arrivee' }, recompense: { eclat: 10 },
   },
   {
     id: 'terres_nouvelles', titre: 'Des terres nouvelles',
@@ -366,7 +384,7 @@ export const QUETES_PRINCIPALES: QuetePrincipale[] = [
   },
   {
     id: 'lueur_eternelle', titre: 'La Lueur éternelle',
-    texte: 'Un cœur d’aube, une lanterne marine, un sextant d’étoile… puis vingt cristaux de lueur. Quand la couronne sera finie, la Lueur ne pourra plus jamais s’éteindre.',
+    texte: 'Un cœur d’aube, une lanterne marine, un sextant d’étoile… puis vingt cristaux de lueur. Quand la couronne sera finie, plus aucun vent ne pourra éteindre la Lueur. Mais Anselme, lui, regarde toujours vers la Pierre des songes…',
     objectif: 'Achever la couronne du Grand Phare',
     condition: { type: 'chantier', chantier: 'phare', etape: 6 }, recompense: { eclat: 50 },
   },
@@ -393,5 +411,23 @@ export const QUETES_PRINCIPALES: QuetePrincipale[] = [
     texte: 'Tout le Bourg en parle : il faut une fête ! Un chapiteau, des kilomètres de corde, de la toile et des guirlandes. Après ça, il y aura une fête chaque jour sous le chapiteau.',
     objectif: 'Accrocher les guirlandes du Chapiteau des fêtes',
     condition: { type: 'chantier', chantier: 'chapiteau', etape: 3 }, recompense: { eclat: 40 },
+  },
+  {
+    id: 'veille_gardien', titre: 'Le gardien ne dort pas',
+    texte: 'Tout le monde a dansé sous le chapiteau… sauf Anselme. Il dit que la Lueur est revenue, mais que quelque chose boit encore nos rêves, tout au fond des Songes. Il a gardé la dernière page de son journal pour ce moment-là. Va l’écouter.',
+    objectif: 'Rendre ses pages à Anselme et poser une pierre de l’insomnie',
+    condition: { type: 'secondaire', quete: 'anselme_puits' }, recompense: { eclat: 20 },
+  },
+  {
+    id: 'derniere_nuit', titre: 'La dernière nuit',
+    texte: 'Le Puits de l’insomnie s’ouvre sous la pierre noire. L’Insomnie y boit les rêves de tout l’archipel : elle se cache derrière une armure épaisse et un bouclier qui se moque des petits coups. Prépare ton bâton runique comme jamais. Je t’attendrai au Foyer, avec une lanterne allumée.',
+    objectif: 'Vaincre l’Insomnie au fond du Puits',
+    condition: { type: 'victoire', songe: 'insomnie' }, recompense: { eclat: 50, poussiere_songe: 100 },
+  },
+  {
+    id: 'aube', titre: 'L’aube du gardien',
+    texte: 'Tu l’as fait, Allumeur. Cette nuit, tout l’archipel rêve : je les entends, même les grenouilles. Va voir Anselme. Après mille nuits blanches, il a bien mérité de dormir.',
+    objectif: 'Aider Anselme à trouver le sommeil',
+    condition: { type: 'secondaire', quete: 'anselme_sommeil' }, recompense: { eclat: 40, fragment_runique: 3 },
   },
 ];

@@ -837,7 +837,15 @@ export class Jeu {
     if (!c) return true;
     if (c.type === 'chantier') return this.chantier(c.chantier).etape >= c.etape;
     if (c.type === 'objet') return this.a(c.objet) > 0;
+    if (c.type === 'principale') return this.principaleFaite(c.quete);
+    if (c.type === 'victoire') return (this.etat.songes.parSonge[c.songe as SongeId]?.victoires ?? 0) > 0;
     return this.etat.royaumesOuverts.includes(c.royaume);
+  }
+
+  /** La quête principale `id` est-elle derrière nous ? */
+  principaleFaite(id: string): boolean {
+    const k = QUETES_PRINCIPALES.findIndex((q) => q.id === id);
+    return k >= 0 && this.etat.principale > k;
   }
 
   private ouvrirRoyaume(id: RoyaumeId) {
@@ -1684,6 +1692,11 @@ export class Jeu {
       case 'braseros': return borne(this.braserosAllumes(), o.n);
       case 'pierres': return borne(this.pierresAllumees(), o.n);
       case 'especes': return borne(this.especesPechees(o.eau), o.n);
+      case 'victoire': {
+        const recs = o.songe ? [this.etat.songes.parSonge[o.songe as SongeId]] : Object.values(this.etat.songes.parSonge);
+        const ok = recs.some((r) => r && r.victoires > 0 && (r.veilleMax ?? 0) >= (o.veille ?? 0));
+        return { fait: ok ? 1 : 0, total: 1 };
+      }
     }
   }
 
@@ -1802,6 +1815,8 @@ export class Jeu {
       case 'maison': return { fait: Math.min(c.niveau, this.etat.maison.niveau), total: c.niveau };
       case 'braseros': return { fait: Math.min(c.n, this.braserosAllumes()), total: c.n };
       case 'pierres': return { fait: Math.min(c.n, this.pierresAllumees()), total: c.n };
+      case 'secondaire': return { fait: this.etat.secondaires[c.quete]?.etat === 'rendue' ? 1 : 0, total: 1 };
+      case 'victoire': return { fait: (this.etat.songes.parSonge[c.songe as SongeId]?.victoires ?? 0) > 0 ? 1 : 0, total: 1 };
     }
   }
 

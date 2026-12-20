@@ -519,9 +519,13 @@ export function genererCarte(royaume: RoyaumeId, graine: number, etendu = false)
     };
     // Près de la place du Bourg, mais hors des zones réservées : on choisit parmi les places les plus proches.
     const places: { x0: number; y0: number; d: number }[] = [];
-    for (let y0 = M; y0 < h - H - M; y0++) for (let x0 = M; x0 < l - W - M; x0++) {
-      const d = Math.hypot(x0 + W / 2 - cx, y0 + H / 2 - cy);
-      if (d < 30 && valide(x0, y0)) places.push({ x0, y0, d: d + rp.suivant() * 4 });
+    // Bourg très habité : si tout est pris près de la place, on cherche un peu plus loin (même graine, mêmes maisons qu'avant sinon).
+    for (const rayon of [30, 40]) {
+      for (let y0 = M; y0 < h - H - M; y0++) for (let x0 = M; x0 < l - W - M; x0++) {
+        const d = Math.hypot(x0 + W / 2 - cx, y0 + H / 2 - cy);
+        if (d < rayon && valide(x0, y0)) places.push({ x0, y0, d: d + rp.suivant() * 4 });
+      }
+      if (places.length) break;
     }
     if (!places.length) continue;
     places.sort((a, b) => a.d - b.d);

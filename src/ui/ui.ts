@@ -12,7 +12,7 @@ import { EPINGLES_MAX, PNJ, PNJS, QUETE_SECONDAIRE, QUETES_SECONDAIRES } from '.
 import { EQUIPEMENTS, OMBRE, SAVOIR, SAVOIRS, SONGE, SONGES, SORT, type Emplacement, type SongeId } from '../data/songes.ts';
 import { ETOILES } from '../data/constellation.ts';
 import { CielUI } from './ciel-ui.ts';
-import { METIERS, PALIERS_SERIE, xpPourNiveau } from '../data/quetes.ts';
+import { METIERS, PALIERS_SERIE, QUETES_PRINCIPALES, xpPourNiveau } from '../data/quetes.ts';
 import { RECETTE, RECETTES, STATIONS } from '../data/recettes.ts';
 import { RESSOURCE, RESSOURCES } from '../data/ressources.ts';
 import type { Categorie, MetierId, StationId } from '../data/types.ts';
@@ -185,8 +185,10 @@ export class UI implements Interface {
     const v = pnj ? PNJ[pnj]?.visuel : undefined;
     let style = '';
     if (v) {
-      const k = 64 / Math.max(v.l, v.h), cols = v.feuille[0] / v.l, f = v.repos[0];
-      style = ` style="background: #f6e7c8 url('assets/${v.chemin ?? `sprout/${v.cle}.png`}') ${-(f % cols) * v.l * k}px ${-Math.floor(f / cols) * v.h * k}px / ${v.feuille[0] * k}px ${v.feuille[1] * k}px no-repeat"`;
+      // `tete` : le carré du cadre où se tient le personnage (les héros humains ne remplissent pas leur case de 48 px).
+      const [tx, ty, taille] = v.tete ?? [0, 0, Math.max(v.l, v.h)];
+      const k = 64 / taille, cols = v.feuille[0] / v.l, f = v.repos[0];
+      style = ` style="background: #f6e7c8 url('assets/${v.chemin ?? `sprout/${v.cle}.png`}') ${-((f % cols) * v.l + tx) * k}px ${-(Math.floor(f / cols) * v.h + ty) * k}px / ${v.feuille[0] * k}px ${v.feuille[1] * k}px no-repeat"`;
     }
     $('#dialogue').innerHTML = `<div class="portrait"${style}></div><div><h3>${echapper(titre)}</h3><p>${echapper(texte)}</p><small>Clique ou appuie sur Entrée pour continuer</small></div>`;
     $('#dialogue').classList.remove('cache');
@@ -626,7 +628,9 @@ export class UI implements Interface {
     if (!j.chantierAccessible(c)) {
       const pr = c.prerequis!;
       const quoi = pr.type === 'chantier' ? `Termine d’abord l’étape ${pr.etape} : ${CHANTIER[pr.chantier].nom}.`
-        : pr.type === 'royaume' ? `Ouvre d’abord : ${ROYAUME[pr.royaume].nom}.` : `Il faut : ${RESSOURCE[pr.objet].nom}.`;
+        : pr.type === 'royaume' ? `Ouvre d’abord : ${ROYAUME[pr.royaume].nom}.`
+        : pr.type === 'principale' ? `Suis d’abord l’histoire : « ${QUETES_PRINCIPALES.find((q) => q.id === pr.quete)?.titre ?? pr.quete} ».`
+        : pr.type === 'victoire' ? 'Il faut d’abord vaincre le gardien d’un songe.' : `Il faut : ${RESSOURCE[pr.objet].nom}.`;
       corps = `<p class="vide">${echapper(quoi)}</p>`;
     } else if (etat.etape >= total) {
       corps = `<p class="vide">Ce bâtiment est entièrement restauré. Merci, Allumeur !</p>`;
@@ -729,7 +733,7 @@ export class UI implements Interface {
         const sesQuetes = QUETES_SECONDAIRES.filter((q) => q.pnj === x.id);
         const faites = sesQuetes.filter((q) => j.etat.secondaires[q.id]?.etat === 'rendue').length;
         const indice = !x.actif ? 'Quelqu’un vit dans ce royaume. Tu le rencontreras plus tard.'
-          : j.pnjPresent(x.id) ? 'Quelqu’un t’attend près de sa maisonnette, dans le Bourg.' : 'Une maisonnette attend son habitant. Il reviendra quand le Foyer brillera.';
+          : j.pnjPresent(x.id) ? 'Quelqu’un t’attend près de sa maisonnette, dans le Bourg.' : 'Une maisonnette attend son habitant : la suite de l’histoire le fera venir.';
         return `<div class="royaume-codex ${vu ? '' : 'inconnu'}" style="--c:${roy.couleur}"><h3>${vu ? `${echapper(x.nom)} <small>${echapper(x.espece)}</small>` : '???'}</h3>
           <p>${echapper(vu ? x.desc : indice)}</p><small>${echapper(roy.nom)}${vu && sesQuetes.length ? ` · quêtes rendues : ${faites} / ${sesQuetes.length}` : ''}</small></div>`;
       }).join('');

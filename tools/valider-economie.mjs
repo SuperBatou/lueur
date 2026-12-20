@@ -67,6 +67,8 @@ for (const q of QUETES_PRINCIPALES) {
   if (q.condition.type === 'posseder') for (const id of Object.keys(q.condition.objets)) existe(id, `quête ${q.id}`);
   if (q.condition.type === 'passage' && !PASSAGE[q.condition.passage]) err(`quête ${q.id} : passage inconnu ${q.condition.passage}`);
   if (q.condition.type === 'meuble' && q.condition.meuble && !MEUBLE[q.condition.meuble]) err(`quête ${q.id} : meuble inconnu ${q.condition.meuble}`);
+  if (q.condition.type === 'secondaire' && !QUETE_SECONDAIRE[q.condition.quete]) err(`quête ${q.id} : quête d'habitant inconnue ${q.condition.quete}`);
+  if (q.condition.type === 'victoire' && !SONGES.some((s) => s.id === q.condition.songe)) err(`quête ${q.id} : songe inconnu ${q.condition.songe}`);
 }
 for (const p of PALIERS_SERIE) for (const id of Object.keys(p.recompense)) existe(id, 'palier de série');
 for (const roy of ROYAUMES) if (!RESSOURCE[roy.essence]) err(`royaume ${roy.id} : essence inconnue`);
@@ -400,7 +402,11 @@ const especesAtteintes = {};
 const okCondition = (c) => !c
   || (c.type === 'chantier' && etapes.has(`${c.chantier}:${c.etape}`))
   || (c.type === 'objet' && dispo.has(c.objet))
-  || (c.type === 'royaume' && royaumes.has(c.royaume));
+  || (c.type === 'royaume' && royaumes.has(c.royaume))
+  || (c.type === 'principale' && QUETES_PRINCIPALES.some((q) => q.id === c.quete))
+  || (c.type === 'victoire' && pierreDuSonge(c.songe));
+// Un songe se joue dès que sa pierre se fabrique (le Jardin : la Pierre des songes).
+const pierreDuSonge = (songe) => MEUBLES.some((m) => m.usage?.type === 'songes' && (!songe || m.usage.songe === songe) && dispo.has(m.id));
 const palierDispo = (metier) => {
   const type = OUTIL_DU_METIER[metier];
   if (!type) return Infinity; // pas d'outil pour ce métier : tout se récolte à mains nues
@@ -478,6 +484,7 @@ while (change) {
       : o.type === 'meuble' ? (o.meuble ? dispo.has(o.meuble) : MEUBLES.some((m) => dispo.has(m.id)))
       : o.type === 'apaiser' ? CREATURES.some((c) => royaumes.has(c.royaume) && (!o.creature || c.id === o.creature))
       : o.type === 'songe' ? dispo.has('pierre_songes')
+      : o.type === 'victoire' ? pierreDuSonge(o.songe)
       : o.type === 'pierres' ? royaumes.has('astral') && Object.keys(PIERRE_ETOILE.cout).every((id) => dispo.has(id)) && o.n <= PIERRE_ETOILE.nombre
       : o.type === 'braseros' ? royaumes.has('givre') && Object.keys(BRASERO.cout).every((id) => dispo.has(id)) && o.n <= BRASERO.nombre
       : o.type === 'especes' ? (especesAtteintes[o.eau] ?? 0) >= o.n

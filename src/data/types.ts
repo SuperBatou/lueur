@@ -134,7 +134,9 @@ export interface Decor {
 export type Condition =
   | { type: 'chantier'; chantier: string; etape: number }
   | { type: 'objet'; objet: string }        // l'objet est consommé quand on ouvre le portail
-  | { type: 'royaume'; royaume: RoyaumeId }; // royaume déjà ouvert
+  | { type: 'royaume'; royaume: RoyaumeId } // royaume déjà ouvert
+  | { type: 'principale'; quete: string }   // la quête principale `quete` est terminée
+  | { type: 'victoire'; songe: string };    // le boss de ce songe a été vaincu au moins une fois
 
 export interface Royaume {
   id: RoyaumeId;
@@ -212,7 +214,9 @@ export interface QuetePrincipale {
     | { type: 'songe'; n: number }                     // songes terminés
     | { type: 'maison'; niveau: number }               // ta maison, construite ou agrandie
     | { type: 'braseros'; n: number }                  // braseros rallumés dans la Toundra
-    | { type: 'pierres'; n: number };                  // pierres-étoiles rallumées dans la Plaine Astrale
+    | { type: 'pierres'; n: number }                   // pierres-étoiles rallumées dans la Plaine Astrale
+    | { type: 'secondaire'; quete: string }            // quête d'un habitant rendue (l'histoire passe par lui)
+    | { type: 'victoire'; songe: string };             // boss d'un songe vaincu
   recompense: Record<string, number>;
 }
 

@@ -2,8 +2,9 @@ import type { HerosId } from '../data/heros.ts';
 import type { MetierId, ModeleQuete, RoyaumeId, StationId } from '../data/types.ts';
 import type { Emplacement, SongeId } from '../data/songes.ts';
 import { ANCIENNES_ETOILES } from '../data/constellation.ts';
+import { QUETES_PRINCIPALES } from '../data/quetes.ts';
 
-export const VERSION_SAUVEGARDE = 6;
+export const VERSION_SAUVEGARDE = 7;
 export const CLE_SAUVEGARDE = 'lueur.sauvegarde';
 
 export interface QueteJour {
@@ -187,6 +188,9 @@ export function etatInitial(): Etat {
 }
 
 /** Charge la sauvegarde et la met à niveau si besoin (une migration par version). */
+/** L'ordre des quêtes de Mira en v6 (avant les habitants humains), pour reprendre au bon endroit. */
+const IDS_PRINCIPALES_V6 = ['premiers_pas', 'deblayer', 'etabli', 'outils', 'verger', 'atre', 'meubles', 'maison', 'etang', 'cerisiers', 'grenouilles', 'herboristerie', 'scierie', 'echoppe', 'pierre_songes', 'premier_songe', 'bibliotheque', 'cle_brumes', 'brumes', 'esprits', 'soie', 'tissage', 'encre', 'grimoires', 'cle_mines', 'mines', 'chauves_souris', 'charbon_cuivre', 'forge', 'lingots', 'pioche_cuivre', 'fer', 'lampe', 'cle_givre', 'toundra', 'braseros', 'cle_rivage', 'rivage', 'coque', 'port', 'cle_astrale', 'plaine', 'pierres', 'feux_follets', 'phare_fondations', 'phare_coeur', 'lueur', 'terres_nouvelles', 'outils_lueur', 'moulin_automates', 'couronne', 'lueur_eternelle', 'chaine_atelier', 'grande_halle', 'bourg_lumiere', 'la_fete'];
+
 export function chargerEtat(): Etat | null {
   try {
     const brut = localStorage.getItem(CLE_SAUVEGARDE);
@@ -227,6 +231,12 @@ export function chargerEtat(): Etat | null {
     if ((lu.version ?? 1) < 6) {
       const p = lu.principale ?? 0;
       lu.principale = p <= 6 ? p : p <= 10 ? p + 2 : p + 3;
+    }
+    // v7 : les habitants humains. De nouvelles quêtes de Mira s'insèrent dans l'histoire : on reprend juste après
+    // la dernière quête terminée, pour que celles qui viennent d'arriver se proposent tout de suite.
+    if ((lu.version ?? 1) < 7) {
+      const p = Math.min(lu.principale ?? 0, IDS_PRINCIPALES_V6.length);
+      if (p > 0) lu.principale = QUETES_PRINCIPALES.findIndex((q) => q.id === IDS_PRINCIPALES_V6[p - 1]) + 1;
     }
     // Les champs ajoutés plus tard reprennent leur valeur par défaut.
     const etat = { ...etatInitial(), ...lu, version: VERSION_SAUVEGARDE } as Etat;

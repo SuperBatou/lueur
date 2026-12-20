@@ -923,7 +923,7 @@ export class Monde extends Phaser.Scene {
       if (!jeu.pnjPresent(p.id)) return;
       jeu.bus.off('change', guetter);
       this.creerHabitant(m, bloquants, true);
-      jeu.bus.emit('toast', { texte: `${p.nom} arrive au Bourg ! Va la saluer près de sa maisonnette.`, icone: 'carnet', type: 'rare' });
+      jeu.bus.emit('toast', { texte: `${p.nom} s’installe au Bourg ! Va lui dire bonjour près de sa maisonnette.`, icone: 'carnet', type: 'rare' });
     };
     jeu.bus.on('change', guetter);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => jeu.bus.off('change', guetter));
@@ -958,7 +958,7 @@ export class Monde extends Phaser.Scene {
       x, y: y - 4, rayon: 22,
       libelle: () => {
         const etat = jeu.etatPnj(p.id);
-        return etat === 'prete' ? `E : rendre la quête à ${p.nom}` : etat === 'nouvelle' ? `E : parler à ${p.nom} (elle a besoin de toi)` : `E : parler à ${p.nom}`;
+        return etat === 'prete' ? `E : rendre la quête à ${p.nom}` : etat === 'nouvelle' ? `E : parler à ${p.nom} (une demande pour toi)` : `E : parler à ${p.nom}`;
       },
       agir: () => {
         s.setFlipX(this.joueur.x < s.x !== (p.visuel!.l > 16));
