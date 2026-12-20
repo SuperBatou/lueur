@@ -8,38 +8,38 @@ export const ROYAUMES: Royaume[] = [
   {
     id: 'bourg', nom: 'Bourg d’Aube', sol: 'sol_bourg', musique: 'calme1', essence: 'eclat', couleur: '#f2c14e',
     desc: 'Ton village, en ruines depuis que la Lueur s’est éteinte. Chaque bâtiment restauré la rallume un peu.',
-    ouverture: null, jouable: true, taille: { l: 100, h: 76 }, vue: 'dessus',
+    ouverture: null, jouable: true, taille: { l: 100, h: 76 }, etendu: { taille: { l: 130, h: 98 } }, vue: 'dessus',
   },
   {
     id: 'cerisiers', nom: 'Bois des Cerisiers', sol: 'sol_cerisiers', musique: 'calme3', essence: 'essence_florale', couleur: '#ff9fc8',
     desc: 'Un bois rose où les grenouilles chantent et où les abeilles gardent leurs ruches.',
-    ouverture: { type: 'chantier', chantier: 'foyer', etape: 2 }, jouable: true, taille: { l: 64, h: 50 }, vue: 'dessus',
+    ouverture: { type: 'chantier', chantier: 'foyer', etape: 2 }, jouable: true, taille: { l: 64, h: 50 }, etendu: { taille: { l: 84, h: 64 } }, vue: 'dessus',
   },
   {
     id: 'brumes', nom: 'Forêt des Brumes', sol: 'sol_brumes', musique: 'calme6', essence: 'essence_spectrale', couleur: '#b29fdc',
     desc: 'Un automne sans fin, des toiles d’araignée et des esprits qui ont oublié leur nom.',
-    ouverture: { type: 'objet', objet: 'cle_brumes' }, jouable: true, taille: { l: 64, h: 50 }, vue: 'dessus',
+    ouverture: { type: 'objet', objet: 'cle_brumes' }, jouable: true, taille: { l: 64, h: 50 }, etendu: { taille: { l: 84, h: 64 } }, vue: 'dessus',
     ambiance: { brume: '#cfc2f2', lucioles: '#dccbff' },
   },
   {
     id: 'mines', nom: 'Mines Profondes', sol: 's4m_tuiles', musique: 'calme5', essence: 'essence_tellurique', couleur: '#e8925a',
     desc: 'Des galeries abandonnées, des échelles, des lanternes et des filons encore pleins. Ici, on voit le monde de côté.',
-    ouverture: { type: 'objet', objet: 'cle_mines' }, jouable: true, taille: { l: 60, h: 40 }, vue: 'cote',
+    ouverture: { type: 'objet', objet: 'cle_mines' }, jouable: true, taille: { l: 60, h: 40 }, etendu: { taille: { l: 80, h: 40 } }, vue: 'cote',
   },
   {
     id: 'givre', nom: 'Toundra Givrée', sol: 'sol_givre', musique: 'calme4', essence: 'essence_givre', couleur: '#9fc4ff',
     desc: 'La neige y tombe à l’envers et la glace ne fond jamais.',
-    ouverture: { type: 'objet', objet: 'cle_givre' }, jouable: true, taille: { l: 60, h: 46 }, vue: 'dessus', ambiance: { neige: '#ffffff' },
+    ouverture: { type: 'objet', objet: 'cle_givre' }, jouable: true, taille: { l: 60, h: 46 }, etendu: { taille: { l: 78, h: 60 } }, vue: 'dessus', ambiance: { neige: '#ffffff' },
   },
   {
     id: 'rivage', nom: 'Rivage Englouti', sol: 'sol_bourg', musique: 'calme2', essence: 'essence_marine', couleur: '#5fe0c8',
     desc: 'Une côte où la marée découvre les ruines d’un port plus ancien que le Bourg.',
-    ouverture: { type: 'objet', objet: 'cle_rivage' }, jouable: true, taille: { l: 60, h: 48 }, vue: 'dessus',
+    ouverture: { type: 'objet', objet: 'cle_rivage' }, jouable: true, taille: { l: 60, h: 48 }, etendu: { taille: { l: 78, h: 62 } }, vue: 'dessus',
   },
   {
     id: 'astral', nom: 'Plaine Astrale', sol: 'astral_sol', musique: 'calme6', essence: 'essence_astrale', couleur: '#c79bff',
     desc: 'Une plaine sous un ciel trop proche, où tombent des morceaux d’étoiles.',
-    ouverture: { type: 'objet', objet: 'cle_astrale' }, jouable: true, taille: { l: 56, h: 44 }, vue: 'dessus',
+    ouverture: { type: 'objet', objet: 'cle_astrale' }, jouable: true, taille: { l: 56, h: 44 }, etendu: { taille: { l: 74, h: 58 } }, vue: 'dessus',
     ambiance: { lucioles: '#ffe9a8', etoiles: '#e8f4ff' },
   },
 ];
@@ -63,6 +63,8 @@ const F = (n: number, epuise = false): SpriteDef => P('s4m_filons', n * 16, epui
 /** Plaine Astrale : planches dérivées par tools/astral.py (objets en cases de 16 px, décors aux coordonnées de toundra/hiver). */
 const O = (n: number) => P('astral_objets', n * 16, 0, 16, 16);
 const N = (x: number, y: number, l: number, h: number) => P('astral_decors', x, y, l, h);
+/** Royaumes étendus : planche dérivée par tools/etendu.py (coordonnées affichées par le script). */
+const X = (x: number, l: number, h: number) => P('etendu_objets', x, 0, l, h);
 
 export const GISEMENTS: Gisement[] = [
   // Bourg d'Aube
@@ -130,6 +132,21 @@ export const GISEMENTS: Gisement[] = [
   { id: 'amas_quartz', nom: 'Amas de quartz', royaume: 'astral', sprite: O(0), epuise: O(1), metier: 'minage', coups: 4, outil: 3, xp: 12, butin: [{ ressource: 'quartz_stellaire', min: 1, max: 2 }], repousse: 150, densite: 6, bloque: true },
   { id: 'meteorite', nom: 'Météorite', royaume: 'astral', sprite: O(2), epuise: O(3), metier: 'minage', coups: 5, outil: 4, xp: 15, butin: [{ ressource: 'metal_stellaire', min: 1, max: 2 }], rares: [{ ressource: 'fragment_runique', chance: 0.3 }], repousse: 200, densite: 4, bloque: true },
   { id: 'champignons_astraux', nom: 'Champignons astraux', royaume: 'astral', sprite: O(4), metier: 'cueillette', coups: 1, outil: 2, xp: 6, butin: [{ ressource: 'spore_lumineuse', min: 1, max: 2 }], repousse: 100, densite: 4 },
+
+  // ─── Royaumes étendus (après la fin de l'histoire) : n'apparaissent que dans les grandes cartes ───
+  { id: 'chene_dore', nom: 'Chêne doré', royaume: 'bourg', etendu: true, sprite: X(0, 32, 32), metier: 'bucheronnage', coups: 4, outil: 5, xp: 18, butin: [{ ressource: 'bois_dore', min: 2, max: 3 }], repousse: 180, densite: 4, bloque: true },
+  { id: 'fleur_lueur', nom: 'Fleur de lueur', royaume: 'bourg', etendu: true, sprite: X(32, 16, 16), metier: 'cueillette', coups: 1, outil: 2, xp: 8, butin: [{ ressource: 'petale_lueur', min: 1, max: 2 }], repousse: 120, densite: 5 },
+  { id: 'cerisier_eternel', nom: 'Cerisier éternel', royaume: 'cerisiers', etendu: true, sprite: X(48, 48, 48), metier: 'bucheronnage', coups: 5, outil: 5, xp: 22, butin: [{ ressource: 'bois_cerisier', min: 2, max: 4 }, { ressource: 'petale_eternel', min: 1, max: 2 }], repousse: 220, densite: 2, bloque: true },
+  { id: 'ruche_royale', nom: 'Ruche dorée', royaume: 'cerisiers', etendu: true, sprite: X(96, 32, 32), metier: 'cueillette', coups: 2, outil: 2, xp: 12, butin: [{ ressource: 'miel', min: 1, max: 2 }, { ressource: 'gelee_royale', min: 1, max: 1 }], repousse: 200, densite: 3, bloque: true },
+  { id: 'cocon_lune', nom: 'Cocon de lune', royaume: 'brumes', etendu: true, sprite: X(128, 20, 23), metier: 'cueillette', coups: 2, outil: 5, xp: 18, butin: [{ ressource: 'soie_lune', min: 1, max: 2 }], repousse: 200, densite: 3 },
+  { id: 'souche_ambre', nom: 'Souche d’ambre', royaume: 'brumes', etendu: true, sprite: X(148, 22, 18), metier: 'minage', coups: 3, outil: 3, xp: 12, butin: [{ ressource: 'ambre_ancien', min: 1, max: 2 }], repousse: 180, densite: 3, bloque: true },
+  { id: 'glacier', nom: 'Glace éternelle', royaume: 'givre', etendu: true, sprite: X(170, 32, 32), metier: 'minage', coups: 5, outil: 5, xp: 22, butin: [{ ressource: 'glace_eternelle', min: 1, max: 2 }], rares: [{ ressource: 'cristal_givre', chance: 0.3 }], repousse: 220, densite: 3, bloque: true },
+  { id: 'pin_aurore', nom: 'Pin d’aurore', royaume: 'givre', etendu: true, sprite: X(202, 48, 48), metier: 'bucheronnage', coups: 4, outil: 3, xp: 14, butin: [{ ressource: 'bois_pin', min: 2, max: 3 }, { ressource: 'resine_aurore', min: 1, max: 1 }], repousse: 180, densite: 3, bloque: true },
+  { id: 'recif_corail', nom: 'Récif de corail', royaume: 'rivage', etendu: true, estran: true, sprite: X(250, 16, 16), metier: 'minage', coups: 3, outil: 4, xp: 16, butin: [{ ressource: 'corail', min: 1, max: 2 }], rares: [{ ressource: 'perle', chance: 0.15 }], repousse: 200, densite: 4, bloque: true },
+  { id: 'epave_doree', nom: 'Épave du vieux port', royaume: 'rivage', etendu: true, sprite: X(266, 48, 32), metier: 'bucheronnage', coups: 5, outil: 3, xp: 16, butin: [{ ressource: 'bois_flotte', min: 2, max: 4 }, { ressource: 'planche', min: 1, max: 2 }], rares: [{ ressource: 'piece_ancienne', chance: 0.25 }], repousse: 260, densite: 2, bloque: true },
+  { id: 'grand_meteore', nom: 'Grand météore', royaume: 'astral', etendu: true, sprite: X(314, 32, 32), metier: 'minage', coups: 6, outil: 5, xp: 26, butin: [{ ressource: 'fer_meteorique', min: 1, max: 2 }, { ressource: 'metal_stellaire', min: 0, max: 1 }], repousse: 260, densite: 2, bloque: true },
+  { id: 'nebuleuse', nom: 'Fleur de nébuleuse', royaume: 'astral', etendu: true, sprite: X(346, 16, 16), metier: 'cueillette', coups: 1, outil: 5, xp: 12, butin: [{ ressource: 'poussiere_nebuleuse', min: 1, max: 2 }], repousse: 150, densite: 4 },
+  { id: 'veine_lueur', nom: 'Veine de lueur', royaume: 'mines', etendu: true, sprite: P('etendu_filons', 0, 0, 16, 16), epuise: P('etendu_filons', 16, 0, 16, 16), metier: 'minage', coups: 5, outil: 4, xp: 20, butin: [{ ressource: 'cristal_lueur', min: 1, max: 2 }], rares: [{ ressource: 'gemme_brute', chance: 0.1 }], repousse: 240, densite: 3, bloque: true },
 ];
 
 export const GISEMENT: Record<string, Gisement> = Object.fromEntries(GISEMENTS.map((g) => [g.id, g]));

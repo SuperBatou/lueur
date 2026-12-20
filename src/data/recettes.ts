@@ -131,6 +131,18 @@ export const RECETTES: Recette[] = [
   r('grimoire_etoiles', 'grimoire_etoiles', 1, { parchemin_runique: 2, cristal_reve: 1, larme_ombre: 2 }, 'bibliotheque', 7, 24, 'arcanes', 'grand_cauchemar'),
   r('baton_cristal', 'baton_cristal', 1, { lingot_fer: 2, gemme_taillee: 1, larme_ombre: 3, cristal_reve: 1 }, 'autel', 7, 26, 'arcanes', 'grand_cauchemar'),
   r('habit_etoile', 'habit_etoile', 1, { tissu: 3, cristal_reve: 1, larme_ombre: 3 }, 'tissage', 7, 24, 'artisanat', 'deux_mille'),
+
+  // ─── Royaumes étendus (après la fin de l'histoire) ───
+  r('lingot_lueur', 'lingot_lueur', 1, { cristal_lueur: 2, lingot_or: 1 }, 'forge', 12, 30),
+  r('hache_lueur', 'hache_lueur', 1, { hache_fer: 1, lingot_lueur: 2, planche: 2 }, 'forge', 12, 40),
+  r('pioche_lueur', 'pioche_lueur', 1, { pioche_or: 1, lingot_lueur: 3, gemme_taillee: 1 }, 'forge', 13, 45),
+  r('faucille_lueur', 'faucille_lueur', 1, { faucille_cuivre: 1, lingot_lueur: 1, corde: 2 }, 'forge', 12, 35),
+  r('planche_doree', 'planche_doree', 2, { bois_dore: 3 }, 'scierie', 12, 18),
+  r('tissu_lune', 'tissu_lune', 1, { soie_lune: 3 }, 'tissage', 12, 20),
+  r('verre_eternel', 'verre_eternel', 2, { glace_eternelle: 1, sable: 2 }, 'forge', 13, 22),
+  r('coeur_aube', 'coeur_aube', 1, { petale_lueur: 3, petale_eternel: 2, gelee_royale: 1, resine_aurore: 2, ambre_ancien: 2 }, 'autel', 14, 60, 'arcanes'),
+  r('lanterne_marine', 'lanterne_marine', 1, { corail: 3, perle: 1, verre_eternel: 1, lanterne: 1 }, 'forge', 14, 50),
+  r('sextant_etoile', 'sextant_etoile', 1, { fer_meteorique: 3, lingot_lueur: 1, poussiere_nebuleuse: 2, verre_eternel: 1 }, 'observatoire', 14, 60, 'arcanes'),
 ];
 
 export const RECETTE: Record<string, Recette> = Object.fromEntries(RECETTES.map((x) => [x.id, x]));

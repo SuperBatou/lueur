@@ -8,7 +8,7 @@ import { CREATURE, ROYAUME } from '../data/monde.ts';
 import { PNJ } from '../data/pnj.ts';
 import { MEUBLE } from '../data/meubles.ts';
 import { RESSOURCE, RESSOURCES } from '../data/ressources.ts';
-import { MOTS_FINALE } from '../data/astral.ts';
+import { MOTS_FINALE, MOT_ETENDU } from '../data/astral.ts';
 import type { MeublePose } from '../jeu/etat.ts';
 import type { Gisement, RoyaumeId, SpriteDef } from '../data/types.ts';
 import { genererCarte, type Carte, type ClairiereCarte, type ObjetCarte } from './carte.ts';
@@ -116,7 +116,7 @@ export class Monde extends Phaser.Scene {
       this.porte = piece.porte;
       bord = dessinerInterieur(this, piece, jeu.etat.maison.mur, jeu.etat.maison.sol);
     } else {
-      this.carte = genererCarte(this.royaume, jeu.etat.graine);
+      this.carte = genererCarte(this.royaume, jeu.etat.graine, jeu.etendu());
       if (this.royaume === 'bourg') bord = dessinerSolBourg(this, this.carte, def.sol);
       else if (this.royaume === 'rivage') { this.solRivage = dessinerSolRivage(this, this.carte); bord = this.solRivage.bord; }
       else { bord = this.solSprout(def.sol); dessinerLac(this, this.carte); }
@@ -537,22 +537,23 @@ export class Monde extends Phaser.Scene {
     const jeu = ctx.jeu;
     const etape = jeu.chantier(id).etape;
     const total = c.etapes.length;
-    const fini = etape >= total;
+    const fini = etape >= (c.acheve ?? total);
     const x = tx * TUILE + 8, y = ty * TUILE;
     const accessible = jeu.chantierAccessible(c);
     if (c.forme === 'etang') return; // dessiné par creerEtang
-    if (id === 'phare' && fini && c.sprite.h) this.feuDuPhare(x, y - c.sprite.h + 44);
+    if (id === 'phare' && fini && c.sprite.h) this.feuDuPhare(x, y - c.sprite.h + 44, etape >= total ? 2 : 1);
 
     // Le bâtiment se relève étape par étape : on ne montre que le bas des murs, puis de plus en plus haut.
     const bat = c.sprite.px
       ? this.add.image(x, y, c.sprite.cle, nomCadre(cadreBatiment(c.sprite))).setOrigin(0.5, 1).setDepth(y)
       : this.add.image(x, y, c.sprite.cle, c.sprite.frame).setOrigin(0.5, 1).setDepth(y);
     if (!fini) {
-      const visible = 0.42 + 0.58 * (etape / total);
+      const acheve = c.acheve ?? total;
+      const visible = 0.42 + 0.58 * (etape / acheve);
       const coupe = Math.round(c.sprite.h * (1 - visible));
       bat.setCrop(0, coupe, c.sprite.l, c.sprite.h - coupe);
       const gris = Phaser.Display.Color.Interpolate.ColorWithColor(
-        Phaser.Display.Color.ValueToColor(accessible ? 0x9a96a8 : 0x6f6b7c), Phaser.Display.Color.ValueToColor(0xffffff), total, etape);
+        Phaser.Display.Color.ValueToColor(accessible ? 0x9a96a8 : 0x6f6b7c), Phaser.Display.Color.ValueToColor(0xffffff), acheve, etape);
       bat.setTint(Phaser.Display.Color.GetColor(gris.r, gris.g, gris.b));
       // Gravats devant la ruine, puis matériaux du chantier pendant les travaux.
       const gravats = etape === 0 ? [-26, -8, 10, 28] : [-30, 26];
@@ -792,15 +793,16 @@ export class Monde extends Phaser.Scene {
   private lanternePhare: { x: number; y: number } | null = null;
 
   /** La Lueur au sommet du phare : un grand halo qui respire et un faisceau qui tourne. */
-  private feuDuPhare(x: number, y: number) {
+  private feuDuPhare(x: number, y: number, portee = 1) {
     this.lanternePhare = { x, y };
     textureHalo(this);
     const halo = this.add.image(x, y, 'halo_doux').setTint(0xffe9a8).setBlendMode(Phaser.BlendModes.ADD)
       .setDisplaySize(140, 140).setAlpha(0.55).setDepth(100000);
     this.tweens.add({ targets: halo, alpha: 0.85, scale: halo.scale * 1.15, duration: 1800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     const faisceau = this.add.graphics({ x, y }).setBlendMode(Phaser.BlendModes.ADD).setDepth(100000);
-    faisceau.fillStyle(0xfff3c4, 0.16).fillTriangle(0, 0, 420, -38, 420, 38);
-    faisceau.fillStyle(0xfff3c4, 0.16).fillTriangle(0, 0, -420, -38, -420, 38);
+    const L = 420 * portee, E = 38 * portee;
+    faisceau.fillStyle(0xfff3c4, 0.16).fillTriangle(0, 0, L, -E, L, E);
+    faisceau.fillStyle(0xfff3c4, 0.16).fillTriangle(0, 0, -L, -E, -L, E);
     this.tweens.add({ targets: faisceau, angle: 360, duration: 9000, repeat: -1 });
     this.add.particles(x, y, 'icone:eclat', {
       lifespan: 2200, frequency: 260, speed: { min: 8, max: 26 }, scale: { start: 0.12, end: 0 },
@@ -833,10 +835,10 @@ export class Monde extends Phaser.Scene {
             ['Étoiles ramassées', `${e.etoiles ?? 0}`],
             ['Objets fabriqués', `${Object.values(e.stats.fabriques).reduce((a, b) => a + b, 0)}`],
           ], () => {
+            // New Game+ : la Lueur agrandit toutes les îles. On redessine le Bourg dans sa grande version.
             jeu.marquerFin();
-            cam.pan(this.joueur.x, this.joueur.y, 1200, 'Sine.easeInOut', false, (_c, t) => {
-              if (t >= 1) { cam.startFollow(this.joueur, true, 0.15, 0.15); this.occupe = false; }
-            });
+            jeu.aAnnoncer.push(MOT_ETENDU);
+            void ctx.ui.fondu().then(() => this.scene.restart({ depuis: null, interieur: false }));
           });
         });
       });

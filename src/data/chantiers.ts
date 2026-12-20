@@ -122,11 +122,16 @@ export const CHANTIERS: Chantier[] = [
   {
     id: 'phare', nom: 'Le Grand Phare de la Lueur', sprite: SOL('plage3', 0, 5, 112, 241), position: { x: 0, y: -14 }, prerequis: { type: 'chantier', chantier: 'observatoire', etape: 1 },
     decors: [{ etape: 1, sprite: ROC, dx: -64, dy: 2 }, { etape: 2, sprite: GROS_ROC, dx: 64, dy: 2 }, { etape: 3, sprite: FEU, dx: -46, dy: 8, anim: 'feu' }],
-    desc: 'Là où brûlait la Lueur. Le rallumer demande un peu de chaque royaume.',
+    desc: 'Là où brûlait la Lueur. Le rallumer demande un peu de chaque royaume ; le couronner, ce que la Lueur a fait naître.',
+    acheve: 3,
     etapes: [
       { nom: 'Les fondations de lumière', cout: { pierre_taillee: 30, mortier: 10, poutre: 8, eclat: 20 }, recompense: 'Le phare se dresse à nouveau.' },
       { nom: 'Le cœur du phare', cout: { essence_florale: 10, essence_spectrale: 10, essence_tellurique: 10, essence_givre: 10, essence_marine: 10, essence_astrale: 10 }, recompense: 'Le cœur bat de nouveau.' },
       { nom: 'Rallumer la Lueur', cout: { vitrail: 6, lanterne: 6, gemme_taillee: 6, eclat: 50 }, recompense: 'La Lueur brille sur tous les royaumes.' },
+      // La Couronne (royaumes étendus) : des matières qui n'existent que dans les grandes cartes.
+      { nom: 'La couronne dorée', cout: { lingot_lueur: 8, planche_doree: 12, verre_eternel: 6, tissu_lune: 4 }, recompense: '+10 % d’XP dans tous les métiers.', debloque: { bonus: ['couronne_xp'] } },
+      { nom: 'Les lentilles d’aube', cout: { coeur_aube: 3, lanterne_marine: 3, sextant_etoile: 2, eclat: 80 }, recompense: '10 % de chances de récolte double partout.', debloque: { bonus: ['couronne_double'] } },
+      { nom: 'La Lueur éternelle', cout: { cristal_lueur: 20, gemme_taillee: 10, essence_astrale: 10, eclat: 150 }, recompense: 'Souffle +20, et le faisceau du phare porte deux fois plus loin.', debloque: { bonus: ['couronne_souffle'] } },
     ],
   },
 ];

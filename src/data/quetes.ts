@@ -340,4 +340,28 @@ export const QUETES_PRINCIPALES: QuetePrincipale[] = [
     objectif: 'Rallumer la Lueur au sommet du phare',
     condition: { type: 'chantier', chantier: 'phare', etape: 3 }, recompense: { eclat: 30 },
   },
+  {
+    id: 'terres_nouvelles', titre: 'Des terres nouvelles',
+    texte: 'La Lueur a agrandi toutes les îles. Au fond des Mines, des veines de lueur ont jailli à chaque étage : il faut une pioche d’or sertie pour en tirer un cristal. Va voir !',
+    objectif: 'Trouver un cristal de lueur',
+    condition: { type: 'posseder', objets: { cristal_lueur: 1 } }, recompense: { eclat: 10 },
+  },
+  {
+    id: 'outils_lueur', titre: 'Les outils de lueur',
+    texte: 'Deux cristaux de lueur et un lingot d’or font un lingot de lueur à la Forge. Avec trois lingots, ta pioche d’or sertie devient une pioche de lueur : glace éternelle, grands météores… plus rien ne lui résiste.',
+    objectif: 'Forger la pioche de lueur',
+    condition: { type: 'posseder', objets: { pioche_lueur: 1 } }, recompense: { eclat: 12 },
+  },
+  {
+    id: 'couronne', titre: 'La couronne du phare',
+    texte: 'Le phare brille, mais il n’a pas encore sa couronne. Lingots de lueur, planches dorées, verre éternel et tissu de lune : tout ce que les nouvelles terres savent donner.',
+    objectif: 'Poser la couronne dorée du Grand Phare',
+    condition: { type: 'chantier', chantier: 'phare', etape: 4 }, recompense: { eclat: 20 },
+  },
+  {
+    id: 'lueur_eternelle', titre: 'La Lueur éternelle',
+    texte: 'Un cœur d’aube, une lanterne marine, un sextant d’étoile… puis vingt cristaux de lueur. Quand la couronne sera finie, la Lueur ne pourra plus jamais s’éteindre.',
+    objectif: 'Achever la couronne du Grand Phare',
+    condition: { type: 'chantier', chantier: 'phare', etape: 6 }, recompense: { eclat: 50 },
+  },
 ];

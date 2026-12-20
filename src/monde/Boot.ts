@@ -66,6 +66,8 @@ export class Boot extends Phaser.Scene {
     // Plaine Astrale : planches dérivées par tools/astral.py.
     for (const s of ['sol', 'objets', 'decors']) this.load.image(`astral_${s}`, `${A}astral/${s}.png`);
     this.load.spritesheet('astral_feu_follet', A + 'astral/feu_follet.png', { frameWidth: 16, frameHeight: 16 });
+    // Royaumes étendus : planches dérivées par tools/etendu.py.
+    for (const s of ['objets', 'filons']) this.load.image(`etendu_${s}`, `${A}etendu/${s}.png`);
     // Rivage Englouti : plage World of Solaria, poissons du Sprout Lands Ocean Pack.
     for (const s of ['sable', 'sable_mouille', 'eau_sable', 'plage_obj1', 'plage_obj2', 'maisons2_w']) this.load.image(`solaria_${s}`, `${A}solaria/${s}.png`);
     for (const s of ['poissons', 'petits', 'moyens']) this.load.spritesheet(`ocean_${s}`, `${A}ocean/${s}.png`, { frameWidth: 16, frameHeight: 16 });

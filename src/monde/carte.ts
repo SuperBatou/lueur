@@ -70,10 +70,12 @@ export const PORTAILS_BOURG: { vers: RoyaumeId; dx: number; dy: number }[] = [
   { vers: 'givre', dx: 2, dy: 8 }, { vers: 'rivage', dx: 5, dy: 7 }, { vers: 'astral', dx: 8, dy: 6 },
 ];
 
-export function genererCarte(royaume: RoyaumeId, graine: number): Carte {
+/** `etendu` : la grande version de l'île, une fois la Lueur rallumée (autre graine, gisements et décors en plus). */
+export function genererCarte(royaume: RoyaumeId, graine: number, etendu = false): Carte {
   const def = ROYAUMES.find((r) => r.id === royaume)!;
-  const { l, h } = def.taille;
-  const rng = aleatoire(hacher(`${graine}:${royaume}`));
+  const { l, h } = etendu ? def.etendu.taille : def.taille;
+  const rng = aleatoire(hacher(`${graine}:${royaume}${etendu ? ':etendu' : ''}`));
+  const present = (x: { etendu?: boolean }) => etendu || !x.etendu;
   const terre = new Uint8Array(l * h);
   const i = (x: number, y: number) => y * l + x;
   const dans = (x: number, y: number) => x >= 0 && y >= 0 && x < l && y < h;
@@ -346,7 +348,7 @@ export function genererCarte(royaume: RoyaumeId, graine: number): Carte {
     }
     return true;
   };
-  const candidats = GISEMENTS.filter((g) => g.royaume === royaume && !g.estran);
+  const candidats = GISEMENTS.filter((g) => g.royaume === royaume && !g.estran && present(g));
   const cases: number[] = [];
   for (let k = 0; k < terre.length; k++) if (terre[k] && !reserve[k]) cases.push(k);
   for (let k = cases.length - 1; k > 0; k--) { const j = Math.floor(rng.suivant() * (k + 1)); [cases[k], cases[j]] = [cases[j], cases[k]]; }
@@ -366,7 +368,7 @@ export function genererCarte(royaume: RoyaumeId, graine: number): Carte {
   // 5 bis. Rivage : huîtres, coquillages et barques sur l'estran (graine à part).
   if (estran) {
     const re = aleatoire(hacher(`${graine}:rivage:estran`));
-    const surEstran = GISEMENTS.filter((g) => g.royaume === royaume && g.estran);
+    const surEstran = GISEMENTS.filter((g) => g.royaume === royaume && g.estran && present(g));
     const libreEstran = (x0: number, y0: number, w: number, hh: number) => {
       for (let y = y0; y < y0 + hh; y++) for (let x = x0; x < x0 + w; x++) if (!dans(x, y) || !estran[i(x, y)] || occupe[i(x, y)]) return false;
       return true;
@@ -389,7 +391,8 @@ export function genererCarte(royaume: RoyaumeId, graine: number): Carte {
   // 6. Créatures : elles partent d'une case libre et se promènent.
   const creatures: Carte['creatures'] = [];
   for (const c of CREATURES.filter((x) => x.royaume === royaume)) {
-    for (let n = 0, essai = 0; n < c.nombre && essai < 500; essai++) {
+    const nombre = etendu ? Math.ceil(c.nombre * 1.6) : c.nombre;
+    for (let n = 0, essai = 0; n < nombre && essai < 500; essai++) {
       const k = rng.choix(cases);
       const x = k % l, y = Math.floor(k / l);
       if (occupe[k] || !libre(x, y, 1, 1, 1)) continue;
@@ -400,7 +403,7 @@ export function genererCarte(royaume: RoyaumeId, graine: number): Carte {
 
   // 7. Décors (après tout le reste, pour ne pas déplacer les gisements des cartes déjà générées).
   const decors: Carte['decors'] = [];
-  const choixDecors = DECORS.filter((d) => d.royaume === royaume);
+  const choixDecors = DECORS.filter((d) => d.royaume === royaume && present(d));
   if (choixDecors.length) {
     const rive = (x: number, y: number) => estTerre(x, y) && (!estTerre(x + 1, y) || !estTerre(x - 1, y) || !estTerre(x, y + 1) || !estTerre(x, y - 1));
     const poser = (d: Decor, tx: number, ty: number) => {

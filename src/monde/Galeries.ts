@@ -86,7 +86,7 @@ export class Galeries extends Phaser.Scene {
     this.palier = this.royaume === 'mines' ? jeu.palierActuel() : 0;
     this.ambiance = PALIERS_MINES[this.palier];
     this.vitesse = VITESSE * (1 + jeu.bonusRelique('vitesse'));
-    this.plan = genererGaleries(this.royaume, jeu.etat.graine, this.palier, this.palier === palierRiche(jourLocal()));
+    this.plan = genererGaleries(this.royaume, jeu.etat.graine, this.palier, this.palier === palierRiche(jourLocal()), jeu.etendu());
     const { l, h } = this.plan;
     const largeur = l * TUILE, hauteur = h * TUILE;
 

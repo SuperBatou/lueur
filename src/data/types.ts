@@ -37,7 +37,7 @@ export interface Ressource {
   categorie: Categorie;
   palier: 1 | 2 | 3 | 4;
   royaume?: RoyaumeId;    // royaume d'origine pour les matières brutes et les reliques
-  outil?: { type: OutilId; palier: 1 | 2 | 3 | 4 }; // outil de récolte : 1 pierre, 2 cuivre, 3 fer, 4 or
+  outil?: { type: OutilId; palier: 1 | 2 | 3 | 4 | 5 }; // outil de récolte : 1 pierre, 2 cuivre, 3 fer, 4 or, 5 lueur
   meuble?: number;        // case dans public/assets/icones/meubles.png (l'icône est le meuble lui-même)
   ocean?: [number, number]; // [ligne, colonne] dans public/assets/ocean/poissons.png (10 × 5 cases de 16 px), prioritaire
 }
@@ -91,6 +91,7 @@ export interface Gisement {
   etageMin?: number;      // vue de côté : n'apparaît qu'à partir de cet étage (0 = le plus haut)
   etageMax?: number;      // vue de côté : n'apparaît plus sous cet étage
   estran?: boolean;       // Rivage : posé sur l'estran, visible et récoltable seulement à marée basse
+  etendu?: boolean;       // n'apparaît que dans la version étendue du royaume (après la fin de l'histoire)
 }
 
 export interface Creature {
@@ -124,6 +125,8 @@ export interface Decor {
   place?: 'sol' | 'plafond' | 'mur' | 'rive';
   /** Vue de dessus : nombre d'exemplaires posés ensemble (touffes, bouquets). */
   groupe?: number;
+  /** N'apparaît que dans la version étendue du royaume. */
+  etendu?: boolean;
 }
 
 export type Condition =
@@ -142,6 +145,8 @@ export interface Royaume {
   ouverture: Condition | null; // null : ouvert dès le début
   jouable: boolean;       // false : prévu dans le contenu mais pas encore construit en v0.1
   taille: { l: number; h: number }; // en tuiles
+  /** Une fois la Lueur rallumée : l'île (ou les galeries) en plus grand, avec ses gisements et décors « étendus ». */
+  etendu: { taille: { l: number; h: number } };
   /** Manière de jouer le royaume : île vue de dessus, ou galeries en vue de côté (plateformes, échelles). */
   vue: 'dessus' | 'cote';
   /** Ambiance propre au royaume : brume qui dérive, lueurs flottantes. */
@@ -167,6 +172,8 @@ export interface Chantier {
   etapes: EtapeChantier[];
   /** Décors qui apparaissent autour du bâtiment à partir d'une étape (décalage en pixels depuis le pied du bâtiment). */
   decors?: { etape: number; sprite: SpriteDef; dx: number; dy: number; anim?: string }[];
+  /** Étapes après lesquelles le bâtiment est entier à l'écran (les suivantes l'embellissent). Par défaut : toutes. */
+  acheve?: number;
 }
 
 export interface Relique {

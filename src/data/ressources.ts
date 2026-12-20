@@ -281,6 +281,33 @@ export const RESSOURCES: Ressource[] = [
   { id: 'poussiere_songe', nom: 'Poussière de songe', desc: 'Ce qu’il reste d’une Ombre dissipée : une poussière de lumière. Elle nourrit la Constellation et l’équipement des arcanes.', icone: 5, recolor: { couleur: '#c9b6ff', force: 0.8 }, categorie: 'songe', palier: 2 },
   { id: 'larme_ombre', nom: 'Larme d’ombre', desc: 'La larme d’une Ombre majeure. Elle garde un peu de nuit, utile aux bâtons et aux tenues.', icone: 10, recolor: { couleur: '#7a5cc4', force: 0.85 }, categorie: 'songe', palier: 3 },
   { id: 'cristal_reve', nom: 'Cristal de rêve', desc: 'Le cœur du Grand Cauchemar, clair comme un matin.', icone: 206, recolor: { couleur: '#e3b8ff', force: 0.9 }, categorie: 'songe', palier: 4 },
+
+  // ─── Royaumes étendus (v0.8, après la fin de l'histoire) : une matière nouvelle par gisement nouveau ───
+  { id: 'cristal_lueur', nom: 'Cristal de lueur', desc: 'Né dans les veines que la Lueur rallumée a fait jaillir au fond des Mines.', icone: 206, recolor: { couleur: '#fff1a8' }, categorie: 'mineral', palier: 4, royaume: 'mines' },
+  { id: 'bois_dore', nom: 'Bois doré', desc: 'Le bois des chênes qui ont poussé dans la lumière du phare.', icone: 272, recolor: { couleur: '#ffcf5a' }, categorie: 'bois', palier: 4, royaume: 'bourg' },
+  { id: 'petale_lueur', nom: 'Pétale de lueur', desc: 'Il brille doucement, même au fond d’une poche.', icone: 193, recolor: { couleur: '#fff3a0' }, categorie: 'vegetal', palier: 4, royaume: 'bourg' },
+  { id: 'petale_eternel', nom: 'Pétale éternel', desc: 'Les cerisiers blancs ne perdent leurs pétales qu’une fois par siècle. Sauf si on les aide.', icone: 193, recolor: { couleur: '#f4ecff' }, categorie: 'vegetal', palier: 4, royaume: 'cerisiers' },
+  { id: 'gelee_royale', nom: 'Gelée royale', desc: 'Le trésor des ruches dorées. Une cuillère suffit à rendre une abeille reine.', icone: 249, recolor: { couleur: '#ffe27a' }, categorie: 'animal', palier: 4, royaume: 'cerisiers' },
+  { id: 'soie_lune', nom: 'Soie de lune', desc: 'Les cocons pâles des Brumes ne s’ouvrent qu’aux outils de lueur.', icone: 277, recolor: { couleur: '#bfe0ff' }, categorie: 'animal', palier: 4, royaume: 'brumes' },
+  { id: 'ambre_ancien', nom: 'Ambre ancien', desc: 'Une goutte de l’automne d’avant la longue nuit, figée pour toujours.', icone: 206, recolor: { couleur: '#ffb347' }, categorie: 'mineral', palier: 4, royaume: 'brumes' },
+  { id: 'glace_eternelle', nom: 'Glace éternelle', desc: 'Elle ne fond ni au soleil, ni au feu, ni dans la main.', icone: 206, recolor: { couleur: '#7fb8ff' }, categorie: 'mineral', palier: 4, royaume: 'givre' },
+  { id: 'resine_aurore', nom: 'Résine d’aurore', desc: 'Elle a la couleur des aurores qui dansent au-dessus des pins.', icone: 247, recolor: { couleur: '#8ff5d2', force: 0.7 }, categorie: 'vegetal', palier: 4, royaume: 'givre' },
+  { id: 'corail', nom: 'Corail', desc: 'Les récifs sont remontés avec la Lueur. Ils ne se montrent qu’à marée basse.', icone: 206, recolor: { couleur: '#ff8a7a' }, categorie: 'mineral', palier: 4, royaume: 'rivage' },
+  { id: 'piece_ancienne', nom: 'Pièce du vieux port', desc: 'Frappée bien avant le Bourg, à l’effigie d’un phare.', icone: 276, recolor: { couleur: '#e8c060', metal: true }, categorie: 'collection', palier: 4, royaume: 'rivage' },
+  { id: 'fer_meteorique', nom: 'Fer météorique', desc: 'Tombé d’une étoile plus grosse que les autres. Il vibre quand on le frappe.', icone: 274, recolor: { couleur: '#4d5a85' }, categorie: 'mineral', palier: 4, royaume: 'astral' },
+  { id: 'poussiere_nebuleuse', nom: 'Poussière de nébuleuse', desc: 'Ce que les fleurs de nébuleuse laissent sur les doigts : un ciel en poudre.', icone: 192, recolor: { couleur: '#ff9fe8' }, categorie: 'vegetal', palier: 4, royaume: 'astral' },
+  // Raffinés et composants des royaumes étendus
+  { id: 'lingot_lueur', nom: 'Lingot de lueur', desc: 'Or et cristal de lueur fondus ensemble. Il éclaire la Forge quand on le pose.', icone: 275, recolor: { couleur: '#fff1a8', metal: true }, categorie: 'raffine', palier: 4 },
+  { id: 'planche_doree', nom: 'Planche dorée', desc: 'Sciée dans le bois doré : elle ne pourrit ni ne grince.', icone: 315, recolor: { couleur: '#ffcf5a' }, categorie: 'raffine', palier: 4 },
+  { id: 'tissu_lune', nom: 'Tissu de lune', desc: 'Tissé dans la soie de lune, il brille à peine, comme un ciel voilé.', icone: 279, recolor: { couleur: '#bfe0ff' }, categorie: 'raffine', palier: 4 },
+  { id: 'verre_eternel', nom: 'Verre éternel', desc: 'Du sable et de la glace éternelle : un verre qui ne se brise jamais.', icone: 304, recolor: { couleur: '#7fb8ff' }, categorie: 'raffine', palier: 4 },
+  { id: 'coeur_aube', nom: 'Cœur d’aube', desc: 'Pétales, résine et ambre, liés par l’essence des étoiles. Il bat doucement.', icone: 177, recolor: { couleur: '#ffcf8a' }, categorie: 'composant', palier: 4 },
+  { id: 'lanterne_marine', nom: 'Lanterne marine', desc: 'Corail et perle dans du verre éternel : sa lumière porte jusqu’au large.', icone: 177, recolor: { couleur: '#ff8a7a' }, categorie: 'composant', palier: 4 },
+  { id: 'sextant_etoile', nom: 'Sextant d’étoile', desc: 'Il mesure la distance entre le phare et chaque étoile du ciel.', icone: 177, recolor: { couleur: '#c79bff' }, categorie: 'composant', palier: 4 },
+  // Outils de lueur (palier 5)
+  { id: 'hache_lueur', nom: 'Hache de lueur', desc: 'Une lame qui brille : chênes dorés, cerisiers éternels et tout ce qui a poussé dans la lumière du phare.', icone: 161, recolor: { couleur: '#fff1a8', metal: true }, categorie: 'outil', palier: 4, outil: { type: 'hache', palier: 5 } },
+  { id: 'pioche_lueur', nom: 'Pioche de lueur', desc: 'Elle fend la glace éternelle et les grands météores.', icone: 162, recolor: { couleur: '#fff1a8', metal: true }, categorie: 'outil', palier: 4, outil: { type: 'pioche', palier: 5 } },
+  { id: 'faucille_lueur', nom: 'Faucille de lueur', desc: 'Pour les cocons de lune et les fleurs de nébuleuse, si fragiles qu’un souffle les abîme.', icone: 161, retro: [10, 20], recolor: { couleur: '#fff1a8', metal: true }, categorie: 'outil', palier: 4, outil: { type: 'faucille', palier: 5 } },
 ];
 
 export const RESSOURCE: Record<string, Ressource> = Object.fromEntries(RESSOURCES.map((r) => [r.id, r]));

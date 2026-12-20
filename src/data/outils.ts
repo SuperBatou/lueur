@@ -8,7 +8,7 @@ export const OUTIL_DU_METIER: Partial<Record<MetierId, OutilId>> = {
   bucheronnage: 'hache', minage: 'pioche', cueillette: 'faucille', peche: 'canne',
 };
 
-export const NOM_PALIER = ['mains nues', 'pierre', 'cuivre', 'fer', 'or'];
+export const NOM_PALIER = ['mains nues', 'pierre', 'cuivre', 'fer', 'or', 'lueur'];
 
 export const OUTILS: Ressource[] = RESSOURCES.filter((r) => r.outil);
 

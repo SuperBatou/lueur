@@ -38,11 +38,12 @@ const PAS_ETAGE = 7;   // un étage tous les 7 rangs
 const HAUTEUR = 4;     // 4 cases d'air au-dessus du sol (64 px)
 
 /** `riche` : le palier du jour où les filons sont plus nombreux. */
-export function genererGaleries(royaume: RoyaumeId, graine: number, palier = 0, riche = false): PlanGaleries {
+export function genererGaleries(royaume: RoyaumeId, graine: number, palier = 0, riche = false, etendu = false): PlanGaleries {
   const def = ROYAUME[royaume];
-  const { l, h } = def.taille;
+  // Version étendue : des galeries plus longues (la hauteur, faite pour cinq étages, ne change pas).
+  const { l } = etendu ? def.etendu.taille : def.taille, { h } = def.taille;
   const premier = palier * ETAGES_PAR_PALIER;
-  const rng = aleatoire(hacher(`${graine}:${royaume}:galeries:${palier}`));
+  const rng = aleatoire(hacher(`${graine}:${royaume}:galeries:${palier}${etendu ? ':etendu' : ''}`));
   const roche = new Uint8Array(l * h).fill(1);
   const i = (x: number, y: number) => y * l + x;
   const vide = (x: number, y: number) => x >= 0 && y >= 0 && x < l && y < h && roche[i(x, y)] === 0;
@@ -97,7 +98,7 @@ export function genererGaleries(royaume: RoyaumeId, graine: number, palier = 0, 
 
   // 4. Les gisements : plus on descend, plus les filons rares sont fréquents.
   const objets: PlanGaleries['objets'] = [];
-  const candidats = GISEMENTS.filter((g) => g.royaume === royaume);
+  const candidats = GISEMENTS.filter((g) => g.royaume === royaume && (etendu || !g.etendu));
   let index = 0;
   etages.forEach((e, k) => {
     const etage = premier + k;

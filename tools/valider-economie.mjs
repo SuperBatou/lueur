@@ -75,6 +75,7 @@ const planche = (cle) => cle.startsWith('s4m_') ? existsSync(`public/assets/s4m/
   : cle.startsWith('solaria_') ? existsSync(`public/assets/solaria/${cle.slice(8)}.png`)
   : cle.startsWith('toundra_') ? existsSync(`public/assets/toundra/${cle.slice(8)}.png`)
   : cle.startsWith('ocean_') ? existsSync(`public/assets/ocean/${cle.slice(6)}.png`)
+  : cle.startsWith('etendu_') ? existsSync(`public/assets/etendu/${cle.slice(7)}.png`)
   : cle.startsWith('astral_') ? existsSync(`public/assets/astral/${cle.slice(7)}.png`)
   : cle.startsWith('has_') ? existsSync(`public/assets/has/${cle.slice(4)}.png`) || existsSync(`public/assets/has/elementaire_${cle.slice(4)}.png`)
   : existsSync(`public/assets/sprout/${cle}.png`);
@@ -411,6 +412,8 @@ while (change) {
     if (RESSOURCE[id]?.categorie === 'outil') ordre.push(RESSOURCE[id].nom);
   };
   for (const g of GISEMENTS) {
+    // Les gisements des royaumes étendus n'existent qu'une fois la Lueur rallumée (Grand Phare, étape 3).
+    if (g.etendu && !etapes.has('phare:3')) continue;
     if (royaumes.has(g.royaume) && (g.outil ?? 0) <= palierDispo(g.metier) && !dansLeNoir(g)) for (const b of [...g.butin, ...(g.rares ?? [])]) gagne(b.ressource);
   }
   for (const p of PASSAGES) {

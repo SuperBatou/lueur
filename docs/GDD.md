@@ -138,6 +138,25 @@ Une prairie de nuit sous un ciel si proche qu’on l’entend grésiller (`src/d
 ### La fin de l’histoire (v0.7)
 Six quêtes de Mira après la Clé Astrale : entrer dans la Plaine, rallumer 3 pierres-étoiles, apaiser 3 feux follets, puis les trois étapes du Grand Phare. Quand la Lueur est rallumée, au retour dans le Bourg : la caméra monte jusqu’au sommet du phare, Mira parle, puis un écran de fin résume l’aventure (étapes, royaumes, créatures, Codex, étoiles, objets fabriqués). Le jeu continue ensuite. Le phare rallumé garde un grand halo et un faisceau qui tourne. Sauvegarde : `pierres`, `etoiles`, `fin`.
 
+### Les royaumes étendus (v0.8, New Game+)
+Après l’écran de fin, la Lueur agrandit toutes les cartes pour de bon (`etat.fin`, `Jeu.etendu()`). Chaque île est régénérée dans une version plus grande (`etendu.taille` dans `src/data/monde.ts`, autre graine) : environ 1,7 fois plus de terre, deux fois plus de gisements et de décors, 60 % de créatures en plus. Les galeries des Mines s’allongent (80 cases au lieu de 60). Les meubles du Bourg suivent le centre de l’île, tous les gisements repoussent.
+
+| Île | Nouveaux gisements (`etendu: true`) | Matières |
+|---|---|---|
+| Bourg | chêne doré (hache 5), fleur de lueur (faucille 2) | bois doré, pétale de lueur |
+| Cerisiers | cerisier éternel (hache 5), ruche dorée (faucille 2) | pétale éternel, gelée royale |
+| Brumes | cocon de lune (faucille 5), souche d’ambre (pioche 3) | soie de lune, ambre ancien |
+| Mines | veine de lueur, tous les étages (pioche 4) | cristal de lueur |
+| Toundra | glace éternelle (pioche 5), pin d’aurore (hache 3) | glace éternelle, résine d’aurore |
+| Rivage | récif de corail sur l’estran (pioche 4), épave du vieux port (hache 3) | corail, pièce du vieux port (collection) |
+| Plaine Astrale | grand météore (pioche 5), fleur de nébuleuse (faucille 5) | fer météorique, poussière de nébuleuse |
+
+- **Outils de lueur (palier 5)** : lingot de lueur (2 cristaux + 1 lingot d’or, Forge), puis hache, pioche et faucille de lueur à partir des meilleurs outils précédents.
+- **Nouvelles recettes** : planche dorée, tissu de lune, verre éternel, cœur d’aube (Autel), lanterne marine (Forge), sextant d’étoile (Observatoire).
+- **La Couronne du Grand Phare** : trois étapes de plus (`acheve: 3` : le phare est entier dès la 3e). Couronne dorée (+10 % d’XP partout), lentilles d’aube (10 % de récolte double partout), Lueur éternelle (souffle +20, faisceau deux fois plus long).
+- **Quêtes de Mira** : « Des terres nouvelles », « Les outils de lueur », « La couronne du phare », « La Lueur éternelle ».
+- Graphismes : `tools/etendu.py` recolore des sprites déjà importés (`public/assets/etendu/`).
+
 ### Les Mines Profondes (v0.6.5)
 Trente étages en six paliers de cinq (`src/data/mines.ts`). Chaque palier a sa roche teintée, son ambiance (de plus en plus sombre, la lampe du lapin perce autour de lui) et ses filons (`etageMin` / `etageMax` dans `src/data/monde.ts`).
 | Palier | Étages | Pour franchir la porte | Filons |
@@ -271,7 +290,8 @@ Phaser 4.3 + TypeScript + Vite. Moteur de règles indépendant de Phaser (`src/j
 - **v0.4.2 (faite)** : salles des Songes fermées et décorées, quatre songes avec leurs pierres, difficultés et boss à attaques, Constellation de 204 étoiles sur trois anneaux, Lunette, Lentille et Miroir, carte du ciel.
 - **v0.5 (faite)** : refonte du Bourg avec World of Solaria (herbe, eau animée, chemins tracés entre les bâtiments, place pavée, bâtiments et maisons, animaux), décors plus denses dans tous les royaumes, maîtrise des métiers, l’Échoppe de Noisette (achat, troc, vitrine), ta maison à agrandir et décorer (murs, sols, confort), l’étang et son mini-jeu de pêche avec Papy Nénuphar, un onglet par bâtiment dans le carnet d’artisan, trois héros au choix, 24 nouvelles Ombres.
 - **v0.6.5 (faite)** : pêche refaite (fil souple, canne qui plie, poissons animés, interface en papier), Mines de 30 étages en 6 paliers avec portes et choix du palier, 7 nouveaux filons et 7 matières, noms et état au-dessus des bâtiments, clés fabriquées une seule fois, effets des 28 reliques et 7 pouvoirs de collection.
-- **Cartes étendues** : chaque carte aura plus tard une seconde forme, plus grande, débloquée dans l’aventure (le Bourg au-delà des falaises, les royaumes au-delà de leur île). La génération par graine le permet : une taille et des zones de plus par royaume.
+- **v0.8 (faite)** : royaumes étendus après la fin (New Game+) : toutes les cartes plus grandes et plus fournies, 13 nouveaux gisements, 20 nouvelles matières, outils de lueur (palier 5), Couronne du Grand Phare en trois étapes, quatre quêtes de Mira.
+- **Suite possible de la v0.8** : une créature de plus par île étendue, des clairières secrètes dans les grandes cartes, de nouveaux meubles en bois doré.
 - **v0.6 (faite)** : Toundra Givrée (lac gelé et glissade, cinq braseros, pêche sous la glace, neige qui monte, esprits du givre) et Rivage Englouti (plage de sable, marée en temps réel, estran, ponton et pêche en mer, ondins), Flocon et le Capitaine Bigorneau avec 8 quêtes secondaires, Grotte de givre et Coque du Lumen, 17 nouvelles matières, sept quêtes de Mira jusqu’à la Clé astrale.
 - **Suite possible de la v0.6** : bateau pour rejoindre un îlot au large à marée basse, aurores boréales la nuit dans la Toundra, coquillages de collection.
 - **v0.7 (faite)** : Plaine Astrale jouable (prairie de nuit, étoiles filantes, cinq pierres-étoiles et leur constellation, feux follets), six quêtes de Mira jusqu’au Grand Phare, fin de l’histoire principale avec son écran de fin, phare rallumé avec halo et faisceau.

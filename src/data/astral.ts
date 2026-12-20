@@ -33,3 +33,6 @@ export const MOTS_FINALE: [string, string][] = [
   ['Mira', 'Les grenouilles chantent dans le Bois des Cerisiers, les esprits des Brumes se souviennent de leur nom, les braseros de la Toundra ne s’éteindront plus. Même les étoiles de la Plaine ont retrouvé leur ciel.'],
   ['Mira', 'Quand tu es arrivé, le Bourg n’était que ruines et silence. Tu l’as relevé pierre après pierre. Tu es un vrai Allumeur. Le dernier… et le meilleur.'],
 ];
+
+/** Juste après l'écran de fin : les royaumes s'agrandissent (version étendue de toutes les cartes). */
+export const MOT_ETENDU = 'Tu sens ? La Lueur ne s’arrête pas au Bourg. Elle déborde, elle repousse les brumes de la longue nuit… Toutes les îles se sont agrandies ! De nouvelles terres, de nouvelles matières, et des gisements d’une lumière que je n’avais jamais vue. Ton aventure ne fait que recommencer.';

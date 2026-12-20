@@ -122,7 +122,7 @@ export class Jeu {
 
   // ─── Souffle (magie) et effets ──────────────────────────────────────
   souffleMax() {
-    return 40 + (this.etat.bonus.includes('souffle_max') ? 10 : 0) + (this.etat.metiers.arcanes.niveau - 1) * 2 + (this.palierCharme() >= 0 ? 5 : 0)
+    return 40 + (this.etat.bonus.includes('souffle_max') ? 10 : 0) + (this.etat.bonus.includes('couronne_souffle') ? 20 : 0) + (this.etat.metiers.arcanes.niveau - 1) * 2 + (this.palierCharme() >= 0 ? 5 : 0)
       + this.bonusRelique('souffle_max');
   }
 
@@ -183,6 +183,7 @@ export class Jeu {
     if (this.effetActif('inspiration')) m += 0.5;
     if (metier !== 'artisanat' && metier !== 'arcanes' && this.effetActif('tisane_aube')) m += 0.25;
     if (this.etat.bonus.includes(`xp_${metier}`)) m += 0.1;
+    if (this.etat.bonus.includes('couronne_xp')) m += 0.1;
     if (this.palierCharme() >= 1) m += 0.1;
     if (this.bienRepose()) m += 0.1;
     m += this.bonusRelique('xp', metier);
@@ -297,8 +298,22 @@ export class Jeu {
   }
 
   /** La Lueur est rallumée (dernière étape du Grand Phare) : la fin de l'histoire principale, vue une seule fois. */
-  histoireFinie(): boolean { return this.chantier('phare').etape >= CHANTIER.phare.etapes.length; }
-  marquerFin() { this.etat.fin = true; this.changer(); }
+  histoireFinie(): boolean { return this.chantier('phare').etape >= (CHANTIER.phare.acheve ?? CHANTIER.phare.etapes.length); }
+  /** Après l'écran de fin, toutes les cartes passent en version étendue (New Game+). */
+  etendu(): boolean { return !!this.etat.fin; }
+
+  /** Fin vue : les cartes s'agrandissent. Les meubles du Bourg suivent le centre de l'île, tout repousse. */
+  marquerFin() {
+    if (this.etat.fin) return;
+    const b = ROYAUME.bourg;
+    const dx = Math.floor(b.etendu.taille.l / 2) - Math.floor(b.taille.l / 2);
+    const dy = Math.floor(b.etendu.taille.h / 2) - Math.floor(b.taille.h / 2);
+    for (const m of this.etat.meubles) if (!m.lieu) { m.tx += dx; m.ty += dy; }
+    this.etat.epuises = {};
+    this.etat.position = null;
+    this.etat.fin = true;
+    this.changer();
+  }
 
   /** Ce qu'il manque pour ouvrir ce passage (outil ou objet), ou null si le sac contient ce qu'il faut. */
   manqueAuPassage(p: Passage): Ressource | null {
@@ -411,7 +426,8 @@ export class Jeu {
     const butin: { id: string; n: number }[] = [];
     const double = (g.metier === 'cueillette' && this.etat.bonus.includes('cueillette_double'))
       || (g.metier === 'minage' && this.etat.bonus.includes('minage_double'))
-      || (g.metier === 'peche' && this.etat.bonus.includes('peche_double'));
+      || (g.metier === 'peche' && this.etat.bonus.includes('peche_double'))
+      || this.etat.bonus.includes('couronne_double');
     const fois = Math.random() < (double ? 0.1 : 0) + mt.double + this.bonusRelique('double', g.metier) ? 2 : 1;
     const rares = mt.rares * (1 + this.bonusRelique('rares', g.metier)) * (this.filonGorge(cle) ? 3 : 1);
     for (const b of g.butin) {
@@ -868,7 +884,7 @@ export class Jeu {
 
   /** On ne vend que ce que tu sais déjà récolter : royaume ouvert et outil suffisant pour un de ses gisements. */
   saitRecolter(id: string): boolean {
-    return GISEMENTS.some((g) => (this.etat.royaumesOuverts.includes(g.royaume) || g.royaume === 'bourg')
+    return GISEMENTS.some((g) => (this.etat.royaumesOuverts.includes(g.royaume) || g.royaume === 'bourg') && (!g.etendu || this.etendu())
       && g.butin.some((b) => b.ressource === id) && !this.outilManquant(g));
   }
 
@@ -1232,7 +1248,7 @@ export class Jeu {
   /** Gisements récoltables aujourd'hui : royaume jouable et outil suffisant dans le sac. */
   private recoltables() {
     const jouables = this.royaumesJouables();
-    return GISEMENTS.filter((g) => jouables.includes(g.royaume) && !this.outilManquant(g) && !this.dansLeNoir(g));
+    return GISEMENTS.filter((g) => jouables.includes(g.royaume) && (!g.etendu || this.etendu()) && !this.outilManquant(g) && !this.dansLeNoir(g));
   }
 
   private obtenable(id: string, profondeur = 0): boolean {
