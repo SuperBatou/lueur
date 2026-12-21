@@ -134,6 +134,7 @@ button.case:active:not(:disabled) { transform: none; }
 .recette small.deja { color: #4f8a35; font-weight: 700; opacity: 1; }
 .recette .produit { display: flex; align-items: center; gap: 6px; font-weight: 700; }
 .recette .produit .ic { width: 32px; height: 32px; }
+small.possede { display: block; font-size: 12px; font-weight: 400; line-height: 1.2; opacity: 0.8; }
 .ingrs { display: flex; flex-wrap: wrap; gap: 6px; }
 .ingr { display: inline-flex; align-items: center; gap: 3px; font-size: 15px; font-weight: 700; background: #fff9; border: 1px solid rgba(122, 85, 65, 0.35); border-radius: 5px; padding: 1px 6px 1px 1px; }
 .ingr.manque { color: #fff; background: #c4553f; border-color: #8f3526; }
@@ -596,13 +597,14 @@ body.en-peche #hud-gauche, body.en-peche #hud-droite, body.en-peche #menu { disp
 #menu-contextuel button, #menu-contextuel .info { display: flex; align-items: center; gap: 6px; text-align: left; font: inherit; font-size: 14px; padding: 4px 8px; border: none; border-radius: 5px; background: none; }
 #menu-contextuel button { cursor: pointer; }
 #menu-contextuel button:hover { background: rgba(224, 165, 60, 0.35); }
+#menu-contextuel h5 .possede { padding-left: 0; }
 #menu-contextuel small { margin-left: auto; opacity: 0.7; font-size: 12px; padding-left: 8px; }
 #menu-contextuel .info { opacity: 0.8; }
 #menu-contextuel hr { border: none; border-top: 1px solid rgba(122, 85, 65, 0.35); margin: 2px 4px; width: calc(100% - 8px); }
 #menu-contextuel .ic { width: 20px; height: 20px; }
 .recette-hud ul li .ic { width: 18px; height: 18px; }
 .recette-hud li.fait-ingr { opacity: 0.55; }
-.recette-hud h4 small { margin-left: auto; color: #4f8a35; }
+.recette-hud h4 > small { margin-left: auto; color: #4f8a35; }
 .carte-hud.recette-hud.pret { border-color: #4f8a35; }
 
 /* Bâton runique (v1.0) */
