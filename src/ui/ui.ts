@@ -46,14 +46,14 @@ const pct = (f: number) => `${Math.floor(f * 100)} %`;
 
 const ORDRE_CATEGORIES: [Categorie, string][] = [
   ['outil', 'Outils'], ['equipement', 'Équipement'], ['bois', 'Bois'], ['mineral', 'Minéraux'], ['vegetal', 'Végétaux'], ['animal', 'Produits animaux'], ['essence', 'Essences'],
-  ['raffine', 'Objets raffinés'], ['composant', 'Composants'], ['tisane', 'Tisanes'], ['cle', 'Clés de portail'],
+  ['raffine', 'Objets raffinés'], ['composant', 'Composants'], ['machine', 'Pièces des Ateliers'], ['tisane', 'Tisanes'], ['cle', 'Clés de portail'],
   ['collection', 'Collections'], ['relique', 'Reliques'], ['monnaie', 'Monnaie'],
 ];
 
 const FILTRES_SAC: { id: FiltreSac; nom: string; categories: Categorie[] }[] = [
   { id: 'tout', nom: 'Tout', categories: [] },
   { id: 'matieres', nom: 'Matières', categories: ['bois', 'mineral', 'vegetal', 'animal', 'essence', 'songe'] },
-  { id: 'fabrique', nom: 'Fabriqué', categories: ['raffine', 'composant', 'tisane', 'cle'] },
+  { id: 'fabrique', nom: 'Fabriqué', categories: ['raffine', 'composant', 'tisane', 'cle', 'machine'] },
   { id: 'outils', nom: 'Outils', categories: ['outil', 'equipement'] },
   { id: 'meubles', nom: 'Meubles', categories: ['meuble'] },
   { id: 'arcanes', nom: 'Arcanes', categories: ['arcane', 'rune'] },
@@ -62,7 +62,7 @@ const FILTRES_SAC: { id: FiltreSac; nom: string; categories: Categorie[] }[] = [
 const NOM_CATEGORIE: Record<Categorie, string> = {
   bois: 'Bois', mineral: 'Minéral', vegetal: 'Végétal', animal: 'Produit animal', essence: 'Essence', raffine: 'Objet raffiné',
   composant: 'Composant', tisane: 'Tisane', cle: 'Clé de portail', outil: 'Outil', equipement: 'Équipement', meuble: 'Meuble',
-  arcane: 'Équipement des Songes', songe: 'Matière des Songes', relique: 'Relique', collection: 'Collection', monnaie: 'Monnaie', rune: 'Rune du bâton',
+  arcane: 'Équipement des Songes', songe: 'Matière des Songes', relique: 'Relique', collection: 'Collection', monnaie: 'Monnaie', rune: 'Rune du bâton', machine: 'Pièce des Ateliers',
 };
 
 /** D'où vient chaque objet et à quoi il sert : calculé une fois depuis les données. */

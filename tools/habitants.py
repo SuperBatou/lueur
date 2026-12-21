@@ -1,4 +1,4 @@
-"""Habitants humains (v1.0, v1.2) : Anselme, Ysolde, Élise et Barnabé, repeints depuis les héros Charlie et Zoé.
+"""Habitants humains (v1.0, v1.2, v1.6) : Anselme, Ysolde, Élise, Barnabé, Margot et Hortense, repeints depuis les héros Charlie et Zoé.
 
 On garde les six images de l'attente face à nous (ligne 0, colonnes 0 à 5) et on change la palette :
 cheveux, vêtements, parfois la peau. Écrit public/assets/habitants/<id>.png (6 images de 48 × 48 côte à côte).
@@ -44,6 +44,13 @@ HABITANTS = {
         **dict(zip(CHARLIE["cheveux"], map(hexa, ["#c9c3bb", "#9d958d", "#6f6862"]))),
         **dict(zip(CHARLIE["habit"], map(hexa, ["#9a4f8c", "#7a3a70", "#552755", "#e8b84a", "#b0802c", "#3a2138"]))),
     }),
+    # Port-Fanal (v1.6) : Margot, la mécanicienne des Ateliers : cheveux bruns, chemise claire, salopette orange.
+    "margot": ("charlie.png", {
+        **dict(zip(CHARLIE["cheveux"], map(hexa, ["#6b4630", "#4e3122", "#331f16"]))),
+        **dict(zip(CHARLIE["habit"], map(hexa, ["#efe6d2", "#cdbfa6", "#8f8270", "#e8873a", "#c0642a", "#6e3a1c"]))),
+    }),
+    # Hortense, l'ancienne marchande de la Grand-Place : cheveux et cape bleu canard.
+    "hortense": ("zoe.png", dict(zip(ZOE["cheveux"], map(hexa, ["#62d1c3", "#2f9f98", "#1f6e6d", "#174649"])))),
 }
 
 

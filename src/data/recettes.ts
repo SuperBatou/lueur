@@ -281,6 +281,32 @@ RECETTES.push(
   r('anneau_possibles', 'anneau_possibles', 1, { lingot_argent: 2, gemme_taillee: 2, cristal_reve: 1, eclat_runique: 4 }, 'forge', 9, 30, 'artisanat', 'reine'),
   r('pierre_insomnie', 'pierre_insomnie', 1, { pierre_taillee: 8, cristal_reve: 3, larme_ombre: 8, eclat_runique: 4, lingot_or: 2 }, 'autel', 9, 40, 'arcanes', 'reine'),
   r('pierre_sans_fond', 'pierre_sans_fond', 1, { pierre_taillee: 10, cristal_reve: 5, larme_ombre: 12, eclat_runique: 8, lingot_or: 3 }, 'autel', 9, 50, 'arcanes', 'insomnie'),
+
+  // Port-Fanal (v1.6). Fonderie (Entrepôt du quai, étape 1) : cuire et fondre les matières de la ville.
+  r('brique', 'brique', 2, { argile: 2, charbon: 1 }, 'fonderie', 9, 8),
+  r('chaux', 'chaux', 1, { calcaire: 2 }, 'fonderie', 9, 8),
+  r('acier', 'acier', 1, { ferraille: 3, charbon: 1 }, 'fonderie', 10, 10),
+  r('verre_fonderie', 'verre', 2, { sable: 3, charbon: 1 }, 'fonderie', 10, 8),
+  // Atelier (Entrepôt du quai, étape 2) : façonner, assembler, et bâtir les pièces des Ateliers.
+  r('ciment', 'ciment', 2, { chaux: 1, argile: 1 }, 'atelier', 10, 8),
+  r('beton', 'beton', 2, { ciment: 2, sable: 2, pierre: 1 }, 'atelier', 11, 10),
+  r('tole', 'tole', 1, { acier: 2 }, 'atelier', 10, 8),
+  r('engrenage', 'engrenage', 2, { acier: 1 }, 'atelier', 11, 10),
+  r('ressort', 'ressort', 2, { acier: 1 }, 'atelier', 11, 10),
+  r('fil_cuivre', 'fil_cuivre', 3, { lingot_cuivre: 1 }, 'atelier', 10, 8),
+  r('cable', 'cable', 1, { fil_cuivre: 3, caoutchouc: 1 }, 'atelier', 12, 12),
+  r('ampoule', 'ampoule', 2, { verre: 1, fil_cuivre: 1, etincelle: 1 }, 'atelier', 12, 12),
+  r('mecanisme', 'mecanisme', 1, { engrenage: 3, ressort: 2 }, 'atelier', 13, 16),
+  r('moteur', 'moteur', 1, { mecanisme: 2, tole: 2, cable: 2, etincelle: 2 }, 'atelier', 15, 30),
+  r('tapis_roulant', 'tapis_roulant', 4, { caoutchouc: 2, acier: 1 }, 'atelier', 10, 10),
+  r('caisse_usine', 'caisse_usine', 1, { planche: 6, tole: 1 }, 'atelier', 10, 10),
+  r('foreuse', 'foreuse', 1, { acier: 6, engrenage: 4, mecanisme: 1 }, 'atelier', 12, 24),
+  r('four_usine', 'four_usine', 1, { brique: 16, tole: 2, acier: 2 }, 'atelier', 11, 20),
+  r('repartiteur', 'repartiteur', 1, { tapis_roulant: 2, engrenage: 2 }, 'atelier', 12, 14),
+  r('tremie', 'tremie', 1, { tole: 4, acier: 2, engrenage: 2 }, 'atelier', 11, 14),
+  r('presse', 'presse', 1, { acier: 8, mecanisme: 1, ressort: 4 }, 'atelier', 13, 26),
+  r('trefileuse', 'trefileuse', 1, { acier: 6, engrenage: 6, mecanisme: 1 }, 'atelier', 13, 26),
+  r('assembleuse', 'assembleuse', 1, { moteur: 1, mecanisme: 2, tole: 4, cable: 2 }, 'atelier', 15, 40),
 );
 
 export const RECETTE: Record<string, Recette> = Object.fromEntries(RECETTES.map((x) => [x.id, x]));
@@ -294,4 +320,6 @@ export const STATIONS: Record<StationId, { nom: string; lieu: string }> = {
   forge: { nom: 'Forge', lieu: 'la Forge' },
   tissage: { nom: 'Métier à tisser', lieu: 'l’Atelier de tissage' },
   observatoire: { nom: 'Observatoire', lieu: 'l’Observatoire' },
+  fonderie: { nom: 'Fonderie', lieu: 'l’Entrepôt du quai, à Port-Fanal' },
+  atelier: { nom: 'Atelier mécanique', lieu: 'l’Entrepôt du quai, à Port-Fanal' },
 };

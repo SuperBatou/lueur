@@ -5,7 +5,7 @@ import { APTITUDE, PRIX_OUBLI, SEUILS_PALIER, TALENT, TALENTS, pratiquePourNivea
 import { BATONS, BATON_DE_BASE, RUNE, RUNES, baseRune, rangRune, runeDe, tousLesIdsRunes, type Element, type StatsBaton } from '../data/runes.ts';
 import { PNJ_RUNIER, RARETES, REMISE_ETAL, RUNES_PAR_FUSION, coutFusion, etalDuJour, prixRune, produitFusion, rachatRune } from '../data/runier.ts';
 import { RECETTE, RECETTES, STATIONS } from '../data/recettes.ts';
-import { CHANTIER, CHANTIERS, NB_ETAPES_TOTAL } from '../data/chantiers.ts';
+import { CHANTIER, CHANTIERS, NB_ETAPES_TOTAL, NB_ETAPES_VILLE, chantiersDe } from '../data/chantiers.ts';
 import { CREATURES, GISEMENTS, RELIQUES, ROYAUME, ROYAUMES } from '../data/monde.ts';
 import { OUTIL_DU_METIER, OUTILS, outilDe } from '../data/outils.ts';
 import { PASSAGE, obscuriteDe } from '../data/passages.ts';
@@ -33,6 +33,7 @@ import { ETOILE_FILANTE, PIERRE_ETOILE } from '../data/astral.ts';
 import { AUTOMATE, AUTOMATES, CADENCE, COUT_AMELIORATION, FETE, HEURES_DE_STOCK, HEURES_MAX_RATTRAPAGE, type Automate } from '../data/automates.ts';
 import { EFFET_RELIQUE, ENSEMBLE, ENSEMBLES, type EffetRelique, type PouvoirEnsemble } from '../data/reliques.ts';
 import { aleatoire, Bus, hacher, jourLocal, joursEntre } from './outils.ts';
+import { PortFanal } from './ville.ts';
 
 export type Origine = 'recolte' | 'fabrication' | 'quete' | 'offrande' | 'apaisement' | 'autre';
 
@@ -92,6 +93,8 @@ export class Jeu {
   etat: Etat;
   bus = new Bus();
   private sale = false;
+  /** Port-Fanal (v1.6) : le Lumen, les Ateliers, la Boutique, le Bazar et le courrier. */
+  readonly ville = new PortFanal(this);
 
   /** Messages à montrer une fois le monde affiché (par exemple après une mise à niveau de la sauvegarde). */
   aAnnoncer: string[] = [];
@@ -173,6 +176,9 @@ export class Jeu {
       this.preparerJournee();
       this.bus.emit('toast', { texte: 'Un nouveau jour se lève : trois nouvelles quêtes t’attendent.', icone: 'eclat', type: 'quete' });
     }
+    this.ville.majUsine(maintenant);
+    this.ville.preparerBoutique();
+    this.signalerQuetesVille();
     if (this.sale) this.sauvegarder();
   }
 
@@ -799,7 +805,7 @@ export class Jeu {
     const c = CHANTIER[id];
     if (!this.chantierAccessible(c)) return 0;
     const etape = this.etapeCourante(id);
-    if (!etape) return 0;
+    if (!etape || !this.etapeOuverte(id)) return 0;
     const ch = this.chantier(id);
     let depose = 0;
     for (const [res, besoin] of Object.entries(etape.cout)) {
@@ -829,23 +835,34 @@ export class Jeu {
     for (const s of etape.debloque?.stations ?? []) if (!this.etat.stations.includes(s)) this.etat.stations.push(s);
     for (const b of etape.debloque?.bonus ?? []) if (!this.etat.bonus.includes(b)) this.etat.bonus.push(b);
     for (const r of etape.debloque?.royaumes ?? []) this.ouvrirRoyaume(r);
+    if (etape.debloque?.bonus?.includes('usine')) this.ville.donnerKit();
     this.gagnerXp('artisanat', 15 * ch.etape);
     this.bus.emit('etape', { chantier: c.id, etape: ch.etape });
     this.bus.emit('toast', { texte: `${c.nom} : « ${etape.nom} » terminé ! ${etape.recompense}`, type: 'chantier' });
     this.bus.emit('son', 'flute_1');
   }
 
+  /** L'étape en cours attend-elle encore quelque chose dans l'histoire (la cale du Port attend le bateau d'Élise) ? */
+  etapeOuverte(id: string): boolean {
+    const etape = this.etapeCourante(id);
+    return !!etape && this.conditionRemplie(etape.condition ?? null);
+  }
+
   /** Vrai si le dépôt et le sac suffisent pour finir l'étape en cours du chantier. */
   etapeFinissable(id: string): boolean {
     const c = CHANTIER[id];
     const etape = this.etapeCourante(id);
-    if (!etape || !this.chantierAccessible(c)) return false;
+    if (!etape || !this.chantierAccessible(c) || !this.etapeOuverte(id)) return false;
     const ch = this.chantier(id);
     return Object.entries(etape.cout).every(([res, n]) => (ch.depot[res] ?? 0) + this.a(res) >= n);
   }
 
-  etapesFaites() { return CHANTIERS.reduce((n, c) => n + this.chantier(c.id).etape, 0); }
-  lueur() { return this.etapesFaites() / NB_ETAPES_TOTAL; }
+  /** Étapes faites des chantiers du Bourg (la Lueur du Bourg). Les chantiers de Port-Fanal ont leur propre jauge. */
+  etapesFaites() { return chantiersDe('bourg').reduce((n, c) => n + Math.min(this.chantier(c.id).etape, c.etapes.length), 0); }
+  lueur() { return Math.min(1, this.etapesFaites() / NB_ETAPES_TOTAL); }
+  /** Port-Fanal rallumé : étapes faites des chantiers de la ville. */
+  etapesFaitesVille() { return chantiersDe('ville').reduce((n, c) => n + Math.min(this.chantier(c.id).etape, c.etapes.length), 0); }
+  lueurVille() { return Math.min(1, this.etapesFaitesVille() / NB_ETAPES_VILLE); }
 
   // ─── Royaumes ───────────────────────────────────────────────────────
   conditionRemplie(c: Condition | null): boolean {
@@ -1955,6 +1972,38 @@ export class Jeu {
         const ok = recs.some((r) => r && r.victoires > 0 && (r.veilleMax ?? 0) >= (o.veille ?? 0));
         return { fait: ok ? 1 : 0, total: 1 };
       }
+      case 'usine': case 'ventes': case 'courrier':
+        return borne(this.compteurVille(o) - (e.secondaires[q.id]?.depart ?? 0), o.n);
+      case 'reserve': {
+        if (!this.ville.boutiqueOuverte()) return { fait: 0, total: o.colis };
+        const a = this.ville.boutique().analyser();
+        const n = a.colis.size;
+        return { fait: a.style === o.style ? Math.min(n, o.colis) : Math.min(n, o.colis - 1), total: o.colis };
+      }
+      case 'journee': return borne(e.boutique.stats.recordJour ?? 0, o.sous);
+    }
+  }
+
+  /** Compteurs de Port-Fanal qu'une quête suit depuis son acceptation. */
+  private compteurVille(o: ObjectifSecondaire): number {
+    const e = this.etat;
+    if (o.type === 'usine') return o.ressource ? e.usine.produit[o.ressource] ?? 0 : Object.values(e.usine.produit).reduce((a, b) => a + b, 0);
+    if (o.type === 'ventes') return e.boutique.stats.ventes;
+    if (o.type === 'courrier') return e.ville.courrier.tournees;
+    return 0;
+  }
+
+  /** Les quêtes de Port-Fanal se remplissent sans geste du joueur (Ateliers, ventes) : on prévient une fois. */
+  private signalerQuetesVille() {
+    for (const q of this.quetesActives()) {
+      const t = q.objectif.type;
+      if (t !== 'usine' && t !== 'ventes' && t !== 'courrier' && t !== 'reserve' && t !== 'journee') continue;
+      const s = this.etat.secondaires[q.id];
+      if (s.progres > 0 || !this.queteSecondaireFinie(q)) continue;
+      s.progres = 1;
+      this.bus.emit('toast', { texte: `${q.titre} : c’est fait ! Va voir ${PNJ[q.pnj].nom}.`, icone: 'eclat', type: 'quete' });
+      this.bus.emit('son', 'bing_1');
+      this.changer();
     }
   }
 
@@ -1998,7 +2047,7 @@ export class Jeu {
     }
     const q = this.queteProposee(id);
     if (q) {
-      this.etat.secondaires[q.id] = { etat: 'active', progres: 0 };
+      this.etat.secondaires[q.id] = { etat: 'active', progres: 0, depart: this.compteurVille(q.objectif) };
       const epinglee = this.etat.epinglees.length < EPINGLES_MAX;
       if (epinglee) this.etat.epinglees.push(q.id);
       this.bus.emit('toast', { texte: `Nouvelle quête de ${p.nom} : ${q.titre}${epinglee ? ' (épinglée)' : ''}`, icone: 'carnet', type: 'quete' });
@@ -2077,6 +2126,8 @@ export class Jeu {
       case 'pierres': return { fait: Math.min(c.n, this.pierresAllumees()), total: c.n };
       case 'secondaire': return { fait: this.etat.secondaires[c.quete]?.etat === 'rendue' ? 1 : 0, total: 1 };
       case 'victoire': return { fait: (this.etat.songes.parSonge[c.songe as SongeId]?.victoires ?? 0) > 0 ? 1 : 0, total: 1 };
+      case 'usine': return { fait: Math.min(c.n, this.etat.usine.produit[c.ressource] ?? 0), total: c.n };
+      case 'ventes': return { fait: Math.min(c.n, this.etat.boutique.stats.ventes), total: c.n };
     }
   }
 
@@ -2179,6 +2230,9 @@ export class Jeu {
     localStorage.setItem(CLE_SAUVEGARDE, texte);
     location.reload();
   }
+
+  /** Note qu'il faudra sauvegarder, sans rafraîchir l'interface (les Ateliers qui tournent, la Gazette du matin). */
+  marquer() { this.sale = true; }
 
   /** Retient la position du joueur sans rafraîchir l'interface. */
   memoriserPosition(x: number, y: number) {

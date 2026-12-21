@@ -120,7 +120,7 @@ export function genererCarte(royaume: RoyaumeId, graine: number, etendu = false)
   if (royaume === 'bourg') {
     reserver(cx - 9, cy - 8, 19, 18);
     for (const c of CHANTIERS) {
-      if (!present(c)) continue;
+      if (!present(c) || (c.royaume ?? 'bourg') !== 'bourg') continue; // les chantiers de Port-Fanal sont dans la ville
       const tx = cx + c.position.x, ty = cy + c.position.y;
       chantiers.push({ id: c.id, tx, ty });
       const w = Math.ceil(c.sprite.l / 16), hh = Math.ceil((c.sprite.h - (c.sprite.pied ?? 0)) / 16);

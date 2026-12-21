@@ -3,6 +3,8 @@ import type { MetierId, ModeleQuete, RoyaumeId, StationId } from '../data/types.
 import type { Emplacement, SongeId } from '../data/songes.ts';
 import { ANCIENNES_ETOILES } from '../data/constellation.ts';
 import { QUETES_PRINCIPALES } from '../data/quetes.ts';
+import { usineVide, type EtatUsine } from './usine.ts';
+import { boutiqueVide, type EtatBoutique } from './boutique.ts';
 
 export const VERSION_SAUVEGARDE = 7;
 export const CLE_SAUVEGARDE = 'lueur.sauvegarde';
@@ -36,7 +38,15 @@ export const NIVEAUX_ZOOM = [
 ];
 
 /** Quête secondaire : « active » une fois acceptée, « rendue » une fois la récompense reçue. `progres` sert aux objectifs à compteur. */
-export interface EtatSecondaire { etat: 'active' | 'rendue'; progres: number }
+export interface EtatSecondaire { etat: 'active' | 'rendue'; progres: number; /** Compteurs de la ville : valeur au moment d'accepter. */ depart?: number }
+
+/** Port-Fanal (v1.6) : ce qui n'est ni les Ateliers ni la Boutique. */
+export interface EtatVille {
+  kit: boolean;                                        // Margot a donné de quoi démarrer les Ateliers
+  bazar: { jour: string; achats: Record<string, number> }; // achats du jour au Bazar du Marché couvert
+  courrier: { tournees: number; record: number; jour: string; duJour: number; sous: number }; // tournées de Cocotte
+}
+export const villeVide = (): EtatVille => ({ kit: false, bazar: { jour: '', achats: {} }, courrier: { tournees: 0, record: 0, jour: '', duJour: 0, sous: 0 } });
 
 export interface EtatSonges {
   equipe: Record<Emplacement, string | null>;
@@ -146,6 +156,10 @@ export interface Etat {
   /** « Bien reposé » (lit de la maison, confort 45) : une fois par jour. */
   repose: { jour: string; fin: number };
   options: { musique: number; sons: number; zoom: number; heros: HerosId; vitesseSonge: VitesseSonge }; // zoom : multiplicateur de la vue du jeu (0,5 à 1,5) ; vitesseSonge : accéléré des Songes
+  /** Port-Fanal (v1.6) : la grille des Ateliers, la Boutique et sa réserve, le Bazar et le courrier. */
+  usine: EtatUsine;
+  boutique: EtatBoutique;
+  ville: EtatVille;
 }
 
 export function etatInitial(): Etat {
@@ -213,6 +227,9 @@ export function etatInitial(): Etat {
     deplaces: {},
     repose: { jour: '', fin: 0 },
     options: { musique: 0.4, sons: 0.7, zoom: 1, heros: 'lapin', vitesseSonge: 1 },
+    usine: usineVide(),
+    boutique: boutiqueVide(),
+    ville: villeVide(),
   };
 }
 
@@ -276,6 +293,10 @@ export function chargerEtat(): Etat | null {
     etat.peche = { ...etatInitial().peche, ...etat.peche };
     etat.automates = { ...etatInitial().automates, ...etat.automates };
     etat.abysse = { ...etatInitial().abysse, ...etat.abysse };
+    etat.usine = { ...usineVide(), ...etat.usine };
+    etat.boutique = { ...boutiqueVide(), ...etat.boutique, stats: { ...boutiqueVide().stats, ...etat.boutique?.stats } };
+    const v = villeVide();
+    etat.ville = { ...v, ...etat.ville, bazar: { ...v.bazar, ...etat.ville?.bazar }, courrier: { ...v.courrier, ...etat.ville?.courrier } };
     return etat;
   } catch {
     return null;

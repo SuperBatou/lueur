@@ -18,7 +18,7 @@ import { orchestre, preparerBatterie, rendreMusique } from './son/musique.ts';
 
 async function demarrer() {
   await document.fonts.load('16px "Pixelify Sans"');
-  await preparerIcones('assets/icones/objets.png', 'assets/icones/retro.png', 'assets/icones/meubles.png', 'assets/ocean/poissons.png', 'assets/etendu/meubles_icones.png');
+  await preparerIcones('assets/icones/objets.png', 'assets/icones/retro.png', 'assets/icones/meubles.png', 'assets/ocean/poissons.png', 'assets/etendu/meubles_icones.png', 'assets/icones/ville.png');
   const jeu = new Jeu();
   ctx.jeu = jeu;
 

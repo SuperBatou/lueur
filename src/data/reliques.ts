@@ -20,7 +20,9 @@ export type EffetRelique =
   | { type: 'belles'; v: number }                         // belles prises à la pêche
   | { type: 'glisse'; v: number }                         // meilleure tenue sur la glace
   | { type: 'maree'; v: number }                          // minutes de marée basse en plus
-  | { type: 'ciel'; v: number };                          // remise sur les étoiles de la Constellation
+  | { type: 'ciel'; v: number }                           // remise sur les étoiles de la Constellation
+  | { type: 'boutique'; v: number }                       // Port-Fanal : les clients acceptent des prix plus hauts
+  | { type: 'usine'; v: number };                         // Port-Fanal : les Ateliers tournent plus vite
 
 export const EFFET_RELIQUE: Record<string, { effet: EffetRelique; texte: string }> = {
   // Bourg d'Aube
@@ -58,10 +60,15 @@ export const EFFET_RELIQUE: Record<string, { effet: EffetRelique; texte: string 
   rel_aube: { effet: { type: 'xp', metier: 'tous', v: 0.05 }, texte: '+5 % d’expérience dans tous les métiers' },
   rel_soleil: { effet: { type: 'souffle_max', v: 10 }, texte: '+10 de souffle maximum' },
   rel_crepuscule: { effet: { type: 'repousse', v: 0.05 }, texte: 'Tout repousse 5 % plus vite' },
+  // Port-Fanal
+  rel_ticket: { effet: { type: 'vitesse', v: 0.04 }, texte: 'Tu marches 4 % plus vite' },
+  rel_montre: { effet: { type: 'usine', v: 0.1 }, texte: 'Les Ateliers tournent 10 % plus vite' },
+  rel_disque: { effet: { type: 'boutique', v: 0.05 }, texte: 'À la Boutique, les clients acceptent des prix 5 % plus hauts' },
+  rel_cle_ville: { effet: { type: 'rares', metier: 'tous', v: 0.05 }, texte: '+5 % de trouvailles rares partout' },
 };
 
 /** Pouvoirs des collections complètes (les quatre reliques d'un royaume). */
-export type PouvoirEnsemble = 'retour' | 'fleurs' | 'destin' | 'flair' | 'patins' | 'tortue' | 'ciel';
+export type PouvoirEnsemble = 'retour' | 'fleurs' | 'destin' | 'flair' | 'patins' | 'tortue' | 'ciel' | 'marchand';
 
 export interface Ensemble {
   royaume: RoyaumeId;
@@ -103,6 +110,11 @@ export const ENSEMBLES: Ensemble[] = [
     royaume: 'astral', nom: 'Le Ciel retrouvé', pouvoir: 'ciel',
     texte: 'Des étoiles filantes traversent le ciel du Bourg, et chaque étoile de la Constellation coûte 10 % de poussière en moins.',
     effets: [{ type: 'ciel', v: 0.1 }],
+  },
+  {
+    royaume: 'ville', nom: 'Les Clés de la ville', pouvoir: 'marchand',
+    texte: 'Toute la ville te connaît : la Boutique attire 20 % de clients en plus, les voleurs n’osent plus y entrer, et les clients acceptent des prix 5 % plus hauts.',
+    effets: [{ type: 'boutique', v: 0.05 }],
   },
 ];
 

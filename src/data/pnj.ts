@@ -34,7 +34,12 @@ export type ObjectifSecondaire =
   | { type: 'braseros'; n: number }                             // braseros rallumés dans la Toundra
   | { type: 'pierres'; n: number }                              // pierres-étoiles rallumées dans la Plaine Astrale
   | { type: 'especes'; eau: 'etang' | 'glace' | 'mer'; n: number } // espèces pêchées dans une eau
-  | { type: 'victoire'; songe?: string; veille?: number };      // un songe gagné (n'importe lequel ou celui-ci), à cette Veille au moins
+  | { type: 'victoire'; songe?: string; veille?: number }       // un songe gagné (n'importe lequel ou celui-ci), à cette Veille au moins
+  | { type: 'usine'; ressource?: string; n: number }            // Port-Fanal : produits arrivés dans les caisses des Ateliers (depuis l'acceptation)
+  | { type: 'ventes'; n: number }                               // Port-Fanal : colis vendus à la Boutique (depuis l'acceptation)
+  | { type: 'courrier'; n: number }                             // Port-Fanal : tournées de Cocotte réussies (depuis l'acceptation)
+  | { type: 'reserve'; style: 'soignee'; colis: number }        // Port-Fanal : la réserve de la Boutique rangée avec soin, avec au moins ce nombre de colis
+  | { type: 'journee'; sous: number };                          // Port-Fanal : une journée de Boutique qui rapporte au moins ça
 
 export interface QueteSecondaire {
   id: string;
