@@ -33,7 +33,7 @@ export const RESSOURCES: Ressource[] = [
   { id: 'essence_spectrale', nom: 'Essence spectrale', desc: 'Ce que laissent les esprits des Brumes une fois apaisés.', icone: 292, categorie: 'essence', palier: 2, royaume: 'brumes' },
 
   // ─── Mines Profondes ───────────────────────────────────────────────
-  { id: 'charbon', nom: 'Charbon', desc: 'Le combustible des forges.', icone: 273, retro: [7, 5], categorie: 'mineral', palier: 1, royaume: 'mines' },
+  { id: 'charbon', nom: 'Charbon', desc: 'Le combustible des forges. Il se pioche dans les Mines, ou se fait à la Forge avec du bois.', icone: 273, retro: [7, 5], categorie: 'mineral', palier: 1, royaume: 'mines' },
   { id: 'minerai_cuivre', nom: 'Minerai de cuivre', desc: 'Une roche veinée d’orange.', icone: 274, retro: [7, 1], categorie: 'mineral', palier: 1, royaume: 'mines' },
   { id: 'minerai_fer', nom: 'Minerai de fer', desc: 'Lourd et gris, il fait les outils et les poutres.', icone: 274, retro: [7, 2], categorie: 'mineral', palier: 1, royaume: 'mines' },
   { id: 'minerai_or', nom: 'Minerai d’or', desc: 'Rare au fond des galeries.', icone: 274, retro: [7, 3], categorie: 'mineral', palier: 1, royaume: 'mines' },

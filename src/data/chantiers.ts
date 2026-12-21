@@ -73,7 +73,7 @@ export const CHANTIERS: Chantier[] = [
     decors: [{ etape: 1, sprite: TONNEAU, dx: -72, dy: 2 }, { etape: 2, sprite: FEU, dx: 52, dy: 8, anim: 'feu' }, { etape: 3, sprite: TONNEAU, dx: 72, dy: 2 }],
     desc: 'Froide depuis l’extinction. Il lui faut du charbon et du fer des Mines Profondes.',
     etapes: [
-      { nom: 'Rallumer le foyer de forge', cout: { pierre_taillee: 12, charbon: 10, minerai_cuivre: 6, planche: 6 }, recompense: 'Débloque la Forge (lingots, verre, lanternes).', debloque: { stations: ['forge'] } },
+      { nom: 'Rallumer le foyer de forge', cout: { pierre_taillee: 12, charbon: 10, minerai_cuivre: 6, planche: 6 }, recompense: 'Débloque la Forge (charbon de bois, lingots, verre, lanternes).', debloque: { stations: ['forge'] } },
       { nom: 'L’enclume', cout: { lingot_fer: 6, lingot_cuivre: 4, eclat: 8 }, recompense: '10 % de chances de minage double.', debloque: { bonus: ['minage_double'] } },
       { nom: 'La cheminée', cout: { pierre_taillee: 20, poutre: 4, gemme_taillee: 2, eclat: 12 }, recompense: '+10 % d’expérience en minage.', debloque: { bonus: ['xp_minage'] } },
     ],
@@ -153,7 +153,7 @@ export const CHANTIERS: Chantier[] = [
     etapes: [
       { nom: 'Les engrenages', cout: { planche: 60, pierre_taillee: 40, lingot_fer: 12, lingot_lueur: 2 }, recompense: 'Le bûcheron mécanique et le carrier à vapeur se mettent au travail.' },
       { nom: 'Les courroies', cout: { planche: 120, corde: 60, lingot_cuivre: 25, lingot_lueur: 4 }, recompense: 'Le cueilleur à ressorts rejoint l’équipe.' },
-      { nom: 'La chaîne d’atelier', cout: { pierre_taillee: 150, planche: 150, lingot_or: 12, lingot_lueur: 8 }, recompense: 'Scie, tailleur et cordier transforment le stock tout seuls.' },
+      { nom: 'La chaîne d’atelier', cout: { pierre_taillee: 150, planche: 150, lingot_or: 12, lingot_lueur: 8 }, recompense: 'Scie, charbonnière, tailleur et cordier transforment le stock tout seuls.' },
     ],
   },
   {

@@ -149,7 +149,7 @@ const EXPLOITS: SerieSucces[] = [
   x('ex_reliques', 'Collection complète', 'rel_soleil', 'Réunir les 32 reliques', 32, 6),
   x('ex_poissons', 'Plus rien dans l’eau', 'poisson_lueur', 'Pêcher toutes les espèces des trois eaux', 34, 6),
   x('ex_pages', 'Le journal du gardien', 'page_journal_7', 'Retrouver les sept pages du journal d’Anselme', 7, 4),
-  x('ex_automates', 'Rien ne s’arrête', 'planche', 'Pousser les six automates du moulin au niveau maximum', 6, 5),
+  x('ex_automates', 'Rien ne s’arrête', 'planche', 'Pousser six automates du moulin au niveau maximum', 6, 5),
   x('ex_intact', 'Insaisissable', 'sort:orbes', 'Rester 180 secondes sans être touché dans un songe', 180, 4, { theme: 'songes' }),
   x('ex_intact_long', 'Fantôme parmi les Ombres', 'sort:orbes', 'Rester 420 secondes sans être touché dans un songe', 420, 6, { theme: 'songes' }),
   x('ex_un_sort', 'Un seul sort suffit', 'rune_etincelle', 'Vaincre un boss sans jamais porter plus d’une rune de sort', 1, 5, { theme: 'songes' }),

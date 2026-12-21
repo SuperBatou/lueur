@@ -246,7 +246,7 @@ export const QUETES_PRINCIPALES: QuetePrincipale[] = [
   },
   {
     id: 'lingots', titre: 'Premiers lingots',
-    texte: 'La Forge fond le minerai avec un peu de charbon. Coule deux lingots de cuivre : ta pioche en aura besoin pour devenir plus dure.',
+    texte: 'La Forge fond le minerai avec un peu de charbon, et si tu en manques, elle en fait avec du bois. Coule deux lingots de cuivre : ta pioche en aura besoin pour devenir plus dure.',
     objectif: 'Fabriquer 2 lingots de cuivre',
     condition: { type: 'fabrique', recette: 'lingot_cuivre', n: 2 }, recompense: { eclat: 4 },
   },
@@ -390,7 +390,7 @@ export const QUETES_PRINCIPALES: QuetePrincipale[] = [
   },
   {
     id: 'chaine_atelier', titre: 'La chaîne d’atelier',
-    texte: 'Les automates ramassent, mais ils pourraient aussi façonner : une scie, un tailleur, un cordier. Ton stock de planches et de pierres taillées montera tout seul pendant que tu explores.',
+    texte: 'Les automates ramassent, mais ils pourraient aussi façonner : une scie, une charbonnière, un tailleur, un cordier. Ton stock de planches et de pierres taillées montera tout seul pendant que tu explores.',
     objectif: 'Monter la chaîne d’atelier du moulin',
     condition: { type: 'chantier', chantier: 'moulin', etape: 3 }, recompense: { eclat: 25 },
   },

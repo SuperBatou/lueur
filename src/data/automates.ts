@@ -15,10 +15,11 @@ export interface Automate {
 }
 
 export const AUTOMATES: Automate[] = [
-  { id: 'bucheron', nom: 'Bûcheron mécanique', desc: 'Il abat les jeunes chênes qui repoussent derrière le moulin.', icone: 'bois_chene', etape: 1, produit: { bois_chene: 10 } },
+  { id: 'bucheron', nom: 'Bûcheron mécanique', desc: 'Il abat les jeunes chênes qui repoussent derrière le moulin.', icone: 'bois_chene', etape: 1, produit: { bois_chene: 16 } },
   { id: 'carrier', nom: 'Carrier à vapeur', desc: 'Il casse les rochers de la falaise, sans jamais se fatiguer.', icone: 'pierre', etape: 1, produit: { pierre: 10 } },
   { id: 'cueilleur', nom: 'Cueilleur à ressorts', desc: 'Herbes, fleurs, fraises et pommes : il ramasse tout ce qui pousse au ras du sol.', icone: 'fibre', etape: 2, produit: { fibre: 10, pollen: 3, fraise: 3, pomme: 2 } },
   { id: 'scieur', nom: 'Scie du moulin', desc: 'Deux bûches de chêne du stock, une planche.', icone: 'planche', etape: 3, transforme: { entree: { bois_chene: 2 }, sortie: { planche: 1 }, parHeure: 4 } },
+  { id: 'charbonniere', nom: 'Charbonnière', desc: 'Trois bûches de chêne du stock, deux charbons.', icone: 'charbon', etape: 3, transforme: { entree: { bois_chene: 3 }, sortie: { charbon: 2 }, parHeure: 2 } },
   { id: 'tailleur', nom: 'Tailleur de pierre', desc: 'Deux pierres du stock, une pierre taillée.', icone: 'pierre_taillee', etape: 3, transforme: { entree: { pierre: 2 }, sortie: { pierre_taillee: 1 }, parHeure: 4 } },
   { id: 'cordier', nom: 'Cordier', desc: 'Trois fibres du stock, une corde.', icone: 'corde', etape: 3, transforme: { entree: { fibre: 3 }, sortie: { corde: 1 }, parHeure: 3 } },
 ];
