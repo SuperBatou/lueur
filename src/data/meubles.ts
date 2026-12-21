@@ -115,11 +115,18 @@ export const MEUBLES: Meuble[] = [
   { id: 'boite_musique', cadre: 311, pieds: { l: 1, h: 1 }, charme: 6, usage: { type: 'secret', verbe: 'changer d’air' } },
   { id: 'bocal_invisible', cadre: 312, pieds: { l: 1, h: 1 }, charme: 4, usage: { type: 'secret', verbe: 'regarder le poisson' } },
   { id: 'statue_doree', cadre: 313, pieds: { l: 2, h: 1 }, charme: 25, lueur: '#ffd34d', usage: { type: 'secret', verbe: 'admirer ta statue' } },
+  // Trophées de Gloire (v1.7), donnés par les succès : cadre 200 et plus = public/assets/succes/trophees.png (tools/trophees.py)
+  { id: 'trophee_bronze', cadre: 200, pieds: { l: 1, h: 1 }, charme: 6 },
+  { id: 'trophee_argent', cadre: 201, pieds: { l: 1, h: 1 }, charme: 10 },
+  { id: 'trophee_or', cadre: 202, pieds: { l: 1, h: 1 }, charme: 15, lueur: '#ffd86a' },
+  { id: 'trophee_cristal', cadre: 203, pieds: { l: 1, h: 1 }, charme: 20, lueur: '#a8dcff' },
+  { id: 'trophee_lueur', cadre: 204, pieds: { l: 1, h: 1 }, charme: 30, lueur: '#fff0a8' },
 ];
 
-/** Texture et cadre d'un meuble : les cadres 100 et plus sont dans la planche des meubles de l'Aube, 300 et plus dans celle des secrets. */
+/** Texture et cadre d'un meuble : les cadres 100 et plus sont dans la planche des meubles de l'Aube, 200 et plus parmi les trophées de Gloire, 300 et plus dans celle des secrets. */
 export function plancheMeuble(cadre: number): { cle: string; cadre: number } {
   if (cadre >= 300) return { cle: 'secrets_meubles', cadre: cadre - 300 };
+  if (cadre >= 200) return { cle: 'trophees', cadre: cadre - 200 };
   return cadre >= 100 ? { cle: 'etendu_meubles', cadre: cadre - 100 } : { cle: 'meubles', cadre };
 }
 

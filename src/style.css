@@ -1202,3 +1202,68 @@ body.tactile #barre-ateliers { bottom: auto; top: 6px; }
 #bouton-amenager:hover { background: #fff3d6; transform: translateY(-1px); }
 #bouton-amenager .icone { font-size: 18px; }
 body.tactile #bouton-amenager, body.placement:not(.amenagement) #bouton-amenager { display: none; }
+
+/* ─── Succès et défis (v1.7) ─── */
+#menu button { position: relative; }
+#menu button .pastille-menu { position: absolute; right: -4px; top: -7px; min-width: 20px; padding: 0 5px; border-radius: 10px; background: var(--rouge); color: #fff; border: 2px solid var(--brun-fonce); font-size: 12px; line-height: 16px; }
+#panneau h2 .tout { margin-left: auto; margin-right: 44px; font-size: 14px; background: var(--or); }
+.onglets-succes .ic { width: 18px; height: 18px; vertical-align: -4px; }
+.onglets-succes button .pastille { background: var(--rouge); color: #fff; }
+.tete-succes { display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: center; margin-bottom: 10px; }
+.tete-succes p { margin: 0 0 4px; }
+.tete-succes .filtres { display: flex; gap: 4px; }
+.tete-succes .filtres button { font-size: 13px; }
+.tete-succes .filtres button.actif { background: var(--or); }
+.liste-succes { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 8px; }
+.succes { display: flex; gap: 10px; align-items: flex-start; border: 2px solid rgba(122, 85, 65, 0.45); border-radius: 8px; padding: 8px 10px; background: rgba(255, 255, 255, 0.35); }
+.succes > .ic { width: 40px; height: 40px; flex: none; }
+.succes .corps { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.succes .corps > small { font-size: 13px; opacity: 0.8; }
+.succes .titre { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.succes .medailles { display: inline-flex; gap: 3px; flex: none; }
+.succes .medailles i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--brun); background: rgba(59, 42, 36, 0.12); }
+.succes .medailles i.fait { background: var(--or); }
+.succes .medailles i.pret { background: var(--rouge); }
+.jauge-succes { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+.jauge-succes b { font-size: 13px; white-space: nowrap; }
+.succes .bas { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 26px; }
+.succes .bas button { font-size: 13px; padding: 2px 9px; flex: none; }
+.succes .bas button.actif { background: #cfe6b8; }
+.succes .bas button.reclamer { background: var(--or); font-weight: 700; }
+.succes .gains { display: inline-flex; flex-wrap: wrap; gap: 2px 8px; font-size: 13px; font-weight: 700; }
+.succes .gains span { display: inline-flex; align-items: center; gap: 2px; }
+.succes .gains .ic { width: 18px; height: 18px; }
+.succes.pret { border-color: #c48a1c; background: #fff1c9; }
+.succes.fini { opacity: 0.72; background: rgba(143, 196, 106, 0.22); }
+.succes .fini { font-size: 13px; font-weight: 700; color: #3f6f2a; }
+.succes.cache-succes { opacity: 0.6; border-style: dashed; }
+.succes.large { grid-column: 1 / -1; }
+.rang-contrat { font-size: 13px; background: var(--brun-fonce); color: #fff6dc; border-radius: 5px; padding: 0 6px; flex: none; }
+.gloire { display: flex; gap: 14px; align-items: center; border: 2px solid #c48a1c; border-radius: 10px; background: #fff1c9; padding: 10px 14px; }
+.gloire > div:last-child { flex: 1; min-width: 0; }
+.gloire h3 { margin-top: 0 !important; }
+.gloire p { margin: 5px 0 0; }
+.gloire p .ic { width: 20px; height: 20px; vertical-align: -5px; }
+.gloire .ecusson .ic { width: 64px; height: 64px; }
+.rangs { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 6px; }
+.rang { display: flex; gap: 8px; align-items: center; padding: 5px 8px; border-radius: 8px; border: 2px solid rgba(122, 85, 65, 0.3); opacity: 0.7; line-height: 1.25; }
+.rang .ic { width: 32px; height: 32px; flex: none; }
+.rang.fait { opacity: 1; background: rgba(242, 193, 78, 0.28); border-color: #c48a1c; }
+.rang.encours { opacity: 1; border-style: dashed; }
+.succes-hud .suivi { display: grid; grid-template-columns: 20px 1fr auto; gap: 2px 6px; align-items: center; font-size: 13px; padding: 2px 0; }
+.succes-hud .suivi .ic { width: 20px; height: 20px; }
+.succes-hud .suivi .barre { grid-column: 1 / -1; height: 8px; }
+.succes-hud .suivi.pret { color: #b0661b; font-weight: 700; }
+@media (max-height: 560px), (max-width: 760px) {
+  .liste-succes, .rangs { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px; }
+  .succes { padding: 5px 7px; gap: 7px; }
+  .succes > .ic { width: 30px; height: 30px; }
+  .tete-succes { grid-template-columns: 1fr; gap: 6px; }
+  .gloire { padding: 6px 10px; }
+  .gloire .ecusson .ic { width: 40px; height: 40px; }
+  .succes-hud .suivi { font-size: 11px; }
+  /* Un seul rang d'onglets qui défile au doigt : la liste garde la place. */
+  .onglets.onglets-succes { flex-wrap: nowrap; overflow-x: auto; flex: none; padding-bottom: 3px; }
+  .onglets.onglets-succes button { flex: none; }
+  #panneau h2 .tout { margin-right: 0; font-size: 12px; }
+}

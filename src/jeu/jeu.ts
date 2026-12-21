@@ -35,8 +35,9 @@ import { EFFET_RELIQUE, ENSEMBLE, ENSEMBLES, type EffetRelique, type PouvoirEnse
 import { aleatoire, Bus, hacher, jourLocal, joursEntre } from './outils.ts';
 import { PortFanal } from './ville.ts';
 import { Secrets } from './secrets.ts';
+import { Succes } from './succes.ts';
 
-export type Origine = 'recolte' | 'fabrication' | 'quete' | 'offrande' | 'apaisement' | 'autre';
+export type Origine = 'recolte' | 'fabrication' | 'quete' | 'offrande' | 'apaisement' | 'succes' | 'autre';
 
 const MINUTE = 60_000;
 const HEURE = 60 * MINUTE;
@@ -98,6 +99,8 @@ export class Jeu {
   readonly ville = new PortFanal(this);
   /** Les secrets (v1.7) : montages de meubles, gestes et recoins. */
   readonly secrets = new Secrets(this);
+  /** Succès, défis et Gloire (v1.7). */
+  readonly succes = new Succes(this);
 
   /** Messages à montrer une fois le monde affiché (par exemple après une mise à niveau de la sauvegarde). */
   aAnnoncer: string[] = [];
@@ -123,6 +126,7 @@ export class Jeu {
   ajouter(id: string, n: number, origine: Origine = 'autre') {
     if (n <= 0) return;
     this.etat.inventaire[id] = this.a(id) + n;
+    this.succes.gagne(id, n, origine);
     if (!this.etat.decouvert[id]) {
       this.etat.decouvert[id] = Date.now();
       const r = RESSOURCE[id];
@@ -188,6 +192,7 @@ export class Jeu {
     this.ville.majUsine(maintenant);
     this.ville.preparerBoutique();
     this.signalerQuetesVille();
+    this.succes.verifier();
     if (this.sale) this.sauvegarder();
   }
 
@@ -421,7 +426,7 @@ export class Jeu {
       this.etat.automates.stock[id] = q - n;
       pris[id] = n;
     }
-    if (Object.keys(pris).length) { this.donner(pris, 'autre'); this.bus.emit('son', 'handleCoins'); }
+    if (Object.keys(pris).length) { this.succes.compter('moulin', Object.values(pris).reduce((a, b) => a + b, 0)); this.donner(pris, 'autre'); this.bus.emit('son', 'handleCoins'); }
     this.changer();
     return pris;
   }
@@ -654,7 +659,7 @@ export class Jeu {
     for (const r of RELIQUES) if (d[r.id] && EFFET_RELIQUE[r.id]) total += vaut(EFFET_RELIQUE[r.id].effet);
     for (const ens of ENSEMBLES) if (ens.effets && this.ensembleComplet(ens.royaume)) for (const e of ens.effets) total += vaut(e);
     for (const e of this.secrets.effets()) total += vaut(e);
-    return total;
+    return total + this.succes.bonus(vaut); // les rangs de Gloire donnent les mêmes effets
   }
   reliquesTrouvees(royaume: RoyaumeId) { return RELIQUES.filter((r) => r.royaume === royaume && this.etat.decouvert[r.id]).length; }
   ensembleComplet(royaume: RoyaumeId) {
@@ -1636,6 +1641,7 @@ export class Jeu {
     s.stats.songes++;
     s.stats.ombres += r.ombres;
     s.stats.majeures += r.majeures;
+    this.succes.songeFini(r);
     if (r.victoire) s.stats.victoires++;
     s.stats.meilleurTemps = Math.max(s.stats.meilleurTemps, Math.floor(r.temps));
     s.stats.meilleurNiveau = Math.max(s.stats.meilleurNiveau, r.niveau);
@@ -1903,6 +1909,7 @@ export class Jeu {
     const q = this.etat.journee.quetes.find((x) => x.id === id);
     if (!q || q.reclamee || q.progres < q.cible) return;
     q.reclamee = true;
+    this.succes.compter('quetes_jour');
     this.donner(RECOMPENSE_QUETE, 'quete');
     if (this.palierCharme() >= 2) this.ajouter('eclat', 1, 'quete');
     if (this.bonusRelique('quetes')) this.ajouter('eclat', this.bonusRelique('quetes'), 'quete');

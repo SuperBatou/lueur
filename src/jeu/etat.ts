@@ -5,6 +5,7 @@ import { ANCIENNES_ETOILES } from '../data/constellation.ts';
 import { QUETES_PRINCIPALES } from '../data/quetes.ts';
 import { usineVide, type EtatUsine } from './usine.ts';
 import { boutiqueVide, type EtatBoutique } from './boutique.ts';
+import { succesVide, type EtatSucces } from './succes.ts';
 
 export const VERSION_SAUVEGARDE = 7;
 export const CLE_SAUVEGARDE = 'lueur.sauvegarde';
@@ -176,6 +177,8 @@ export interface Etat {
   usine: EtatUsine;
   boutique: EtatBoutique;
   ville: EtatVille;
+  /** Succès, défis et Gloire (v1.7). */
+  succes: EtatSucces;
 }
 
 export function etatInitial(): Etat {
@@ -247,6 +250,7 @@ export function etatInitial(): Etat {
     usine: usineVide(),
     boutique: boutiqueVide(),
     ville: villeVide(),
+    succes: succesVide(),
   };
 }
 
@@ -313,6 +317,7 @@ export function chargerEtat(): Etat | null {
     etat.secrets = { ...secretsVides(), ...etat.secrets };
     etat.usine = { ...usineVide(), ...etat.usine };
     etat.boutique = { ...boutiqueVide(), ...etat.boutique, stats: { ...boutiqueVide().stats, ...etat.boutique?.stats } };
+    etat.succes = { ...succesVide(), ...etat.succes };
     const v = villeVide();
     etat.ville = { ...v, ...etat.ville, bazar: { ...v.bazar, ...etat.ville?.bazar }, courrier: { ...v.courrier, ...etat.ville?.courrier } };
     return etat;

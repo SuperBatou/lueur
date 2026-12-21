@@ -55,3 +55,6 @@
 
 ## Secrets (v1.7)
 `public/assets/secrets/` est assemblé et recoloré par `tools/secrets.py` à partir d’images déjà présentes dans `public/assets/` : mêmes licences que leurs sources (voir le script pour chaque objet). Le chat de braise, le nid doré et plusieurs décors sont dessinés au pixel dans le script. Aucun outil d’IA ne touche ces fichiers.
+
+## Succès et trophées (v1.7)
+Les cinq trophées (`public/assets/succes/trophees.png` et `trophees_icones.png`) sont dessinés pixel par pixel pour Lueur par `tools/trophees.py`, sans pack d’assets.
