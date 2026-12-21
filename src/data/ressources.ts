@@ -1,4 +1,5 @@
 import { RUNES, idRang, runeDe } from './runes.ts';
+import { ICONE_VILLE } from './ville-planche.ts';
 import type { Ressource } from './types.ts';
 
 // Icônes : Shikashi's Fantasy Icons Pack v2 (index = ligne × 16 + colonne).
@@ -148,8 +149,41 @@ export const RESSOURCES: Ressource[] = [
   { id: 'cle_rivage', nom: 'Clé du Rivage', desc: 'Ouvre le portail du Rivage Englouti.', icone: 185, retro: [21, 17], recolor: { couleur: '#5fc7c0', force: 0.6 }, categorie: 'cle', palier: 3 },
   { id: 'cle_astrale', nom: 'Clé Astrale', desc: 'Ouvre le portail de la Plaine Astrale.', icone: 185, retro: [21, 18], categorie: 'cle', palier: 3 },
 
+  // ─── Port-Fanal (v1.6) : la ville de l'autre côté de la mer ─────────
+  // Matières brutes de la ville (gisements de la Casse, du canal et du Jardin des Plantes, filons des Ateliers).
+  { id: 'ferraille', nom: 'Ferraille', desc: 'De vieux morceaux de métal rouillé, ramassés à la Casse. Fondue avec du charbon, elle redevient de l’acier.', icone: 274, recolor: { couleur: '#9a7b66', force: 0.6 }, categorie: 'mineral', palier: 1, royaume: 'ville' },
+  { id: 'argile', nom: 'Argile', desc: 'La glaise grise des berges du canal. Cuite au four, elle donne des briques.', icone: 323, recolor: { couleur: '#b9765a', force: 0.7 }, categorie: 'mineral', palier: 1, royaume: 'ville' },
+  { id: 'calcaire', nom: 'Calcaire', desc: 'La pierre blanche des vieux quais. Chauffée, elle donne la chaux des maçons.', icone: 273, recolor: { couleur: '#efe8d6', force: 0.75 }, categorie: 'mineral', palier: 1, royaume: 'ville' },
+  { id: 'caoutchouc', nom: 'Caoutchouc', desc: 'La sève épaisse des hévéas du Jardin des Plantes, ou de vieux pneus. Il gaine les câbles et fait les tapis roulants.', icone: 270, recolor: { couleur: '#3c3a44', force: 0.85 }, categorie: 'vegetal', palier: 1, royaume: 'ville' },
+  { id: 'etincelle', nom: 'Étincelle', desc: 'La petite décharge que les tanukis des toits gardent dans leur fourrure. Toute la ville en avait besoin pour briller.', icone: 9, recolor: { couleur: '#ffe27a', force: 0.8 }, categorie: 'essence', palier: 2, royaume: 'ville' },
+  // Matériaux de la ville : la Fonderie et l'Atelier de l'Entrepôt (ou les machines des Ateliers).
+  { id: 'brique', nom: 'Brique', desc: 'De l’argile cuite au four, rouge et sonore. Port-Fanal en est bâtie.', icone: 273, recolor: { couleur: '#b5523b', force: 0.8 }, categorie: 'raffine', palier: 2 },
+  { id: 'chaux', nom: 'Chaux', desc: 'Du calcaire chauffé jusqu’à devenir poudre blanche. Avec de l’argile, elle fait le ciment.', icone: 332, recolor: { couleur: '#f4f1e6', force: 0.7 }, categorie: 'raffine', palier: 2 },
+  { id: 'ciment', nom: 'Ciment', desc: 'Une poudre grise qui durcit dès qu’on la mouille. Le cœur du béton.', icone: 332, recolor: { couleur: '#9da1a6', force: 0.8 }, categorie: 'raffine', palier: 2 },
+  { id: 'beton', nom: 'Béton', desc: 'Ciment, sable et pierre : il ne craint ni la mer ni les années. La Centrale en avale des tonnes.', icone: 273, recolor: { couleur: '#a7aab0', force: 0.85 }, categorie: 'composant', palier: 3 },
+  { id: 'acier', nom: 'Acier', desc: 'De la ferraille refondue avec du charbon : plus dur que le fer, et il ne rouille presque pas.', icone: 275, retro: [9, 1], recolor: { couleur: '#b8c4d4', force: 0.7, metal: true }, categorie: 'raffine', palier: 2 },
+  { id: 'tole', nom: 'Tôle', desc: 'De l’acier aplati en feuille. On en fait les capots, les cuves et les toits des usines.', icone: 315, recolor: { couleur: '#aeb7c2', force: 0.85 }, categorie: 'raffine', palier: 2 },
+  { id: 'engrenage', nom: 'Engrenage', desc: 'Une roue dentée d’acier. Seule, elle ne sert à rien ; à deux, elles font tourner le monde.', icone: 37, recolor: { couleur: '#c9b27a', force: 0.9 }, categorie: 'composant', palier: 3 },
+  { id: 'ressort', nom: 'Ressort', desc: 'Un fil d’acier enroulé qui garde l’élan. Les mécanismes en sont pleins.', icone: 173, recolor: { couleur: '#c5ced8', force: 0.85 }, categorie: 'composant', palier: 3 },
+  { id: 'fil_cuivre', nom: 'Fil de cuivre', desc: 'Du cuivre étiré en fil fin, qui laisse passer l’étincelle.', icone: 278, recolor: { couleur: '#e08a4a', force: 0.85 }, categorie: 'raffine', palier: 2 },
+  { id: 'cable', nom: 'Câble', desc: 'Du fil de cuivre gainé de caoutchouc. Il porte l’étincelle d’un bout à l’autre de la ville.', icone: 173, recolor: { couleur: '#3c3a44', force: 0.85 }, categorie: 'composant', palier: 3 },
+  { id: 'ampoule', nom: 'Ampoule', desc: 'Un fil de cuivre dans une bulle de verre, et une étincelle pour l’éveiller. Une petite lueur en bocal.', icone: 304, recolor: { couleur: '#fff1a8', force: 0.6 }, categorie: 'composant', palier: 3 },
+  { id: 'mecanisme', nom: 'Mécanisme', desc: 'Engrenages et ressorts emboîtés dans un boîtier : il suffit de le remonter pour qu’il travaille.', icone: 37, recolor: { couleur: '#8fa1b5', force: 0.9 }, categorie: 'composant', palier: 3 },
+  { id: 'moteur', nom: 'Moteur', desc: 'Mécanismes, tôles, câbles et deux étincelles : il ronronne tout seul. Le trésor des Ateliers.', icone: 37, recolor: { couleur: '#e05a4a', force: 0.75 }, categorie: 'composant', palier: 4 },
+  // Pièces des Ateliers de Port-Fanal (src/data/usine.ts) : se posent sur la grille du quartier des Ateliers.
+  { id: 'tapis_roulant', nom: 'Tapis roulant', desc: 'Une bande de caoutchouc sur des rouleaux d’acier. Pose-le dans les Ateliers : il porte ce qu’on lui donne, case après case.', icone: 315, recolor: { couleur: '#4a4752', force: 0.8 }, categorie: 'machine', palier: 3 },
+  { id: 'foreuse', nom: 'Foreuse', desc: 'Posée sur un filon des Ateliers, elle en tire une matière toutes les deux secondes et la pousse devant elle.', icone: 163, recolor: { couleur: '#e0a040', force: 0.7, metal: true }, categorie: 'machine', palier: 3 },
+  { id: 'four_usine', nom: 'Four à briques', desc: 'Un four de briques et de tôle : argile, calcaire, sable, ferraille ou minerai y entrent, briques, chaux, verre, acier ou lingots en sortent.', icone: 66, categorie: 'machine', palier: 3 },
+  { id: 'presse', nom: 'Presse', desc: 'Elle aplatit et découpe l’acier : tôles, engrenages ou ressorts, au choix.', icone: 37, recolor: { couleur: '#7fa0c0', force: 0.8 }, categorie: 'machine', palier: 3 },
+  { id: 'trefileuse', nom: 'Tréfileuse', desc: 'Elle étire les lingots de cuivre en fil, mètre après mètre.', icone: 278, recolor: { couleur: '#c07a3a', force: 0.8 }, categorie: 'machine', palier: 3 },
+  { id: 'assembleuse', nom: 'Assembleuse', desc: 'Des bras patients qui assemblent : câbles, ampoules, mécanismes, moteurs, ciment, béton… et même des tapis roulants.', icone: 37, recolor: { couleur: '#6ac08a', force: 0.75 }, categorie: 'machine', palier: 4 },
+  { id: 'caisse_usine', nom: 'Caisse de quai', desc: 'Tout ce qui y entre file au stock des Ateliers, où tu le ramasses quand tu veux.', icone: 271, categorie: 'machine', palier: 3 },
+  { id: 'repartiteur', nom: 'Répartiteur', desc: 'Un carrefour de tapis : ce qui y entre repart tour à tour par chacune de ses autres sorties.', icone: 36, recolor: { couleur: '#e0c060', force: 0.7 }, categorie: 'machine', palier: 3 },
+  { id: 'tremie', nom: 'Trémie', desc: 'Un grand entonnoir de tôle sur pieds. Charge-la depuis ton sac : elle pousse ce qu’elle contient sur le tapis devant elle.', icone: 271, recolor: { couleur: '#9aa6b4', force: 0.8 }, categorie: 'machine', palier: 3 },
+
   // ─── Monnaie ───────────────────────────────────────────────────────
   { id: 'eclat', nom: 'Éclat de Lueur', desc: 'La Lueur rallumée par tes efforts de chaque jour. Gagné avec les quêtes, dépensé dans les chantiers.', icone: 5, categorie: 'monnaie', palier: 2 },
+  { id: 'sou', nom: 'Sou de Port-Fanal', desc: 'La monnaie de la ville. On en gagne à la Boutique et en portant le courrier de Cocotte ; on les dépense au Marché couvert, sur les chantiers de la ville et pour agrandir la réserve.', icone: 199, categorie: 'monnaie', palier: 2 },
 
   // ─── Reliques (4 par royaume, à collectionner) ─────────────────────
   { id: 'rel_miroir', nom: 'Miroir du gardien', desc: 'Il reflète le Bourg tel qu’il était.', icone: 177, recolor: { couleur: '#cfe7ff', force: 0.4 }, categorie: 'relique', palier: 4, royaume: 'bourg' },
@@ -180,6 +214,10 @@ export const RESSOURCES: Ressource[] = [
   { id: 'rel_aube', nom: 'Fragment d’aube', desc: 'Le premier lever de soleil, figé.', icone: 343, categorie: 'relique', palier: 4, royaume: 'astral' },
   { id: 'rel_soleil', nom: 'Petit soleil', desc: 'Il tient dans la main et ne brûle pas.', icone: 344, categorie: 'relique', palier: 4, royaume: 'astral' },
   { id: 'rel_crepuscule', nom: 'Fragment de crépuscule', desc: 'Le dernier coucher de soleil avant l’extinction.', icone: 345, categorie: 'relique', palier: 4, royaume: 'astral' },
+  { id: 'rel_ticket', nom: 'Ticket de tram doré', desc: 'Valable pour un aller simple vers « Terminus : Lueur ». Personne ne sait où c’est.', icone: 217, recolor: { couleur: '#f2c14e', force: 0.6 }, categorie: 'relique', palier: 4, royaume: 'ville' },
+  { id: 'rel_montre', nom: 'Montre à gousset', desc: 'Elle s’est arrêtée à l’heure exacte où la ville s’est éteinte. Elle repart quand on la remonte.', icone: 133, recolor: { couleur: '#e8c86a', force: 0.5 }, categorie: 'relique', palier: 4, royaume: 'ville' },
+  { id: 'rel_disque', nom: 'Disque de la fanfare', desc: 'Un vieux disque rayé : la fanfare de Port-Fanal jouait cet air à chaque bateau qui rentrait.', icone: 270, recolor: { couleur: '#2a2633', force: 0.9 }, categorie: 'relique', palier: 4, royaume: 'ville' },
+  { id: 'rel_cle_ville', nom: 'Clé de la ville', desc: 'Énorme, dorée, inutile : on la remettait aux héros. Elle n’ouvre aucune porte, mais toutes s’ouvrent devant elle.', icone: 186, recolor: { couleur: '#f2c14e', force: 0.7 }, categorie: 'relique', palier: 4, royaume: 'ville' },
 
   // ─── Équipement : des lumières qui ouvrent des passages ───
   { id: 'lanterne_esprits', nom: 'Lanterne des esprits', desc: 'Une lanterne de papier où brille un peu d’essence d’esprit. Sa lumière perce la brume la plus épaisse.', icone: 169, recolor: { couleur: '#c9b6ff', force: 0.6 }, categorie: 'equipement', palier: 3 },
@@ -386,5 +424,8 @@ export const RESSOURCES: Ressource[] = [
     return { id: r.id, nom: `Rune : ${r.nom}`, desc: r.desc, icone: r.symbole, categorie: 'rune' as const, palier: 4 as const };
   })),
 ];
+
+// Port-Fanal (v1.6) : les matières de la ville ont leur propre planche d'icônes (tools/ville.py).
+for (const r of RESSOURCES) if (r.id in ICONE_VILLE) r.ville = ICONE_VILLE[r.id as keyof typeof ICONE_VILLE];
 
 export const RESSOURCE: Record<string, Ressource> = Object.fromEntries(RESSOURCES.map((r) => [r.id, r]));

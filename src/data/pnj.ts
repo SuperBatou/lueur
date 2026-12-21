@@ -34,7 +34,12 @@ export type ObjectifSecondaire =
   | { type: 'braseros'; n: number }                             // braseros rallumés dans la Toundra
   | { type: 'pierres'; n: number }                              // pierres-étoiles rallumées dans la Plaine Astrale
   | { type: 'especes'; eau: 'etang' | 'glace' | 'mer'; n: number } // espèces pêchées dans une eau
-  | { type: 'victoire'; songe?: string; veille?: number };      // un songe gagné (n'importe lequel ou celui-ci), à cette Veille au moins
+  | { type: 'victoire'; songe?: string; veille?: number }       // un songe gagné (n'importe lequel ou celui-ci), à cette Veille au moins
+  | { type: 'usine'; ressource?: string; n: number }            // Port-Fanal : produits arrivés dans les caisses des Ateliers (depuis l'acceptation)
+  | { type: 'ventes'; n: number }                               // Port-Fanal : colis vendus à la Boutique (depuis l'acceptation)
+  | { type: 'courrier'; n: number }                             // Port-Fanal : tournées de Cocotte réussies (depuis l'acceptation)
+  | { type: 'reserve'; style: 'soignee'; colis: number }        // Port-Fanal : la réserve de la Boutique rangée avec soin, avec au moins ce nombre de colis
+  | { type: 'journee'; sous: number };                          // Port-Fanal : une journée de Boutique qui rapporte au moins ça
 
 export interface QueteSecondaire {
   id: string;
@@ -147,9 +152,19 @@ export const PNJS: Pnj[] = [
   },
 
   // ─── Prévus (sprites repérés, quêtes à écrire) ──────────────────────
-  { id: 'cocotte', nom: 'Cocotte', espece: 'poule postière', royaume: 'bourg', actif: false, desc: '', bavardages: [],
-    source: 'Sprout Lands, Characters/Free Chicken Sprites.png',
-    idees: ['Livraisons entre habitants (porter un objet d’un royaume à l’autre)', 'Le courrier des royaumes : lettres qui racontent l’histoire', 'Arrive avec le Port'] },
+  // v1.6 : Cocotte s'est installée à Port-Fanal, à la Poste de la Grand-Place (le courrier contre la montre).
+  {
+    id: 'cocotte', nom: 'Cocotte', espece: 'poule postière', royaume: 'ville', actif: true,
+    desc: 'Cocotte distribue le courrier de Port-Fanal depuis que le facteur est parti sur le dernier bateau. Elle connaît toutes les portes de la ville, compte les secondes en caquetant et n’a jamais perdu un colis. Presque jamais.',
+    visuel: { cle: 'pnj_cocotte', chemin: 'solaria/animaux/poule_rousse.png', l: 48, h: 48, feuille: [192, 192], repos: [4, 4, 4, 5, 4, 4, 6, 7, 4, 4], fps: 5 },
+    maison: 12,
+    bavardages: [
+      'Cot ! Un colis en retard, c’est un colis qui pleure.',
+      'Le plus court chemin, c’est la ligne droite. Sauf quand il y a une maison au milieu.',
+      'Le sac postal est devant la Poste. Prends-le quand tu veux : il y a toujours une tournée qui attend.',
+      'Les tanukis volent les timbres. Je le sais. Ils savent que je le sais.',
+    ],
+  },
   { id: 'tilio', nom: 'Tilio', espece: 'apprenti curieux', royaume: 'bourg', actif: false, desc: '', bavardages: [],
     source: 'Sprout Sorry pack, Tests/free_character_spritesheet_by-cupnooble.png',
     idees: ['Veut apprendre chaque métier : une quête de fabrication par station', 'Récompense : un plan de recette rare par station'] },
@@ -188,6 +203,44 @@ export const PNJS: Pnj[] = [
       'Le Tourbillon ? Il aspire les Ombres. Mets une Mine juste après, et regarde.',
       'Je ne grave pas, moi. Je trouve, j’échange, je fonds. Ysolde grave ; moi, je voyage.',
       'Une rune qui dort dans un sac, c’est une rune triste. Revends-la-moi, ou donne-lui une case.',
+    ],
+  },
+  // ─── Port-Fanal (v1.6) ──────────────────────────────────────────────
+  {
+    id: 'margot', nom: 'Margot', espece: 'humaine, mécanicienne des Ateliers', royaume: 'ville', actif: true,
+    desc: 'Margot a grandi dans le quartier des Ateliers, entre les courroies et les sifflets. Quand la longue nuit a tout arrêté, elle est restée pour graisser les machines endormies, une par une, au cas où. Elle parle aux foreuses comme à de vieilles juments.',
+    visuel: { cle: 'pnj_margot', chemin: 'habitants/margot.png', l: 48, h: 48, feuille: [288, 48], repos: [0, 1, 2, 3, 4, 5], tete: [13, 13, 22], fps: 6 },
+    maison: 10,
+    bavardages: [
+      'Un tapis qui pointe vers une machine la nourrit. Une machine pousse ce qu’elle fabrique devant elle. Le reste, c’est de la patience.',
+      'Une foreuse sans filon, c’est un presse-papier très cher.',
+      'Les Ateliers tournent même quand tu dors. Moi, par contre, je dors.',
+      'Mets une caisse de quai au bout de ta chaîne, sinon tout s’entasse et plus rien ne bouge.',
+      'Le répartiteur envoie à tour de rôle devant, à gauche et à droite. Pratique pour nourrir deux fours avec une seule foreuse.',
+    ],
+  },
+  {
+    id: 'hortense', nom: 'Hortense', espece: 'humaine, ancienne marchande de la Grand-Place', royaume: 'ville', actif: true,
+    desc: 'Hortense a tenu la plus belle boutique de la Grand-Place pendant quarante ans. Elle devine d’un coup d’œil ce qu’un client est prêt à payer, et elle a un avis sur la façon de ranger une réserve. Un avis très, très précis.',
+    visuel: { cle: 'pnj_hortense', chemin: 'habitants/hortense.png', l: 48, h: 48, feuille: [288, 48], repos: [0, 1, 2, 3, 4, 5], tete: [13, 13, 22], fps: 5 },
+    maison: 11,
+    bavardages: [
+      'Une réserve rangée, c’est une réserve qui vend. Les colis d’une même famille aiment se toucher.',
+      'Regarde le visage du client avant qu’il ouvre la bouche. Ravi ? Tu vends trop bas. Fâché ? Trop haut.',
+      'Les chineurs adorent le désordre. Les chapardeurs aussi, d’ailleurs.',
+      'Une lampe près de la porte de la réserve, et tes étals se regarnissent deux fois plus vite.',
+      'Lis la Gazette de Léo chaque matin : ce qui est à la mode se vend une fois et demie plus cher.',
+    ],
+  },
+  {
+    id: 'leo', nom: 'Léo', espece: 'humain, crieur de la Gazette', royaume: 'ville', actif: true,
+    desc: 'Léo crie la Gazette de Port-Fanal à chaque coin de rue, même quand personne ne l’écoute. Il sait tout avant tout le monde : ce qui se vend, ce qui se porte, et qui a vu un tanuki sur les toits.',
+    visuel: { cle: 'pnj_leo', chemin: 'habitants/leo.png', l: 48, h: 48, feuille: [288, 48], repos: [0, 1, 2, 3, 4, 5], tete: [13, 13, 22], fps: 6 },
+    maison: 13,
+    bavardages: [
+      'Demandez la Gazette ! Le Lumen est revenu, et il a ramené un lapin !',
+      'Les tanukis des toits gardent des étincelles dans leur fourrure. Approche doucement, avec un peu de souffle.',
+      'Le café de mon oncle rouvrira quand la Centrale tournera. En attendant, je crie.',
     ],
   },
 ];
@@ -461,6 +514,119 @@ export const QUETES_SECONDAIRES: QueteSecondaire[] = [
     rappel: 'Découvrir 220 matières dans le Codex',
     merci: 'L’atlas de l’archipel ! Je l’enverrai par le prochain bateau : bientôt, tout le monde saura que les îles se sont réveillées. Et que c’est grâce à toi.',
     objectif: { type: 'codex', n: 220 }, recompense: { eclat: 60, cristal_lueur: 4, lingot_lueur: 1 },
+  },
+  {
+    id: 'elise_fanal', pnj: 'elise', titre: 'La maison de grand-mère', apres: 'elise_arrivee', prerequis: { type: 'royaume', royaume: 'ville' },
+    demande: 'Tu es allé à Port-Fanal ! Ma grand-mère y a vécu après la longue nuit, au-dessus de la Poste. Elle écrivait des lettres qu’elle n’envoyait jamais. Si tu portes le courrier de Cocotte, demande-lui s’il en reste… Trois tournées, et elle te fera confiance.',
+    rappel: 'Réussir 3 tournées du courrier de Cocotte, à Port-Fanal',
+    merci: 'Une lettre de grand-mère, adressée « à celui qui rallumera le phare ». Elle savait. Je ne sais pas comment, mais elle savait.',
+    objectif: { type: 'courrier', n: 3 }, recompense: { eclat: 20, sou: 120 },
+  },
+  // ─── Port-Fanal (v1.6) : Margot, Hortense, Cocotte et Léo ───
+  {
+    id: 'margot_grille', pnj: 'margot', titre: 'La grille rouillée', prerequis: { type: 'chantier', chantier: 'entrepot', etape: 1 },
+    demande: 'Toi, tu sais réparer, ça se voit. La grille des Ateliers est rouillée jusqu’à l’âme : apporte-moi six barres d’acier de ta Fonderie et dix planches pour les cales, et je la remets d’aplomb pour le jour où tu rouvriras le Bureau.',
+    rappel: 'Apporter 6 aciers et 10 planches à Margot',
+    merci: 'Elle grince encore, mais elle tourne ! Garde ça : deux engrenages, ça finit toujours par servir.',
+    objectif: { type: 'livrer', objets: { acier: 6, planche: 10 } }, recompense: { sou: 120, engrenage: 2 },
+  },
+  {
+    id: 'margot_acier', pnj: 'margot', titre: 'L’acier qui roule', apres: 'margot_grille', prerequis: { type: 'chantier', chantier: 'ateliers', etape: 1 },
+    demande: 'Une foreuse sur la ferraille, une autre sur le charbon, les deux tapis vers le même four réglé sur l’acier… et une caisse au bout. Fais arriver vingt barres dans les caisses, et je te prête ma presse.',
+    rappel: 'Faire arriver 20 aciers dans les caisses des Ateliers',
+    merci: 'Deux matières pour une seule machine : tu as compris le principe ! Voilà la presse, elle fait des tôles, des engrenages ou des ressorts.',
+    objectif: { type: 'usine', ressource: 'acier', n: 20 }, recompense: { presse: 1, sou: 200 },
+  },
+  {
+    id: 'margot_cuivre', pnj: 'margot', titre: 'Le fil de cuivre', apres: 'margot_acier',
+    demande: 'La Centrale aura besoin de kilomètres de fil. Une foreuse sur la veine de cuivre, un four pour les lingots, une tréfileuse pour le fil. Quarante bobines, et je te donne mon assembleuse.',
+    rappel: 'Faire arriver 40 fils de cuivre dans les caisses des Ateliers',
+    merci: 'Trois machines à la file sans un seul bouchon. Je n’aurais pas fait mieux. Enfin, si, mais pas de beaucoup.',
+    objectif: { type: 'usine', ressource: 'fil_cuivre', n: 40 }, recompense: { assembleuse: 1, sou: 300 },
+  },
+  {
+    id: 'margot_moteur', pnj: 'margot', titre: 'Le cœur qui ronronne', apres: 'margot_cuivre',
+    demande: 'Mécanismes, tôles, câbles : un moteur, c’est toute une usine dans une boîte. Apporte-m’en deux. Le premier pour la Centrale, le second… pour que je l’écoute ronronner.',
+    rappel: 'Apporter 2 moteurs à Margot',
+    merci: 'Écoute-le. Non, vraiment, écoute. C’est le plus beau bruit de Port-Fanal depuis la longue nuit.',
+    objectif: { type: 'livrer', objets: { moteur: 2 } }, recompense: { sou: 800, fragment_runique: 2, etincelle: 4 },
+  },
+  {
+    id: 'hortense_vitrine', pnj: 'hortense', titre: 'La vitrine rallumée', prerequis: { type: 'chantier', chantier: 'boutique', etape: 1 },
+    demande: 'Ma vieille boutique rouvre ! Écoute bien : un colis dans la réserve, un colis sur l’étal, un prix sur l’étiquette. Ouvre la porte, regarde les visages, et vends-moi cinq colis. Ensuite, on parlera rangement.',
+    rappel: 'Vendre 5 colis à la Boutique',
+    merci: 'Cinq ! Et tu as vu leur tête quand le prix est juste ? C’est ça, le commerce. Le reste, c’est de la comptabilité.',
+    objectif: { type: 'ventes', n: 5 }, recompense: { sou: 100, papier: 10 },
+  },
+  {
+    id: 'hortense_rangement', pnj: 'hortense', titre: 'Une réserve soignée', apres: 'hortense_vitrine',
+    demande: 'Ta réserve ressemble à mon grenier. Range-la : les familles ensemble, les accords qui se touchent (le bois contre le métal, les herbes contre les vivres…). Huit colis au moins, et une réserve « soignée », s’il te plaît. Les bourgeoises le sentent depuis la rue.',
+    rappel: 'Ranger la réserve avec soin (style « soignée », 8 colis au moins)',
+    merci: 'Ah, ça ! Chaque chose à sa place. Tu verras : les clientes qui paient bien vont arriver, et les chapardeurs vont bouder.',
+    objectif: { type: 'reserve', style: 'soignee', colis: 8 }, recompense: { sou: 250 },
+  },
+  {
+    id: 'hortense_journee', pnj: 'hortense', titre: 'Une belle journée', apres: 'hortense_rangement',
+    demande: 'Une bonne marchande se juge à ses grandes journées. Fais-moi une journée à six cents sous : la mode de la Gazette, les bons prix, des étals bien garnis.',
+    rappel: 'Gagner 600 sous en une journée de Boutique',
+    merci: 'Six cents ! De mon temps, c’était une journée de fête. Tu as le coup d’œil.',
+    objectif: { type: 'journee', sous: 600 }, recompense: { sou: 300, gemme_taillee: 2 },
+  },
+  {
+    id: 'hortense_cent', pnj: 'hortense', titre: 'La meilleure boutique du port', apres: 'hortense_journee',
+    demande: 'Cent colis vendus, et je te cède mon vieux carnet de commandes. Il n’y a pas de secret : des étals pleins, une réserve rangée, et le sourire.',
+    rappel: 'Vendre 100 colis à la Boutique',
+    merci: 'Cent ! La Grand-Place n’avait pas vu ça depuis quarante ans. La boutique est à toi, pour de bon.',
+    objectif: { type: 'ventes', n: 100 }, recompense: { sou: 1000, gemme_taillee: 4 },
+  },
+  {
+    id: 'cocotte_tournee', pnj: 'cocotte', titre: 'Le sac qui déborde',
+    demande: 'Cot cot ! Tu as des jambes, toi ! Le sac postal déborde depuis la longue nuit. Fais-moi une tournée : trois colis, trois portes, et pas de flânerie. Le sac est devant la Poste.',
+    rappel: 'Réussir une tournée de courrier (le sac postal, devant la Poste)',
+    merci: 'Trois colis, trois portes, pas une plume de travers ! Te voilà facteur de Port-Fanal. Cot.',
+    objectif: { type: 'courrier', n: 1 }, recompense: { sou: 60, papier: 10 },
+  },
+  {
+    id: 'cocotte_facteur', pnj: 'cocotte', titre: 'Le facteur du quai', apres: 'cocotte_tournee',
+    demande: 'Les habitants reviennent peu à peu, et ils écrivent ! Cinq tournées réussies, et je te donne ma casquette de facteur. Enfin, une copie. La mienne, je la garde.',
+    rappel: 'Réussir 5 tournées de courrier',
+    merci: 'Cinq tournées ! Tu cours presque aussi vite que moi quand il pleut.',
+    objectif: { type: 'courrier', n: 5 }, recompense: { sou: 150, encre: 4 },
+  },
+  {
+    id: 'cocotte_lettres', pnj: 'cocotte', titre: 'Papier, encre et cire', apres: 'cocotte_facteur',
+    demande: 'Plus d’enveloppes ! Plus de cire ! Plus rien ! Apporte-moi trente feuilles de papier, six encres et six cires, que je puisse cacheter les lettres comme il faut.',
+    rappel: 'Apporter 30 papiers, 6 encres et 6 cires à Cocotte',
+    merci: 'Des lettres cachetées à la cire, comme avant ! Port-Fanal redevient une vraie ville.',
+    objectif: { type: 'livrer', objets: { papier: 30, encre: 6, cire: 6 } }, recompense: { sou: 250, eclat: 15 },
+  },
+  {
+    id: 'cocotte_express', pnj: 'cocotte', titre: 'Le courrier express', apres: 'cocotte_lettres',
+    demande: 'Quinze tournées, et ton nom sera gravé sur la boîte aux lettres de la Poste. Juste en dessous du mien. En plus petit.',
+    rappel: 'Réussir 15 tournées de courrier',
+    merci: 'Ton nom est sur la boîte ! En plus petit, comme promis. Cot cot cot !',
+    objectif: { type: 'courrier', n: 15 }, recompense: { sou: 500, fragment_runique: 1 },
+  },
+  {
+    id: 'leo_tanukis', pnj: 'leo', titre: 'Les tanukis des toits',
+    demande: 'Scoop ! Des tanukis sur les toits de la ville, et personne n’a réussi à les approcher. Apaise-en quatre, et je fais ma une avec toi !',
+    rappel: 'Apaiser 4 tanukis des toits',
+    merci: '« Un lapin apprivoise les tanukis de Port-Fanal » ! Ça va se vendre comme des petits pains.',
+    objectif: { type: 'apaiser', n: 4, creature: 'tanuki' }, recompense: { sou: 80, etincelle: 2 },
+  },
+  {
+    id: 'leo_papier', pnj: 'leo', titre: 'La Gazette du matin', apres: 'leo_tanukis',
+    demande: 'La Gazette ne paraît plus faute de papier. Quarante feuilles et huit encres, et elle reparaîtra chaque matin… avec la matière à la mode du jour. Ta Boutique va adorer.',
+    rappel: 'Apporter 40 papiers et 8 encres à Léo',
+    merci: 'Elle sort ce soir ! Regarde la une chaque jour : ce qui est à la mode se vend une fois et demie plus cher.',
+    objectif: { type: 'livrer', objets: { papier: 40, encre: 8 } }, recompense: { sou: 200, eclat: 10 },
+  },
+  {
+    id: 'leo_lumiere', pnj: 'leo', titre: 'La une du siècle', apres: 'leo_papier', prerequis: { type: 'chantier', chantier: 'centrale', etape: 3 },
+    demande: 'Port-Fanal est rallumée ! Il me faut une photo pour la une : dix ampoules pour le flash, et toute la ville sur la Grand-Place.',
+    rappel: 'Apporter 10 ampoules à Léo',
+    merci: '« PORT-FANAL BRILLE DE NOUVEAU » ! En lettres grandes comme ça. Merci, Allumeur.',
+    objectif: { type: 'livrer', objets: { ampoule: 10 } }, recompense: { sou: 600, eclat: 30 },
   },
 ];
 export const QUETE_SECONDAIRE: Record<string, QueteSecondaire> = Object.fromEntries(QUETES_SECONDAIRES.map((q) => [q.id, q]));

@@ -86,12 +86,16 @@ async function charger(url: string) {
   return im;
 }
 
-export async function preparerIcones(urlPlanche: string, urlRetro: string, urlMeubles: string, urlOcean: string, urlMeublesAube: string) {
-  const [shikashi, retro, meubles, ocean, aube] = await Promise.all([charger(urlPlanche), charger(urlRetro), charger(urlMeubles), charger(urlOcean), charger(urlMeublesAube)]);
+export async function preparerIcones(urlPlanche: string, urlRetro: string, urlMeubles: string, urlOcean: string, urlMeublesAube: string, urlVille: string) {
+  const [shikashi, retro, meubles, ocean, aube, ville] = await Promise.all([
+    charger(urlPlanche), charger(urlRetro), charger(urlMeubles), charger(urlOcean), charger(urlMeublesAube), charger(urlVille),
+  ]);
   const S = (index: number): [HTMLImageElement, number, number, number] =>
     [shikashi, (index % COLONNES) * 32, Math.floor(index / COLONNES) * 32, 32];
   for (const r of RESSOURCES) {
     if (r.categorie === 'rune' && runeDe(r.id)) { ICONES.set(r.id, iconeRune(shikashi, r.id)); continue; }
+    // Port-Fanal (v1.6) : sa planche passe avant tout le reste, sans recoloriage (les icônes sont déjà dans leur couleur).
+    if (r.ville !== undefined) { ICONES.set(r.id, decouper([ville, (r.ville % COLONNES) * 32, Math.floor(r.ville / COLONNES) * 32, 32])); continue; }
     const source: [HTMLImageElement, number, number, number] = r.meuble !== undefined ? (r.meuble >= 100 ? [aube, (r.meuble - 100) * 32, 0, 32] : [meubles, r.meuble * 32, 0, 32])
       : r.ocean ? [ocean, r.ocean[1] * 16, r.ocean[0] * 16, 16]
       : r.retro ? [retro, r.retro[1] * 16, r.retro[0] * 16, 16] : S(r.icone);

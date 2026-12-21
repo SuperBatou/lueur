@@ -43,3 +43,12 @@
 
 ## Royaumes étendus (v0.8)
 `public/assets/etendu/` est dérivé par `tools/etendu.py` de sprites déjà présents (Sprout Lands, World of Solaria, pack HUGE de s4m_ur4i), recolorés : mêmes licences que leurs sources. Les ailes du moulin (`ailes.png`) viennent du moulin de World of Solaria ; les meubles de l’Aube (`meubles.png`, `meubles_icones.png`) sont des meubles du jeu recolorés.
+
+## Port-Fanal (v1.6)
+`public/assets/ville/`, `public/assets/icones/ville.png` et `public/assets/habitants/leo.png` sont découpés, recolorés et assemblés par `tools/ville.py` à partir des packs bruts rangés dans `assets-ville/` (liste et licences : `assets-ville/LISEZMOI.md`). Aucun outil d’IA ne touche ces fichiers.
+- **World of Solaria** (Jamie Brownhill), même licence que plus haut : Exteriors 10d (`Old_West`, `Beach`, `Marketplace`, `Exteriors` : bâtiments, enseignes sans leurs mots anglais, décors de rue, quai, le Lumen), Interiors 03a (meubles de la salle de vente de la Boutique, `ville/boutique.png`), Farm & Craft 01 (machines et caisses des Ateliers), Sprites 07e (les passants et clients « Old », le tanuki ; Léo vient de Chris, « New »), Icon Collection 02 (icônes des nouvelles matières).
+- **Ultimate RPG Icon Pack** (Penzilla) : tas de ferraille et clous de la Casse, quelques icônes de matières (`Metal`, `MineralsGrass`). Pas de fichier de licence dans l’archive : conditions de la page d’achat.
+- **Time Fantasy Icons** (finalbossblues) : l’icône du mécanisme et quelques matières. Licence Time Fantasy du site d’origine.
+- Margot et Hortense sont repeintes depuis Charlie et Zoé (World of Solaria) par `tools/habitants.py` ; Cocotte est la poule rousse des animaux Solaria déjà utilisés au Bourg.
+- Les tapis roulants, le répartiteur, les filons des Ateliers, les marquages au sol et les voiles du Lumen sont dessinés pixel par pixel dans `tools/ville.py`. Les 67 bruitages et les musiques des Songes, la clochette et la caisse de la Boutique sont synthétisés en WebAudio (`src/son/`).
+- `assets-ville/` contient aussi TinyTileTown, Sprout Lands Village pack, raou et Pangea, qui ne servent pas (encore) dans le jeu. Plusieurs de ces licences interdisent de redistribuer les fichiers bruts : Benjamin a choisi de les garder dans le dépôt public, comme les autres packs.

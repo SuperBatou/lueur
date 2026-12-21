@@ -10,6 +10,7 @@ import { aleatoire, hacher } from '../jeu/outils.ts';
 import { BRASERO, LAC } from '../data/givre.ts';
 import { MAREE } from '../data/rivage.ts';
 import { PIERRE_ETOILE } from '../data/astral.ts';
+import { genererVille, type CarteVille } from './ville-carte.ts';
 
 export interface ObjetCarte { gisement: Gisement; tx: number; ty: number; index: number }
 export interface PortailCarte { vers: RoyaumeId; tx: number; ty: number }
@@ -53,6 +54,13 @@ export interface Carte {
   /** Rivage : l'estran (1 = sable découvert à marée basse) et le ponton de pêche, de la plage vers le large. */
   estran?: Uint8Array;
   pontonMer?: { tx: number; ty: number }[];
+  /**
+   * Bourg (v1.6) : le quai du Lumen, sous le Port. Colonnes x0 et x1 ; de la rangée y0 jusqu'à `mer` (exclue), un chemin
+   * sur la terre ; de `mer` à y1, une jetée de planches sur l'eau. Le Lumen mouille au bout (milieu bx, quille sous by).
+   */
+  quaiLumen?: { x0: number; x1: number; y0: number; mer: number; y1: number; bx: number; by: number };
+  /** Port-Fanal (v1.6) : la ville dessinée à la main (src/monde/ville-carte.ts). */
+  ville?: CarteVille;
 }
 
 // Gabarit commun à tous les sols Sprout Lands « Grass_Tile_Layers » (11 colonnes, version falaise).
@@ -72,6 +80,7 @@ export const PORTAILS_BOURG: { vers: RoyaumeId; dx: number; dy: number }[] = [
 
 /** `etendu` : la grande version de l'île, une fois la Lueur rallumée (autre graine, gisements et décors en plus). */
 export function genererCarte(royaume: RoyaumeId, graine: number, etendu = false): Carte {
+  if (royaume === 'ville') return genererVille(graine);
   const def = ROYAUMES.find((r) => r.id === royaume)!;
   const { l, h } = etendu ? def.etendu.taille : def.taille;
   const rng = aleatoire(hacher(`${graine}:${royaume}${etendu ? ':etendu' : ''}`));
@@ -120,7 +129,7 @@ export function genererCarte(royaume: RoyaumeId, graine: number, etendu = false)
   if (royaume === 'bourg') {
     reserver(cx - 9, cy - 8, 19, 18);
     for (const c of CHANTIERS) {
-      if (!present(c)) continue;
+      if (!present(c) || (c.royaume ?? 'bourg') !== 'bourg') continue; // les chantiers de Port-Fanal sont dans la ville
       const tx = cx + c.position.x, ty = cy + c.position.y;
       chantiers.push({ id: c.id, tx, ty });
       const w = Math.ceil(c.sprite.l / 16), hh = Math.ceil((c.sprite.h - (c.sprite.pied ?? 0)) / 16);
@@ -523,6 +532,21 @@ export function genererCarte(royaume: RoyaumeId, graine: number, etendu = false)
     clairieres.push({ passage: p, x0, y0, l: L, h: H, porte, coffre, objets: interieur });
   });
 
+  // Bourg (v1.6) : sous le Port, le chemin jusqu'à la mer et la jetée du Lumen (sans hasard : rien d'autre ne bouge).
+  // Monde ne les trace qu'une fois la cale de radoub bâtie ; aucune maisonnette ne doit s'y poser (étape 9).
+  let quaiLumen: Carte['quaiLumen'];
+  const port = royaume === 'bourg' ? chantiers.find((c) => c.id === 'port') : undefined;
+  if (port) {
+    const x0 = port.tx, x1 = port.tx + 1;
+    let y = port.ty + 1;
+    while (y < h - 3 && (estTerre(x0, y) || estTerre(x1, y))) y++;
+    // Le Lumen s'amarre trois rangs sous le bout de la jetée : on garde sa coque dans la carte (sinon le bas du bateau est coupé).
+    const y1 = Math.min(y + 2, h - 3);
+    quaiLumen = { x0, x1, y0: port.ty + 1, mer: y, y1, bx: x1, by: y1 + 3 };
+  }
+  const surLeQuai = (x0: number, y0: number, x1: number, y1: number) =>
+    !!quaiLumen && x1 >= quaiLumen.x0 - 1 && x0 <= quaiLumen.x1 + 1 && y1 >= quaiLumen.y0 && y0 <= quaiLumen.y1;
+
   // 9. Maisonnettes des habitants actifs (graine à part ; on libère leur terrain comme pour les clairières).
   const maisons: Carte['maisons'] = [];
   for (const p of PNJS.filter((x) => x.actif && x.royaume === royaume && x.maison !== undefined)) {
@@ -549,7 +573,16 @@ export function genererCarte(royaume: RoyaumeId, graine: number, etendu = false)
     }
     if (!places.length) continue;
     places.sort((a, b) => a.d - b.d);
-    const { x0, y0 } = places[Math.floor(rp.suivant() * Math.min(5, places.length))];
+    // Le chemin du Lumen reste libre : seule une maisonnette tirée dessus est reposée ailleurs (les autres ne bougent pas).
+    const tirage = rp.suivant();
+    const gene = (c: { x0: number; y0: number }) => surLeQuai(c.x0 - M, c.y0 - M, c.x0 + W + M - 1, c.y0 + H + M - 1);
+    let choix = places[Math.floor(tirage * Math.min(5, places.length))];
+    if (gene(choix)) {
+      const permises = places.filter((c) => !gene(c));
+      if (!permises.length) continue;
+      choix = permises[Math.floor(tirage * Math.min(5, permises.length))];
+    }
+    const { x0, y0 } = choix;
     const dedans = (x: number, y: number) => x >= x0 - M && x < x0 + W + M && y >= y0 - M && y < y0 + H + M;
     for (let k = objets.length - 1; k >= 0; k--) {
       const o = objets[k];
@@ -637,7 +670,7 @@ export function genererCarte(royaume: RoyaumeId, graine: number, etendu = false)
     for (let k = decors.length - 1; k >= 0; k--) if (surChemin(decors[k].tx, decors[k].ty, decors[k].decor.sprite.largeur)) decors.splice(k, 1);
   }
 
-  return { l, h, terre, tuiles, objets, portails, chantiers, creatures, depart: { tx: cx, ty: cy + 4 }, esprit, decors, clairieres, maisons, chemins, maisonJoueur, etang, place, glace, lac, braseros, pierres, estran, pontonMer };
+  return { l, h, terre, tuiles, objets, portails, chantiers, creatures, depart: { tx: cx, ty: cy + 4 }, esprit, decors, clairieres, maisons, chemins, maisonJoueur, etang, place, glace, lac, braseros, pierres, estran, pontonMer, quaiLumen };
 }
 
 /** File de priorité (tas binaire) pour tracer les chemins du Bourg. */

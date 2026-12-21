@@ -34,8 +34,11 @@ import { entrees } from '../entrees.ts';
 import { NavigationManette } from './navigation.ts';
 import { Tactile, pleinEcran, pleinEcranPossible, type PreferenceTactile } from './tactile.ts';
 import { adapterInvite, adapterTexte, geste, glyphe, nomBouton, touche } from './touches.ts';
+import { VilleUI, estPanneauVille, type OngletBoutique, type PanneauVille } from './ville-ui.ts';
+import { OBJETS_VILLE } from '../data/ville-planche.ts';
 
-type Panneau = 'sac' | 'carnet' | 'quetes' | 'codex' | 'profil' | 'songes' | 'atelier' | 'runier' | 'abysse' | 'offrandes' | 'options' | 'echoppe' | 'maison' | 'pecheur' | 'mines' | 'moulin' | `chantier:${string}`;
+type Panneau = 'sac' | 'carnet' | 'quetes' | 'codex' | 'profil' | 'songes' | 'atelier' | 'runier' | 'abysse' | 'offrandes' | 'options' | 'echoppe' | 'maison' | 'pecheur' | 'mines' | 'moulin' | `chantier:${string}`
+  | PanneauVille;
 type FiltreSac = 'tout' | 'matieres' | 'fabrique' | 'outils' | 'meubles' | 'arcanes' | 'collections';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -46,14 +49,14 @@ const pct = (f: number) => `${Math.floor(f * 100)} %`;
 
 const ORDRE_CATEGORIES: [Categorie, string][] = [
   ['outil', 'Outils'], ['equipement', 'Équipement'], ['bois', 'Bois'], ['mineral', 'Minéraux'], ['vegetal', 'Végétaux'], ['animal', 'Produits animaux'], ['essence', 'Essences'],
-  ['raffine', 'Objets raffinés'], ['composant', 'Composants'], ['tisane', 'Tisanes'], ['cle', 'Clés de portail'],
+  ['raffine', 'Objets raffinés'], ['composant', 'Composants'], ['machine', 'Pièces des Ateliers'], ['tisane', 'Tisanes'], ['cle', 'Clés de portail'],
   ['collection', 'Collections'], ['relique', 'Reliques'], ['monnaie', 'Monnaie'],
 ];
 
 const FILTRES_SAC: { id: FiltreSac; nom: string; categories: Categorie[] }[] = [
   { id: 'tout', nom: 'Tout', categories: [] },
   { id: 'matieres', nom: 'Matières', categories: ['bois', 'mineral', 'vegetal', 'animal', 'essence', 'songe'] },
-  { id: 'fabrique', nom: 'Fabriqué', categories: ['raffine', 'composant', 'tisane', 'cle'] },
+  { id: 'fabrique', nom: 'Fabriqué', categories: ['raffine', 'composant', 'tisane', 'cle', 'machine'] },
   { id: 'outils', nom: 'Outils', categories: ['outil', 'equipement'] },
   { id: 'meubles', nom: 'Meubles', categories: ['meuble'] },
   { id: 'arcanes', nom: 'Arcanes', categories: ['arcane', 'rune'] },
@@ -62,7 +65,7 @@ const FILTRES_SAC: { id: FiltreSac; nom: string; categories: Categorie[] }[] = [
 const NOM_CATEGORIE: Record<Categorie, string> = {
   bois: 'Bois', mineral: 'Minéral', vegetal: 'Végétal', animal: 'Produit animal', essence: 'Essence', raffine: 'Objet raffiné',
   composant: 'Composant', tisane: 'Tisane', cle: 'Clé de portail', outil: 'Outil', equipement: 'Équipement', meuble: 'Meuble',
-  arcane: 'Équipement des Songes', songe: 'Matière des Songes', relique: 'Relique', collection: 'Collection', monnaie: 'Monnaie', rune: 'Rune du bâton',
+  arcane: 'Équipement des Songes', songe: 'Matière des Songes', relique: 'Relique', collection: 'Collection', monnaie: 'Monnaie', rune: 'Rune du bâton', machine: 'Pièce des Ateliers',
 };
 
 /** D'où vient chaque objet et à quoi il sert : calculé une fois depuis les données. */
@@ -146,6 +149,8 @@ export class UI implements Interface {
   private inviteRendue = '';
   /** Les actions sans retour (tout recommencer, oublier des talents) demandent un second appui dans les 4 secondes. */
   private aConfirmer: { cle: string; fin: number } | null = null;
+  /** v1.6 : les panneaux de Port-Fanal (Ateliers, machines, Boutique, Bazar). */
+  private villeUI: VilleUI;
 
   constructor(private jeu: Jeu, private son: (cle: string, v?: number) => void) {
     this.ciel = new CielUI(jeu, son);
@@ -163,6 +168,7 @@ export class UI implements Interface {
     new GestesAtelier($('#panneau'), () => (this.panneau === 'atelier' && this.ongletAtelier === 'baton' ? this.modeleBourg() : null),
       () => this.uiAtelier, () => { this.son('bip_1', 0.25); this.rendrePanneau(); });
     $('#dialogue').addEventListener('click', () => this.fermerDialogue());
+    this.villeUI = new VilleUI(jeu, son, () => this.rendrePanneau(), (t, i) => this.toast(t, i, 'info'), () => this.panneau);
     window.addEventListener('keydown', (e) => this.surTouche(e));
     // La manette dans les panneaux, et les commandes tactiles (cachées dès qu'une fenêtre s'ouvre).
     this.navigation = new NavigationManette(this, this.ciel);
@@ -232,6 +238,29 @@ export class UI implements Interface {
   ouvrirChantier(id: string) { this.ouvrir(`chantier:${id}`); }
   ouvrirEchoppe() { this.ouvrir('echoppe'); }
   ouvrirMoulin() { this.jeu.majAutomates(); this.ouvrir('moulin'); }
+  /** Port-Fanal (v1.6) : le tableau des Ateliers, une machine ou une trémie (en cases du quartier), la Boutique, le Bazar. */
+  ouvrirVille(p: PanneauVille, o?: { x: number; y: number } | { onglet: OngletBoutique; etal?: number }) {
+    if (p === 'machine' || p === 'tremie') this.villeUI.piece = o && 'x' in o ? o : null;
+    if (p === 'boutique' && o && 'onglet' in o) this.villeUI.ouvrirSur(o.onglet, o.etal);
+    this.ouvrir(p);
+  }
+  /** La traversée du Lumen : l'écran s'assombrit, deux lignes passent, un petit bateau file sur les vagues. */
+  async traversee(lignes: readonly string[], duree: number) {
+    this.fermer();
+    await this.fondu();
+    document.getElementById('traversee')?.remove();
+    const el = document.createElement('div');
+    el.id = 'traversee';
+    el.innerHTML = `<div class="mer"><div class="bateau"></div></div>${lignes.map((l, k) => `<p style="animation-delay:${0.25 + k * 1.1}s">${echapper(l)}</p>`).join('')}`;
+    el.style.setProperty('--duree', `${duree}ms`);
+    // Le Lumen est pris dans la planche des objets de la ville, là où tools/ville.py l'a rangé.
+    const [lx, ly, ll, lh] = OBJETS_VILLE.lumen;
+    const bateau = el.querySelector<HTMLElement>('.bateau')!;
+    Object.assign(bateau.style, { backgroundPosition: `-${lx}px -${ly}px`, width: `${ll}px`, height: `${lh}px` });
+    document.body.appendChild(el);
+    this.son('flute_2', 0.5);
+    await new Promise<void>((r) => setTimeout(r, duree));
+  }
   ouvrirMaison() { this.ouvrir('maison'); }
   ouvrirRunier() { this.ouvrir('runier'); }
   private eauPeche: EauId = 'etang';
@@ -307,7 +336,11 @@ export class UI implements Interface {
     $('#fondu').classList.add('noir');
     return new Promise<void>((r) => setTimeout(r, 450));
   }
-  apparition() { $('#fondu').classList.remove('noir'); }
+  apparition() {
+    $('#fondu').classList.remove('noir');
+    const t = document.getElementById('traversee');
+    if (t) { t.classList.add('sortie'); setTimeout(() => t.remove(), 500); }
+  }
 
   // ─── Panneaux ───────────────────────────────────────────────────────
   private basculer(p: Panneau) {
@@ -327,6 +360,7 @@ export class UI implements Interface {
   }
 
   private fermer() {
+    if (this.panneau && estPanneauVille(this.panneau)) this.villeUI.fermer();
     this.panneau = null;
     this.presPierre = null;
     $('#panneau').classList.add('cache');
@@ -346,6 +380,7 @@ export class UI implements Interface {
       return;
     }
     if (e.key === 'Escape' && document.getElementById('menu-contextuel')) { this.fermerMenuContextuel(); return; }
+    if (this.panneau && this.villeUI.touche(e)) return;
     const k = e.key.toLowerCase();
     const raccourcis: Record<string, Panneau> = { i: 'sac', c: 'carnet', j: 'quetes', k: 'codex', p: 'profil', n: 'songes', b: 'atelier', o: 'offrandes' };
     if (raccourcis[k]) this.basculer(raccourcis[k]);
@@ -382,18 +417,30 @@ export class UI implements Interface {
       const nom = x.id === 'inspiration' ? 'Inspiration (+50 % XP)' : RESSOURCE[x.id]?.nom ?? x.id;
       return `<span class="effet" title="${echapper(nom)}">${ic(x.id === 'inspiration' ? 'inspiration' : x.id)}${min} min</span>`;
     }).join('');
+    // À Port-Fanal, la jauge est celle de la ville (ses chantiers à elle) et les sous s'affichent.
+    const enVille = e.royaume === 'ville';
+    const avecSous = enVille || j.a('sou') > 0;
+    const jaugeLueur = enVille
+      ? `<div class="jauge" title="Chaque étape de chantier terminée à Port-Fanal rallume la ville">
+        <label>${ic('eclat')} <span class="hud-long">Lueur de Port-Fanal</span><span class="hud-court">Lueur de la ville</span> <b>${pct(j.lueurVille())}</b></label>${barre(j.lueurVille(), 'or')}
+      </div>`
+      : `<div class="jauge" title="Chaque étape de chantier terminée rallume la Lueur du Bourg">
+        <label>${ic('eclat')} Lueur du Bourg <b>${pct(j.lueur())}</b></label>${barre(j.lueur(), 'or')}
+      </div>`;
     $('#hud-gauche').innerHTML = `
       <div class="royaume" style="--c:${roy.couleur}">${echapper(roy.nom)}</div>
-      <div class="jauge" title="Chaque étape de chantier terminée rallume la Lueur du Bourg">
-        <label>${ic('eclat')} Lueur du Bourg <b>${pct(j.lueur())}</b></label>${barre(j.lueur(), 'or')}
-      </div>
+      ${jaugeLueur}
       <div class="jauge" title="Le souffle sert à apaiser les créatures. Il se régénère tout seul.">
         <label>${ic('souffle')} Souffle <b>${Math.floor(e.souffle)} / ${j.souffleMax()}</b></label>${barre(e.souffle / j.souffleMax(), 'bleu')}
       </div>
-      <div class="ligne">${ic('eclat')} <b>${j.a('eclat')}</b> éclats ${effets}</div>`;
+      <div class="ligne${avecSous ? ' deux' : ''}">${ic('eclat')} <b>${j.a('eclat')}</b> <span class="hud-mot">éclats</span>${avecSous ? ` · ${ic('sou')} <b>${j.a('sou')}</b> <span class="hud-mot">sous</span>` : ''} ${effets}</div>`;
 
     const q = j.principale();
     const p = j.progresPrincipale();
+    // Le fil de Port-Fanal, une seconde histoire, a sa propre carte (sous celle de Mira).
+    const qv = j.filVilleOuvert() && !j.filVilleFini() ? j.queteVille() : null;
+    const pv = j.progresVille();
+    const carteVille = qv ? `<div class="carte-hud ville"><h4>${ic('sou')} ${echapper(qv.titre)}</h4><p>${echapper(qv.objectif)}</p>${this.detailHabitant(qv.condition) || barre(pv.fait / pv.total, 'or')}</div>` : '';
     const quetes = e.journee.quetes.map((x) => `
       <li class="${x.reclamee ? 'fait' : x.progres >= x.cible ? 'pret' : ''}">
         <span>${x.reclamee ? '✓' : x.progres >= x.cible ? '!' : '•'}</span>${echapper(x.titre)} <b>${x.progres}/${x.cible}</b></li>`).join('');
@@ -414,7 +461,7 @@ export class UI implements Interface {
     }).join('');
     $('#hud-droite').innerHTML = `
       ${q ? `<div class="carte-hud"><h4>${ic('quete')} ${echapper(q.titre)}</h4><p>${echapper(q.objectif)}</p>${this.detailHabitant(q.condition) || barre(p.fait / p.total, 'vert')}</div>` : ''}
-      ${epinglees}${recettes}
+      ${carteVille}${epinglees}${recettes}
       <div class="carte-hud"><h4>${ic('serie')} Quêtes du jour <span class="flamme" title="Flamme du Foyer : jours d’affilée">${e.serie.jours} j</span></h4><ul>${quetes}</ul></div>`;
   }
 
@@ -451,8 +498,9 @@ export class UI implements Interface {
     else if (p === 'mines') html = this.panneauMines();
     else if (p === 'moulin') html = this.panneauMoulin();
     else if (p.startsWith('chantier:')) html = this.panneauChantier(p.slice(9));
+    else if (estPanneauVille(p)) html = this.villeUI.rendrePanneau(p);
     const el = $('#panneau');
-    el.classList.toggle('large', p === 'atelier' || p === 'runier');
+    el.classList.toggle('large', p === 'atelier' || p === 'runier' || p === 'boutique');
     // On garde le défilement quand le même panneau se redessine, pas d'un panneau à l'autre.
     const defil = this.dernierRendu === p ? el.querySelector('.contenu')?.scrollTop ?? 0 : 0;
     this.dernierRendu = p;
@@ -775,6 +823,11 @@ export class UI implements Interface {
     const principale = q ? `<section class="principale"><h3>${ic('quete')} ${echapper(q.titre)}</h3><p class="mira">« ${adapterTexte(echapper(q.texte))} »</p>
       <p><b>${echapper(q.objectif)}</b></p>${this.detailHabitant(q.condition) || `${barre(p.fait / p.total, 'vert')}<small>${p.fait}/${p.total}</small>`}</section>`
       : '<section class="principale"><p>Tu as terminé toutes les quêtes de cette version !</p></section>';
+    const qv = j.filVilleOuvert() ? j.queteVille() : null;
+    const pv = j.progresVille();
+    const ville = qv ? `<section class="principale ville"><h3>${ic('sou')} Port-Fanal : ${echapper(qv.titre)}</h3><p class="mira">« ${adapterTexte(echapper(qv.texte))} »</p>
+      <p><b>${echapper(qv.objectif)}</b></p>${this.detailHabitant(qv.condition) || `${barre(pv.fait / pv.total, 'or')}<small>${pv.fait}/${pv.total}</small>`}</section>`
+      : j.filVilleOuvert() && j.filVilleFini() ? '<section class="principale ville"><p>Port-Fanal brille de nouveau : son histoire est finie, ses Ateliers et sa Boutique continuent.</p></section>' : '';
     // Récompense d'une quête du jour (le Collier des Cerisiers ajoute un éclat) ; le Dé du destin en relance une par jour.
     const gain = 3 + j.bonusRelique('quetes');
     const de = j.peutRelancer();
@@ -803,7 +856,7 @@ export class UI implements Interface {
       ${secondaires || '<p class="petit">Aucune quête en cours. Parle aux habitants du Bourg : une bulle « ! » au-dessus de leur tête veut dire qu’ils ont besoin de toi.</p>'}
       ${attendent.length ? `<p class="petit">${attendent.join(' et ')} ${attendent.length > 1 ? 'ont' : 'a'} quelque chose à te demander.</p>` : ''}
       <p class="petit">Les quêtes épinglées s’affichent à droite de l’écran (${EPINGLES_MAX} au plus).</p></section>`;
-    return `<h2>${ic('quete')} Quêtes</h2><div class="contenu">${principale}${blocSec}
+    return `<h2>${ic('quete')} Quêtes</h2><div class="contenu">${principale}${ville}${blocSec}
       <section><h3>${ic('serie')} Quêtes du jour <small>${jourLocal()}</small></h3>${jour}
       <p class="petit">${e.journee.bonusRecupere ? 'Coffre du jour récupéré ✓' : 'Termine les trois pour un coffre bonus de 5 éclats.'}</p></section>
       <section><h3>Flamme du Foyer : ${e.serie.jours} jour${e.serie.jours > 1 ? 's' : ''}</h3>
@@ -1532,7 +1585,7 @@ export class UI implements Interface {
       <label class="fichier">Importer une sauvegarde…<input type="file" id="sauvegarde-fichier" accept=".json,application/json"></label>
       <button data-action="recommencer" class="danger ${this.enConfirmation('recommencer') ? 'confirmer' : ''}">${this.enConfirmation('recommencer') ? 'Sûr ? Appuie encore : tout est effacé (exporte d’abord ta sauvegarde)' : 'Recommencer de zéro'}</button>
       <h3>Crédits</h3>
-      <p class="petit">Graphismes : World of Solaria par Jamie Brownhill, Sprout Lands par Cup Nooble, HUGE pixelart asset pack par s4m_ur4i (Mines), HAS Creature Pack et HAS Overworld par Aleksandr Makarov (élémentaires, sable) · Icônes : Shikashi’s Fantasy Icons Pack, RPG Items - Retro Pack par Blodyavenger · Bulles : RPG Asset Pack 2 par cottoncandynapalm · Interface de la pêche : Paper UI System par Humble Pixel · Songes : 16x16 DungeonTileset II par 0x72 (CC0) · Musique : JRPG Pack #4 [Calm] par Juhani Junkala (CC0) · Sons : Kenney (CC0), Cup Nooble · Police : Pixelify Sans (OFL) · Moteur : Phaser 4. Détails dans docs/CREDITS.md.</p></div>`;
+      <p class="petit">Graphismes : World of Solaria par Jamie Brownhill, Sprout Lands par Cup Nooble, HUGE pixelart asset pack par s4m_ur4i (Mines), HAS Creature Pack et HAS Overworld par Aleksandr Makarov (élémentaires, sable) · Icônes : Shikashi’s Fantasy Icons Pack, RPG Items - Retro Pack par Blodyavenger, Ultimate RPG Icon Pack par Penzilla, Time Fantasy Icons par finalbossblues · Bulles : RPG Asset Pack 2 par cottoncandynapalm · Interface de la pêche : Paper UI System par Humble Pixel · Songes : 16x16 DungeonTileset II par 0x72 (CC0) · Musique : JRPG Pack #4 [Calm] par Juhani Junkala (CC0) · Sons : Kenney (CC0), Cup Nooble · Police : Pixelify Sans (OFL) · Moteur : Phaser 4. Détails dans docs/CREDITS.md.</p></div>`;
   }
 
   // ─── Actions ────────────────────────────────────────────────────────
@@ -1541,6 +1594,7 @@ export class UI implements Interface {
     if (!b) return;
     const j = this.jeu;
     const id = b.dataset.id ?? '';
+    if (this.villeUI.clic(b.dataset.action ?? '', id, b)) return;
     switch (b.dataset.action) {
       case 'fermer': this.fermer(); break;
       case 'onglet-carnet': this.ongletCarnet = id; this.rechercheCarnet = ''; this.rendrePanneau(); this.son('bip_1', 0.3); break;
@@ -1647,6 +1701,7 @@ export class UI implements Interface {
 
   private surSaisie(e: Event) {
     const el = e.target as HTMLInputElement;
+    if (this.villeUI.saisie(el)) return;
     if (el.dataset.action === 'recherche-carnet') {
       this.rechercheCarnet = el.value;
       const pos = el.selectionStart ?? el.value.length;

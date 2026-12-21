@@ -26,8 +26,13 @@ import { AMELIORATIONS, EAUX, LIGNE_PAR_CANNE, POISSONS_ETANG } from '../src/dat
 import { ETOILE_FILANTE, PIERRE_ETOILE } from '../src/data/astral.ts';
 import { AUTOMATES, COUT_AMELIORATION } from '../src/data/automates.ts';
 import { BRASERO } from '../src/data/givre.ts';
-import { NIVEAUX_MAISON, MURS, SOLS } from '../src/data/maison.ts';
+import { NIVEAUX_MAISON, MURS, SOLS, VUES_HABITANTS } from '../src/data/maison.ts';
 import { HEROS } from '../src/data/heros.ts';
+import { PIECES, RECETTES_USINE, FILONS_USINE } from '../src/data/usine.ts';
+import { BAZAR, KIT_ATELIERS } from '../src/data/ville.ts';
+import { MEUBLES_RESERVE, TAILLES_RESERVE, CLIENTS, REACTIONS, formeDe, lotDe, vendable } from '../src/data/boutique.ts';
+import { casesForme } from '../src/jeu/boutique.ts';
+import { valeurDe } from '../src/data/valeurs.ts';
 
 const erreurs = [];
 const avertissements = [];
@@ -84,6 +89,7 @@ const planche = (cle) => cle.startsWith('s4m_') ? existsSync(`public/assets/s4m/
   : cle.startsWith('etendu_') ? existsSync(`public/assets/etendu/${cle.slice(7)}.png`)
   : cle.startsWith('astral_') ? existsSync(`public/assets/astral/${cle.slice(7)}.png`)
   : cle.startsWith('has_') ? existsSync(`public/assets/has/${cle.slice(4)}.png`) || existsSync(`public/assets/has/elementaire_${cle.slice(4)}.png`)
+  : cle.startsWith('ville_') ? existsSync(`public/assets/ville/${cle.slice(6)}.png`)
   : existsSync(`public/assets/sprout/${cle}.png`);
 for (const c of CHANTIERS) if (!c.forme && c.sprite.px && !planche(c.sprite.cle)) err(`chantier ${c.id} : planche absente « ${c.sprite.cle} »`);
 for (const n of NIVEAUX_MAISON) if (!planche(n.vue.cle)) err(`maison ${n.nom} : planche absente « ${n.vue.cle} »`);
@@ -127,7 +133,7 @@ for (const p of PNJS) {
   if (p.actif) {
     if (!p.visuel || !(p.visuel.chemin ? existsSync(`public/assets/${p.visuel.chemin}`) : planche(p.visuel.cle))) err(`habitant ${p.id} : planche absente`);
     else if (p.visuel.repos.some((f) => f < 0 || f >= (p.visuel.feuille[0] / p.visuel.l) * (p.visuel.feuille[1] / p.visuel.h))) err(`habitant ${p.id} : image d'attente hors de la planche`);
-    if (p.maison === undefined || p.maison < 0 || p.maison > 8) err(`habitant ${p.id} : maisonnette 0 à 8 attendue`);
+    if (p.maison === undefined || p.maison < 0 || p.maison >= VUES_HABITANTS.length) err(`habitant ${p.id} : maisonnette 0 à ${VUES_HABITANTS.length - 1} attendue`);
     if (!p.desc || !p.bavardages.length) err(`habitant ${p.id} : description ou bavardages manquants`);
     if (!jouables.has(p.royaume)) err(`habitant ${p.id} : actif dans un royaume pas encore jouable`);
   } else if (!p.source) err(`habitant prévu ${p.id} : indique où trouver son sprite (source)`);
@@ -144,6 +150,29 @@ for (const roy of new Set(PNJS.filter((p) => p.actif).map((p) => p.royaume))) {
   }
   if (ratees) err(`maisonnettes (${roy}) : pas de place sur ${ratees} île(s) sur 25`);
   if (dist > 30) warn(`maisonnettes (${roy}) : une maisonnette à ${dist.toFixed(0)} cases du centre`);
+}
+// Le quai du Lumen (Bourg, v1.6) : de la cale du Port jusqu'à la mer, sans passer sur une maison, la place ni l'étang.
+for (const etendu of [false, true]) {
+  let sec = 0, gene = 0, coupe = 0;
+  for (let s = 1; s <= 25; s++) {
+    const c = genererCarte('bourg', s * 104729 + 7, etendu);
+    const q = c.quaiLumen;
+    const terre = (x, y) => c.terre[y * c.l + x] === 1;
+    if (!q || terre(q.x0, q.mer) || terre(q.x1, q.mer)) { sec++; continue; }
+    if (q.by > c.h || q.y1 < q.mer) coupe++;
+    const dans = (x, y) =>
+      c.maisons.some((m) => x >= m.x0 && x < m.x0 + m.l && y >= m.y0 && y < m.y0 + m.h)
+      || (c.place && x >= c.place.x0 && x <= c.place.x1 && y >= c.place.y0 && y <= c.place.y1)
+      || (c.etang && ((x - c.etang.cx) / (c.etang.rx + 1)) ** 2 + ((y - c.etang.cy) / (c.etang.ry + 1)) ** 2 <= 1)
+      || (c.maisonJoueur && Math.abs(x - c.maisonJoueur.tx) <= 2 && y >= c.maisonJoueur.ty - 4 && y <= c.maisonJoueur.ty);
+    let touche = false;
+    for (let y = q.y0; y < q.mer && !touche; y++) touche = dans(q.x0, y) || dans(q.x1, y);
+    if (touche) gene++;
+  }
+  const ile = etendu ? 'Bourg étendu' : 'Bourg';
+  if (sec) err(`quai du Lumen (${ile}) : la jetée n'atteint pas la mer sur ${sec} île(s) sur 25`);
+  if (gene) err(`quai du Lumen (${ile}) : le chemin traverse une maison, la place ou l'étang sur ${gene} île(s) sur 25`);
+  if (coupe) err(`quai du Lumen (${ile}) : le bateau dépasse le bas de la carte (ou la jetée n'a pas de planches) sur ${coupe} île(s) sur 25`);
 }
 if (EPINGLES_MAX < 1) err('EPINGLES_MAX doit valoir au moins 1');
 // Quêtes secondaires : références, chaînes sans boucle, objectifs atteignables en théorie.
@@ -404,6 +433,36 @@ for (let k = 0; k < PALIERS_MINES.length; k++) {
   const types = GISEMENTS.filter((g) => g.royaume === 'mines' && palierDeLEtage(g.etageMin ?? 0) <= k && palierDeLEtage(g.etageMax ?? NB_ETAGES_MINES - 1) >= k);
   if (types.length < 3) err(`palier ${k} des Mines : seulement ${types.length} sortes de filons`);
 }
+
+// Port-Fanal (v1.6) : les pièces des Ateliers se posent, les machines transforment, les foreuses tirent les filons ;
+// le Bazar vend contre des sous ; les sous viennent de la Boutique et du courrier, et paient chantiers, réserve et Bazar.
+for (const pc of PIECES) { existe(pc.objet, `pièce ${pc.type}`); ajoute(usages, pc.objet, 'posé aux Ateliers de Port-Fanal'); }
+for (const id of Object.keys(KIT_ATELIERS)) { existe(id, 'kit des Ateliers'); ajoute(sources, id, 'kit de Margot'); }
+for (const rc of RECETTES_USINE) {
+  for (const id of Object.keys(rc.entrees)) { existe(id, `recette ${rc.id}`); ajoute(usages, id, `Ateliers (${rc.id})`); }
+  for (const id of Object.keys(rc.sortie)) { existe(id, `recette ${rc.id}`); ajoute(sources, id, `Ateliers (${rc.id})`); }
+}
+for (const f of FILONS_USINE) { existe(f.ressource, 'filon des Ateliers'); ajoute(sources, f.ressource, `foreuse (filon ${f.nom})`); }
+for (const a of BAZAR) { existe(a.id, 'Bazar'); ajoute(sources, a.id, 'Bazar du Marché couvert'); if (a.prix < 1) err(`Bazar ${a.id} : prix ${a.prix}`); }
+ajoute(sources, 'sou', 'Boutique (ventes) et courrier de Cocotte');
+ajoute(usages, 'sou', 'Bazar, réserve et meubles de réserve de la Boutique');
+// La Boutique : tout ce qui se vend tient dans la plus petite réserve, a un prix et un lot ; les réglages se tiennent.
+const petite = TAILLES_RESERVE[0];
+for (const r of RESSOURCES) {
+  if (!vendable(r.id)) continue;
+  const forme = formeDe(r.id);
+  const tient = [0, 1, 2, 3].some((rot) => casesForme(forme, rot).every(([x, y]) => x < petite.l && y < petite.h));
+  if (!tient) err(`${r.id} : sa forme « ${forme} » ne tient pas dans la réserve de départ`);
+  if (!(lotDe(r.id) >= 1)) err(`${r.id} : lot de Boutique ${lotDe(r.id)}`);
+  if (!(valeurDe(r.id) >= 1)) warn(`${r.id} : vendable mais sans valeur (vendu 1 sou)`);
+}
+for (const m of MEUBLES_RESERVE) if (!casesForme(m.forme, 0).every(([x, y]) => x < petite.l && y < petite.h)) err(`meuble de réserve ${m.type} : trop grand`);
+for (let k = 1; k < TAILLES_RESERVE.length; k++) {
+  const a = TAILLES_RESERVE[k - 1], b = TAILLES_RESERVE[k];
+  if (b.l * b.h <= a.l * a.h || b.prix <= a.prix) err(`réserve : la taille ${k} doit être plus grande et plus chère que la précédente`);
+}
+if (CLIENTS.some((c) => c.poids <= 0 || c.tolerance <= 0)) err('Boutique : un client a un poids ou une tolérance nuls');
+if (REACTIONS.some((r, k) => k && r.jusqua <= REACTIONS[k - 1].jusqua)) err('Boutique : les réactions doivent aller du moins cher au plus cher');
 
 const SANS_USAGE_OK = new Set(['tisane', 'relique', 'collection']);
 for (const r of RESSOURCES) {

@@ -598,6 +598,18 @@ const BRUITAGES = {
       osc(c, 'triangle', f, t + k * 0.22, 0.8, filtre(c, 'lowpass', 1800, 0.7, g));
     });
   } },
+  // La Boutique de Port-Fanal (v1.6) : la clochette de la porte et la caisse enregistreuse.
+  clochette: { duree: 0.9, niveau: 0.3, ecart: 250, voix: 2, hasard: 0.02, recette: (c, t, s) => {
+    cloche(c, t, s, 2637, 2.76, 1.4, 0.5, 0.2, 0.05);
+    cloche(c, t + 0.11, s, 3136, 2.76, 1.2, 0.42, 0.18, 0.05);
+    cloche(c, t + 0.24, s, 2637, 2.76, 1, 0.22, 0.16, 0.04);
+  } },
+  caisse: { duree: 0.75, niveau: 0.38, ecart: 120, voix: 2, hasard: 0.03, recette: (c, t, s) => {
+    souffle(c, t, s, 'bandpass', 2600, 1700, 0.05, 2, 0.5, 0.001, 0.015);
+    coup(c, t, s, 180, 80, 0.35, 0.03);
+    cloche(c, t + 0.07, s, 2093, 3.01, 1.6, 0.5, 0.26, 0.04);
+    cloche(c, t + 0.07, s, 4186, 2, 0.6, 0.16, 0.16, 0.03);
+  } },
 } satisfies Record<string, Bruitage>;
 
 export type IdBruitage = keyof typeof BRUITAGES;

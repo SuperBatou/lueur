@@ -1,4 +1,5 @@
 import type { Creature, Decor, Gisement, Relique, Royaume, RoyaumeId, SpriteDef } from './types.ts';
+import { OBJETS_VILLE, type NomVille } from './ville-planche.ts';
 
 // ─── Royaumes ──────────────────────────────────────────────────────────
 // Chaque royaume : un sol Sprout Lands, une musique, une essence (donnée par ses créatures apaisées).
@@ -42,6 +43,11 @@ export const ROYAUMES: Royaume[] = [
     ouverture: { type: 'objet', objet: 'cle_astrale' }, jouable: true, taille: { l: 56, h: 44 }, etendu: { taille: { l: 74, h: 58 } }, vue: 'dessus',
     ambiance: { lucioles: '#ffe9a8', etoiles: '#e8f4ff' },
   },
+  {
+    id: 'ville', nom: 'Port-Fanal', sol: 'ville_sol', musique: 'ville', essence: 'etincelle', couleur: '#ffb35c',
+    desc: 'La ville de l’autre côté de la mer, d’où venait la famille d’Élise. Ses réverbères dorment depuis la longue nuit, ses usines aussi : on y vient avec le Lumen, et on en repart quand on veut.',
+    ouverture: { type: 'chantier', chantier: 'port', etape: 4 }, jouable: true, taille: { l: 84, h: 60 }, etendu: { taille: { l: 84, h: 60 } }, vue: 'dessus',
+  },
 ];
 
 export const ROYAUME = Object.fromEntries(ROYAUMES.map((r) => [r.id, r])) as Record<RoyaumeId, Royaume>;
@@ -65,6 +71,9 @@ const O = (n: number) => P('astral_objets', n * 16, 0, 16, 16);
 const N = (x: number, y: number, l: number, h: number) => P('astral_decors', x, y, l, h);
 /** Royaumes étendus : planche dérivée par tools/etendu.py (coordonnées affichées par le script). */
 const X = (x: number, l: number, h: number) => P('etendu_objets', x, 0, l, h);
+
+/** Port-Fanal : planche assemblée par tools/ville.py (rectangles nommés dans ville-planche.ts). */
+export const V = (nom: NomVille): SpriteDef => { const [x, y, l, h] = OBJETS_VILLE[nom]; return P('ville_objets', x, y, l, h); };
 
 export const GISEMENTS: Gisement[] = [
   // Bourg d'Aube
@@ -133,6 +142,14 @@ export const GISEMENTS: Gisement[] = [
   { id: 'meteorite', nom: 'Météorite', royaume: 'astral', sprite: O(2), epuise: O(3), metier: 'minage', coups: 5, outil: 4, xp: 15, butin: [{ ressource: 'metal_stellaire', min: 1, max: 2 }], rares: [{ ressource: 'fragment_runique', chance: 0.3 }], repousse: 200, densite: 4, bloque: true },
   { id: 'champignons_astraux', nom: 'Champignons astraux', royaume: 'astral', sprite: O(4), metier: 'cueillette', coups: 1, outil: 2, xp: 6, butin: [{ ressource: 'spore_lumineuse', min: 1, max: 2 }], repousse: 100, densite: 4 },
 
+  // Port-Fanal (v1.6) : la Casse, les berges du canal, le Jardin des Plantes, les vieux quais et les rues.
+  { id: 'tas_ferraille', nom: 'Tas de ferraille', royaume: 'ville', sprite: V('tas_ferraille'), epuise: V('tas_ferraille_vide'), metier: 'minage', coups: 4, outil: 2, xp: 10, butin: [{ ressource: 'ferraille', min: 2, max: 4 }], rares: [{ ressource: 'engrenage', chance: 0.08 }, { ressource: 'ressort', chance: 0.06 }], repousse: 110, densite: 8, bloque: true },
+  { id: 'vieux_pneus', nom: 'Pile de vieux pneus', royaume: 'ville', sprite: V('vieux_pneus'), epuise: V('vieux_pneus_vide'), metier: 'cueillette', coups: 2, outil: 1, xp: 6, butin: [{ ressource: 'caoutchouc', min: 1, max: 2 }], repousse: 100, densite: 5, bloque: true },
+  { id: 'hevea', nom: 'Hévéa', royaume: 'ville', sprite: V('hevea'), epuise: V('hevea_incise'), metier: 'cueillette', coups: 3, outil: 2, xp: 9, butin: [{ ressource: 'caoutchouc', min: 2, max: 3 }], repousse: 150, densite: 5, bloque: true },
+  { id: 'berge_argile', nom: 'Berge d’argile', royaume: 'ville', sprite: V('berge_argile'), epuise: V('berge_argile_vide'), metier: 'minage', coups: 2, outil: 1, xp: 6, butin: [{ ressource: 'argile', min: 2, max: 3 }], repousse: 90, densite: 6 },
+  { id: 'bloc_calcaire', nom: 'Bloc de quai', royaume: 'ville', sprite: V('bloc_calcaire'), epuise: V('bloc_calcaire_vide'), metier: 'minage', coups: 3, outil: 2, xp: 8, butin: [{ ressource: 'calcaire', min: 2, max: 3 }], rares: [{ ressource: 'fragment_runique', chance: 0.05 }], repousse: 110, densite: 6, bloque: true },
+  { id: 'poubelle', nom: 'Poubelle renversée', royaume: 'ville', sprite: V('poubelle'), epuise: V('poubelle_vide'), metier: 'cueillette', coups: 1, xp: 4, butin: [{ ressource: 'ferraille', min: 0, max: 1 }, { ressource: 'papier', min: 0, max: 1 }], rares: [{ ressource: 'verre', chance: 0.2 }], repousse: 80, densite: 4, bloque: true },
+
   // ─── Royaumes étendus (après la fin de l'histoire) : n'apparaissent que dans les grandes cartes ───
   { id: 'chene_dore', nom: 'Chêne doré', royaume: 'bourg', etendu: true, sprite: X(0, 32, 32), metier: 'bucheronnage', coups: 4, outil: 5, xp: 18, butin: [{ ressource: 'bois_dore', min: 2, max: 3 }], repousse: 180, densite: 4, bloque: true },
   { id: 'fleur_lueur', nom: 'Fleur de lueur', royaume: 'bourg', etendu: true, sprite: X(32, 16, 16), metier: 'cueillette', coups: 1, outil: 2, xp: 8, butin: [{ ressource: 'petale_lueur', min: 1, max: 2 }], repousse: 120, densite: 5 },
@@ -166,6 +183,8 @@ export const CREATURES: Creature[] = [
     visuel: { cle: 'has_eau', repos: 'ondin_repos', deplacement: 'ondin_marche', droite: true, distance: 30 } },
   { id: 'feu_follet', nom: 'Feu follet', royaume: 'astral', essence: 'essence_astrale', quantite: 1, souffle: 18, repos: 200, nombre: 5,
     visuel: { cle: 'astral_feu_follet', repos: 'feu_follet', flotte: true, distance: 40 } },
+  { id: 'tanuki', nom: 'Tanuki des toits', royaume: 'ville', essence: 'etincelle', quantite: 1, souffle: 20, repos: 240, nombre: 6,
+    visuel: { cle: 'ville_passants', repos: 'tanuki_repos', deplacement: 'tanuki_marche', distance: 36 } },
   // Royaumes étendus (v0.9) : des cousins rares, touchés par la Lueur, qui donnent les matières des terres nouvelles
   { id: 'grenouille_doree', nom: 'Grenouille dorée', royaume: 'cerisiers', essence: 'petale_lueur', quantite: 2, souffle: 20, repos: 300, nombre: 3, etendu: true,
     visuel: { cle: 'grenouille', repos: 'grenouille_repos', deplacement: 'grenouille_saut', distance: 30, teinte: '#ffd34d' } },
@@ -325,4 +344,8 @@ export const RELIQUES: Relique[] = [
   { id: 'rel_aube', royaume: 'astral', source: 'amas_quartz', chance: 0.03 },
   { id: 'rel_soleil', royaume: 'astral', source: 'champignons_astraux', chance: 0.02 },
   { id: 'rel_crepuscule', royaume: 'astral', source: 'meteorite', chance: 0.03 },
+  { id: 'rel_ticket', royaume: 'ville', source: 'poubelle', chance: 0.03 },
+  { id: 'rel_montre', royaume: 'ville', source: 'tas_ferraille', chance: 0.025 },
+  { id: 'rel_disque', royaume: 'ville', source: 'vieux_pneus', chance: 0.03 },
+  { id: 'rel_cle_ville', royaume: 'ville', source: 'bloc_calcaire', chance: 0.02 },
 ];

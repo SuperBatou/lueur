@@ -6,6 +6,7 @@ import { creerAnimsHeros, sceneDuRoyaume } from './commun.ts';
 import { OMBRES } from '../data/songes.ts';
 import { PNJS } from '../data/pnj.ts';
 import { chargerFx } from './fx.ts';
+import { creerAnimsVille } from './ville.ts';
 
 const ANIMAUX_BOURG: [string, number][] = [
   ['poule_blanche', 48], ['poule_rousse', 48], ['coq', 48], ['lapin_blanc', 48], ['lapin_brun', 48], ['cochon', 64], ['vache', 64],
@@ -74,6 +75,11 @@ export class Boot extends Phaser.Scene {
     // Rivage Englouti : plage World of Solaria, poissons du Sprout Lands Ocean Pack.
     for (const s of ['sable', 'sable_mouille', 'eau_sable', 'plage_obj1', 'plage_obj2', 'maisons2_w']) this.load.image(`solaria_${s}`, `${A}solaria/${s}.png`);
     for (const s of ['poissons', 'petits', 'moyens']) this.load.spritesheet(`ocean_${s}`, `${A}ocean/${s}.png`, { frameWidth: 16, frameHeight: 16 });
+    // Port-Fanal (v1.6) : planches dérivées par tools/ville.py (World of Solaria, Penzilla, Time Fantasy).
+    this.load.image('ville_objets', A + 'ville/objets.png');
+    this.load.image('ville_boutique', A + 'ville/boutique.png');
+    for (const s of ['sol', 'trottoir', 'herbe', 'atelier', 'eau', 'passants']) this.load.spritesheet(`ville_${s}`, `${A}ville/${s}.png`, { frameWidth: 16, frameHeight: 16 });
+    this.load.spritesheet('ville_usine', A + 'ville/usine.png', { frameWidth: 16, frameHeight: 32 });
     // Les Songes : sol et Ombres du 16x16 DungeonTileset II de 0x72 (CC0).
     this.load.image('songes_sol', A + 'songes/sol.png');
     for (const o of OMBRES) if (!o.planche) this.load.spritesheet(`ombre_${o.id}`, `${A}songes/${o.id}.png`, { frameWidth: o.l, frameHeight: o.h });
@@ -112,6 +118,7 @@ export class Boot extends Phaser.Scene {
     a.create({ key: 'chauve_souris', frames: a.generateFrameNumbers('s4m_ennemis', { start: 24, end: 27 }), frameRate: 10, repeat: -1 });
     for (const p of PNJS) if (p.actif && p.visuel) a.create({ key: `pnj_${p.id}`, frames: a.generateFrameNumbers(p.visuel.cle, { frames: p.visuel.repos }), frameRate: p.visuel.fps, repeat: -1 });
     for (const o of OMBRES) if (!o.planche) a.create({ key: `ombre_${o.id}`, frames: a.generateFrameNumbers(`ombre_${o.id}`, { start: 0, end: 3 }), frameRate: o.boss || o.majeure ? 7 : 9, repeat: -1 });
+    creerAnimsVille(a);
     for (const c of ['blue', 'red']) {
       for (const partie of ['mid', 'basin']) {
         a.create({ key: `fontaine_${partie}_${c}`, frames: a.generateFrameNames('donjon', { prefix: `wall_fountain_${partie}_${c}_anim_f`, start: 0, end: 2 }), frameRate: 6, repeat: -1 });

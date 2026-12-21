@@ -4,12 +4,12 @@
 
 export type MetierId = 'cueillette' | 'bucheronnage' | 'minage' | 'peche' | 'artisanat' | 'arcanes';
 
-export type RoyaumeId = 'bourg' | 'cerisiers' | 'brumes' | 'mines' | 'givre' | 'rivage' | 'astral';
+export type RoyaumeId = 'bourg' | 'cerisiers' | 'brumes' | 'mines' | 'givre' | 'rivage' | 'astral' | 'ville';
 
 /** Outils de récolte : un par métier de récolte (les arcanes se pratiquent à mains nues). */
 export type OutilId = 'hache' | 'pioche' | 'faucille' | 'canne';
 
-export type StationId = 'etabli' | 'autel' | 'scierie' | 'herboristerie' | 'bibliotheque' | 'forge' | 'tissage' | 'observatoire';
+export type StationId = 'etabli' | 'autel' | 'scierie' | 'herboristerie' | 'bibliotheque' | 'forge' | 'tissage' | 'observatoire' | 'fonderie' | 'atelier';
 
 export type Categorie =
   | 'bois' | 'mineral' | 'vegetal' | 'animal' | 'essence' // matières brutes (palier 1)
@@ -19,6 +19,7 @@ export type Categorie =
   | 'arcane'                                             // bâtons, tenues et grimoires des Songes (src/data/songes.ts)
   | 'songe'                                              // matières rapportées des Songes
   | 'rune'                                               // runes du bâton runique (src/data/runes.ts)
+  | 'machine'                                            // pièces des Ateliers de Port-Fanal (src/data/usine.ts)
   | 'relique' | 'collection' | 'monnaie';               // à collectionner
 
 /** Recoloration d'une icône (comme « coloriser » dans un logiciel de dessin). */
@@ -41,6 +42,7 @@ export interface Ressource {
   outil?: { type: OutilId; palier: 1 | 2 | 3 | 4 | 5 }; // outil de récolte : 1 pierre, 2 cuivre, 3 fer, 4 or, 5 lueur
   meuble?: number;        // case dans public/assets/icones/meubles.png (l'icône est le meuble lui-même)
   ocean?: [number, number]; // [ligne, colonne] dans public/assets/ocean/poissons.png (10 × 5 cases de 16 px), prioritaire
+  ville?: number;           // case dans public/assets/icones/ville.png (16 colonnes de cases de 32 px, v1.6), prioritaire
 }
 
 export interface Recette {
@@ -160,6 +162,8 @@ export interface Royaume {
 export interface EtapeChantier {
   nom: string;
   cout: Record<string, number>;
+  /** L'étape ne s'ouvre qu'une fois cette condition remplie (ex. la fin de l'histoire pour le grand quai du Port). */
+  condition?: Condition;
   recompense: string;     // texte affiché
   debloque?: { stations?: StationId[]; royaumes?: RoyaumeId[]; bonus?: string[] };
 }
@@ -180,6 +184,8 @@ export interface Chantier {
   acheve?: number;
   /** Bâtiment qui n'existe que dans le Bourg étendu (après la fin de l'histoire). */
   etendu?: boolean;
+  /** Royaume où se trouve le chantier (le Bourg par défaut ; Port-Fanal depuis la v1.6). Sa position est relative au centre de ce royaume. */
+  royaume?: RoyaumeId;
 }
 
 export interface Relique {
@@ -216,7 +222,9 @@ export interface QuetePrincipale {
     | { type: 'braseros'; n: number }                  // braseros rallumés dans la Toundra
     | { type: 'pierres'; n: number }                   // pierres-étoiles rallumées dans la Plaine Astrale
     | { type: 'secondaire'; quete: string }            // quête d'un habitant rendue (l'histoire passe par lui)
-    | { type: 'victoire'; songe: string };             // boss d'un songe vaincu
+    | { type: 'victoire'; songe: string }              // boss d'un songe vaincu
+    | { type: 'usine'; ressource: string; n: number }  // Port-Fanal : produits arrivés dans les caisses des Ateliers
+    | { type: 'ventes'; n: number };                   // Port-Fanal : colis vendus à la Boutique
   recompense: Record<string, number>;
 }
 
