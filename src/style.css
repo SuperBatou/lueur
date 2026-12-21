@@ -1085,10 +1085,15 @@ body.amenagement #hud-droite { display: none; }
   animation: traversee-vagues 1.6s linear infinite; }
 #traversee .bateau { position: absolute; bottom: 14px; left: -60px; width: 52px; height: 61px; image-rendering: pixelated;
   background: url('/assets/ville/objets.png') no-repeat; transform-origin: 50% 90%; /* position : OBJETS_VILLE.lumen, posée par ui.ts */
-  animation: traversee-bateau var(--duree, 3200ms) ease-in-out forwards, traversee-tangue 1.4s ease-in-out infinite; }
+  animation: traversee-bateau var(--duree, 3200ms) ease-in-out forwards, traversee-tangue 1.4s ease-in-out infinite;
+  scale: -1 1; /* la proue du sprite regarde à gauche : à l'aller, on le retourne pour qu'il file vers la droite proue devant */ }
+/* Au retour, le Lumen repart vers la gauche (proue devant, sans retourner le sprite) et les vagues filent dans l'autre sens. */
+#traversee.retour .bateau { left: auto; right: -60px; scale: none; animation-name: traversee-bateau-retour, traversee-tangue; }
+#traversee.retour .mer { animation-direction: reverse; }
 @keyframes traversee-ligne { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes traversee-vagues { to { background-position: -40px 52px, 30px 62px; } }
 @keyframes traversee-bateau { to { left: calc(100% + 10px); } }
+@keyframes traversee-bateau-retour { to { right: calc(100% + 10px); } }
 @keyframes traversee-tangue { 0%, 100% { rotate: -3deg; } 50% { rotate: 3deg; } }
 
 /* Les Ateliers : la barre de construction. */

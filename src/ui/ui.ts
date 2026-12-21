@@ -250,12 +250,14 @@ export class UI implements Interface {
     this.ouvrir(p);
   }
   /** La traversée du Lumen : l'écran s'assombrit, deux lignes passent, un petit bateau file sur les vagues. */
-  async traversee(lignes: readonly string[], duree: number) {
+  /** Le Lumen traverse l'écran proue devant : vers la droite à l'aller (sprite retourné), vers la gauche au retour. */
+  async traversee(lignes: readonly string[], duree: number, retour = false) {
     this.fermer();
     await this.fondu();
     document.getElementById('traversee')?.remove();
     const el = document.createElement('div');
     el.id = 'traversee';
+    if (retour) el.classList.add('retour');
     el.innerHTML = `<div class="mer"><div class="bateau"></div></div>${lignes.map((l, k) => `<p style="animation-delay:${0.25 + k * 1.1}s">${echapper(l)}</p>`).join('')}`;
     el.style.setProperty('--duree', `${duree}ms`);
     // Le Lumen est pris dans la planche des objets de la ville, là où tools/ville.py l'a rangé.

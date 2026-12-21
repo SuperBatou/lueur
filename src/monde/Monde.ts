@@ -1030,7 +1030,7 @@ export class Monde extends Phaser.Scene {
     (this.joueur.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
     this.joueur.play(`repos_${this.dir}`, true);
     ctx.son('flute_3', 0.7);
-    await ctx.ui.traversee(vers === 'ville' ? TRAVERSEE.aller : TRAVERSEE.retour, TRAVERSEE.duree);
+    await ctx.ui.traversee(vers === 'ville' ? TRAVERSEE.aller : TRAVERSEE.retour, TRAVERSEE.duree, vers === 'bourg');
     const depuis = this.royaume;
     jeu.visiter(vers);
     this.scene.start('Monde', { depuis });
