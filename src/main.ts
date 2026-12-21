@@ -13,6 +13,8 @@ import { preparerIcones } from './ui/icones.ts';
 import { UI } from './ui/ui.ts';
 import { SongeUI } from './ui/songe-ui.ts';
 import { pleinEcran, pleinEcranPossible } from './ui/tactile.ts';
+import { bruitages, catalogueBruitages, tamponsDe } from './son/sfx.ts';
+import { orchestre, preparerBatterie, rendreMusique } from './son/musique.ts';
 
 async function demarrer() {
   await document.fonts.load('16px "Pixelify Sans"');
@@ -60,9 +62,20 @@ async function demarrer() {
       scene: [Boot, Monde, Galeries, Songe, Peche],
     });
     (window as any).lueur.game = game;
+    (window as any).lueur.son = { bruitages, orchestre, rendreMusique, catalogueBruitages, tamponsDe };
+    // Les bruitages des Songes sont synthétisés une fois, sur le contexte audio de Phaser.
+    game.events.once(Phaser.Core.Events.READY, () => {
+      const sm = game?.sound;
+      if (sm instanceof Phaser.Sound.WebAudioSoundManager) {
+        void bruitages.preparer(sm.context, sm.destination, jeu.etat.options.sons);
+        void preparerBatterie();
+      }
+    });
     jeu.bus.on('heros', () => { if (game) rafraichirHeros(game); });
     jeu.bus.on('options', () => {
       game?.sound.getAllPlaying().forEach((s: any) => { if (s.loop) s.setVolume(jeu.etat.options.musique); });
+      bruitages.regler(jeu.etat.options.sons);
+      orchestre.regler(jeu.etat.options.musique);
     });
     setInterval(() => jeu.tick(), 1000);
     window.addEventListener('beforeunload', () => jeu.sauvegarder());

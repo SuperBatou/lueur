@@ -7,6 +7,7 @@ import {
   type EffetPassif, type Element, type Mods, type Noeud, type Reaction, type SortRunique, type StatsBaton,
 } from '../data/runes.ts';
 import { StatutsFx, imageFx, jouerFx, type FxId } from './fx.ts';
+import { BOUM_ELEMENT, IMPACT_ELEMENT, bruitageTir, type IdBruitage } from '../son/sfx.ts';
 
 export interface CibleRune {
   s: Phaser.GameObjects.Sprite;
@@ -50,6 +51,8 @@ export interface HoteBaguette {
   /** Constellation et équipement : projectiles et Ombres traversées en plus pour les sorts en forme de projectile. */
   projectilesEnPlus?(): number;
   perceEnPlus?(): number;
+  /** Un bruitage, placé à gauche ou à droite selon x (et plus faible s'il est loin). */
+  bruit?(id: IdBruitage, x?: number, y?: number): void;
 }
 
 interface Proj {
@@ -203,7 +206,12 @@ export class Baguette {
       this.index = l.index;
       this.prochain = t + 400;
       return;
-    } else if (l.mana > this.mana) { this.alerte = st.manaParOmbre ? 'Mana à sec : dissipe des Ombres pour le remplir.' : 'Mana à sec…'; this.prochain = t + 60; return; }
+    } else if (l.mana > this.mana) {
+      this.alerte = st.manaParOmbre ? 'Mana à sec : dissipe des Ombres pour le remplir.' : 'Mana à sec…';
+      this.prochain = t + 60;
+      this.h.bruit?.('mana_vide');
+      return;
+    }
     else this.mana = Math.min(this.manaMax(), this.mana - l.mana);
     this.alerte = '';
     this.index = l.index;
@@ -223,6 +231,7 @@ export class Baguette {
     };
     salve(1);
     if (farce) {
+      this.h.bruit?.('pouet');
       this.h.scene.time.delayedCall(140, () => salve(1));
       jouerFx(this.h.scene, 'scintille', j.x, j.y - 14, { teinte: 'lumiere', taille: 46, ajout: true, important: true });
       const mot = this.h.scene.add.text(j.x, j.y - 22, 'Pouet !', { fontFamily: 'Pixelify Sans', fontSize: '11px', color: '#ffe08a', stroke: '#2b2346', strokeThickness: 3 })
@@ -240,6 +249,7 @@ export class Baguette {
       this.index = 0;
       if (this.stats.melange) Phaser.Utils.Array.Shuffle(this.suite);
       if (st.soinTour) this.h.soigner(st.soinTour);
+      this.h.bruit?.('recharge');
     }
     this.prochain = t + attente;
     this.dernierTir = t;
@@ -302,6 +312,10 @@ export class Baguette {
     // Trop-plein : plus le bâton est plein, plus le sort frappe fort.
     const plein = m.surcharge ? 1 + Math.max(0, this.mana) / Math.max(1, this.manaMax()) : 1;
     const base = n.sort ? this.h.forceRune?.(n.sort.base ?? n.sort.id) ?? 1 : 1;
+    if (n.sort) {
+      const el = m.prisme ? ELEMENTS_PRISME[this.tirs % ELEMENTS_PRISME.length] : m.element ?? s.element;
+      this.h.bruit?.(bruitageTir(n.sort.base ?? n.sort.id, el, s.element, projectile), x, y);
+    }
     angles.forEach((a0, k) => {
       const a = m.chaos ? Math.random() * Math.PI * 2 : a0;
       const element = m.prisme ? ELEMENTS_PRISME[(this.tirs + k) % ELEMENTS_PRISME.length] : m.element ?? s.element;
@@ -332,7 +346,10 @@ export class Baguette {
     }
     const force = 1 + m.catalyse;
     const mult = reaction?.id === 'fonte' ? 1 + 1.5 * force : 1;
-    if (!zone) jouerFx(this.h.scene, 'scintille', e.s.x + (Math.random() - 0.5) * 6, e.s.y - 8, { teinte: element, taille: 30, ajout: true });
+    if (!zone) {
+      jouerFx(this.h.scene, 'scintille', e.s.x + (Math.random() - 0.5) * 6, e.s.y - 8, { teinte: element, taille: 30, ajout: true });
+      this.h.bruit?.(IMPACT_ELEMENT[element], e.s.x, e.s.y);
+    }
     this.h.blesser(e, degats * mult, { element, zone, recul: (s.recul ?? 3) + m.recul, critique: m.critique });
     if (reaction) this.reagir(reaction, e, degats, force, t);
     const lent = (s.ralentit ?? 0) + m.ralentit;
@@ -350,6 +367,7 @@ export class Baguette {
   private reagir(r: Reaction, e: CibleRune, degats: number, force: number, t: number) {
     this.reactions[r.id] = (this.reactions[r.id] ?? 0) + 1;
     const x = e.s.x, y = e.s.y - 6;
+    this.h.bruit?.(`reac_${r.id}` as IdBruitage, x, y);
     const autour = (rayon: number, n: number) => this.h.ennemis()
       .filter((o) => o !== e && !o.mort && Math.hypot(o.s.x - x, o.s.y - 6 - y) < rayon + o.rayon)
       .sort((a, b) => Math.hypot(a.s.x - x, a.s.y - y) - Math.hypot(b.s.x - x, b.s.y - y)).slice(0, n);
@@ -591,6 +609,7 @@ export class Baguette {
     const eclat = sc.add.image(x, y, 'halo_doux').setTint(COULEUR_ELEMENT[element]).setDisplaySize(rayon * 2.6, rayon * 2.6)
       .setBlendMode(Phaser.BlendModes.ADD).setDepth(65000).setAlpha(0.55);
     jouerFx(sc, fx, x, y, { teinte: element, taille: rayon * (fx === 'nova' ? 2.6 : 2.3), ajout: true, important: true, profondeur: 71000 });
+    this.h.bruit?.(BOUM_ELEMENT[element], x, y);
     sc.tweens.add({ targets: eclat, alpha: 0, scale: eclat.scale * 1.2, duration: 320, onComplete: () => eclat.destroy() });
     for (const e of [...this.h.ennemis()]) {
       if (!e.mort && Math.hypot(e.s.x - x, e.s.y - y) < rayon + e.rayon) this.toucher(e, degats, element, m, s, true);

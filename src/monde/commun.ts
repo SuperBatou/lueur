@@ -144,6 +144,14 @@ export function jouerMusique(scene: Phaser.Scene, cle: string) {
   scene.tweens.add({ targets: musiqueCourante, volume, duration: 1500 });
 }
 
+/** Éteint en fondu la musique en cours (les Songes jouent leur propre orchestre). */
+export function couperMusique(scene: Phaser.Scene, duree = 900) {
+  const ancienne = musiqueCourante;
+  musiqueCourante = null;
+  cleMusique = '';
+  if (ancienne) scene.tweens.add({ targets: ancienne, volume: 0, duration: duree, onComplete: () => ancienne.destroy() });
+}
+
 /** Halo doux additif (lanternes, torches, porte…) : un dégradé radial teinté. */
 export const minuscule = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 /** « une hache », « un brasero portatif » : les outils sont féminins, quelques objets demandés ne le sont pas. */

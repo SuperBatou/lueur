@@ -207,10 +207,16 @@ for (const o of OMBRES) {
   for (const m of o.motifs ?? []) if (m.type === 'invocation' && (!OMBRE[m.ombre] || OMBRE[m.ombre].boss)) err(`boss ${o.id} : invoque une Ombre inconnue ${m.ombre}`);
   if (o.motifs && !o.boss) err(`Ombre ${o.id} : seuls les boss ont des motifs`);
 }
-// Les quatre songes : pierre, salle, vagues, boss, et la chaîne des pierres (chaque boss donne le savoir de la pierre suivante).
+// Les songes : pierre, salle, vagues, boss, et la chaîne des pierres (chaque boss donne le savoir de la pierre suivante).
 const cadresDonjon = existsSync('public/assets/songes/donjon.json') ? JSON.parse(readFileSync('public/assets/songes/donjon.json', 'utf-8')).frames : {};
 if (!Object.keys(cadresDonjon).length) err('atlas des Songes absent : public/assets/songes/donjon.json');
-for (const f of ['floor_1', 'wall_mid', 'wall_top_mid', 'column', 'crate', 'wall_fountain_top_1', 'wall_fountain_mid_blue_anim_f0', 'wall_edge_mid_left', 'wall_left']) if (!cadresDonjon[f]) err(`atlas des Songes : image « ${f} » absente`);
+// Les salles (src/monde/salles.ts, qui dépend de Phaser : lu comme texte) : une recette par salle, et les images de l'atlas qu'elle pose.
+const texteSalles = readFileSync('src/monde/salles.ts', 'utf-8');
+const blocRecettes = texteSalles.slice(texteSalles.indexOf('const RECETTES'));
+const SALLES = new Set([...blocRecettes.slice(0, blocRecettes.indexOf('\n};')).matchAll(/^  ([a-z_]+): \{/gm)].map((m) => m[1]));
+if (!SALLES.size) err('salles des Songes : aucune recette trouvée dans src/monde/salles.ts');
+const cadresPoses = new Set([...texteSalles.matchAll(/'((?:floor|wall)_[a-z_0-9]+)'/g)].map((m) => m[1]));
+for (const f of cadresPoses) if (!cadresDonjon[f]) err(`atlas des Songes : image « ${f} » posée par les salles mais absente`);
 SONGES.forEach((s, i) => {
   const m = MEUBLE[s.pierre];
   if (!m || m.usage?.type !== 'songes' || m.usage.songe !== s.id) err(`songe ${s.id} : la pierre ${s.pierre} doit être un meuble qui ouvre ce songe`);
@@ -221,8 +227,7 @@ SONGES.forEach((s, i) => {
   if (!OMBRE[s.boss]?.boss) err(`songe ${s.id} : boss inconnu ${s.boss}`);
   if (s.majeures.some((mj) => mj.t >= s.tempsBoss)) warn(`songe ${s.id} : une Ombre majeure arrive après le boss`);
   for (const id of Object.keys(s.recompense)) existe(id, `songe ${s.id} (récompense du boss)`);
-  for (const d of s.theme.decors) if (!cadresDonjon[d.cadre]) err(`songe ${s.id} : décor « ${d.cadre} » absent de l'atlas`);
-  for (const b of s.theme.bannieres) if (!cadresDonjon[`wall_banner_${b}`]) err(`songe ${s.id} : bannière ${b} absente`);
+  if (!SALLES.has(s.theme.salle)) err(`songe ${s.id} : salle « ${s.theme.salle} » sans recette dans src/monde/salles.ts`);
   if (s.difficulte !== i + 1) warn(`songe ${s.id} : difficulté ${s.difficulte} hors de l'ordre de la liste`);
   if (!SAVOIRS.some((sv) => sv.condition.type === 'boss' && sv.condition.songe === s.id)) err(`songe ${s.id} : aucun savoir pour la victoire sur son boss`);
   const rc = RECETTES.find((r) => r.produit === s.pierre);

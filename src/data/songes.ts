@@ -129,8 +129,8 @@ export const plancheOmbre = (o: Ombre) => o.planche ?? o.id;
 /** Une vague : de `de` à `a` secondes, un lot d'Ombres toutes les `cadence` ms. Les PV montent avec le temps (×(1 + t/300)). */
 export interface Vague { de: number; a: number; ombres: string[]; cadence: number; lot: number }
 
-/** Décor d'une salle de songe : une image de l'atlas 0x72 (public/assets/songes/donjon.json). */
-export interface DecorSonge { cadre: string; poids: number; bloque?: boolean; lumiere?: boolean }
+/** Le décor d'une salle de songe : une île de rêve, bâtie par src/monde/salles.ts. */
+export type SalleId = 'jardin' | 'crypte' | 'cristal' | 'nef' | 'puits';
 
 export type SongeId = 'jardin' | 'brumes' | 'abime' | 'etoiles' | 'insomnie' | 'sans_fond';
 export interface Songe {
@@ -147,25 +147,14 @@ export interface Songe {
   boss: string;
   tempsBoss: number;      // secondes
   recompense: Record<string, number>; // en plus, quand le boss tombe
-  musique: string;
   theme: {
-    fond: string;         // le vide étoilé autour de la salle
-    sol: number;          // teinte du sol
-    mur: number;          // teinte des murs
-    bannieres: ('blue' | 'green' | 'red' | 'yellow')[];
-    fontaine: 'blue' | 'red';
+    salle: SalleId;       // le décor de l'île (src/monde/salles.ts)
+    fond: string;         // le vide étoilé autour de l'île
     lumieres: number[];   // couleurs des feux follets et des halos
     brume: number;        // couleur des nappes de brume
     densiteBrume: number; // 0 à 1
-    decors: DecorSonge[];
-    colonnes: number;     // colonnes et obstacles par 100 tuiles de sol
   };
 }
-
-const DECORS_BASE: DecorSonge[] = [
-  { cadre: 'skull', poids: 4 }, { cadre: 'floor_stairs', poids: 1 }, { cadre: 'flask_big_blue', poids: 1, lumiere: true },
-  { cadre: 'flask_big_red', poids: 1, lumiere: true }, { cadre: 'chest_full_open_anim_f2', poids: 1 },
-];
 
 export const SONGES: Songe[] = [
   {
@@ -185,11 +174,9 @@ export const SONGES: Songe[] = [
       { de: 480, a: 99999, ombres: ['squelette', 'masque', 'cornu', 'givre'], cadence: 900, lot: 4 },
     ],
     majeures: [{ t: 150, id: 'colosse' }, { t: 240, id: 'colosse' }, { t: 330, id: 'ogre' }, { t: 400, id: 'colosse' }, { t: 450, id: 'ogre' }],
-    boss: 'grand_cauchemar', tempsBoss: 480, recompense: { cristal_reve: 1, larme_ombre: 2, eclat_runique: 1 }, musique: 'calme6',
+    boss: 'grand_cauchemar', tempsBoss: 480, recompense: { cristal_reve: 1, larme_ombre: 2, eclat_runique: 1 },
     theme: {
-      fond: '#140f26', sol: 0xb3a6e0, mur: 0xc9bdf0, bannieres: ['blue', 'yellow'], fontaine: 'blue',
-      lumieres: [0xc9b6ff, 0x9fe8ff, 0xffe08a], brume: 0x9d7bff, densiteBrume: 0.4,
-      decors: [...DECORS_BASE, { cadre: 'hole', poids: 1 }], colonnes: 1.1,
+      salle: 'jardin', fond: '#140f26', lumieres: [0xc9b6ff, 0x9fe8ff, 0xffe08a], brume: 0x9d7bff, densiteBrume: 0.4,
     },
   },
   {
@@ -207,11 +194,9 @@ export const SONGES: Songe[] = [
       { de: 480, a: 99999, ombres: ['rodeur', 'squelette', 'citrouille'], cadence: 850, lot: 4 },
     ],
     majeures: [{ t: 130, id: 'colosse' }, { t: 220, id: 'colosse' }, { t: 300, id: 'ogre' }, { t: 370, id: 'colosse' }, { t: 430, id: 'ogre' }, { t: 455, id: 'colosse' }],
-    boss: 'dormeur_pale', tempsBoss: 480, recompense: { cristal_reve: 1, larme_ombre: 3, eclat_runique: 2 }, musique: 'calme6',
+    boss: 'dormeur_pale', tempsBoss: 480, recompense: { cristal_reve: 1, larme_ombre: 3, eclat_runique: 2 },
     theme: {
-      fond: '#0f1714', sol: 0xa9c2b4, mur: 0xb8cfc2, bannieres: ['green'], fontaine: 'blue',
-      lumieres: [0xbfffe0, 0xe8fff4, 0x9fd8c0], brume: 0xcfeedd, densiteBrume: 0.85,
-      decors: [{ cadre: 'skull', poids: 8 }, { cadre: 'hole', poids: 3 }, { cadre: 'floor_ladder', poids: 1 }, { cadre: 'flask_big_green', poids: 2, lumiere: true }], colonnes: 1.3,
+      salle: 'crypte', fond: '#0f1714', lumieres: [0xbfffe0, 0xe8fff4, 0x9fd8c0], brume: 0xcfeedd, densiteBrume: 0.85,
     },
   },
   {
@@ -229,11 +214,9 @@ export const SONGES: Songe[] = [
       { de: 510, a: 99999, ombres: ['brute', 'grinche', 'givre'], cadence: 850, lot: 4 },
     ],
     majeures: [{ t: 120, id: 'ogre' }, { t: 200, id: 'colosse' }, { t: 280, id: 'ogre' }, { t: 350, id: 'ogre' }, { t: 420, id: 'colosse' }, { t: 470, id: 'ogre' }],
-    boss: 'gardien_cristal', tempsBoss: 510, recompense: { cristal_reve: 2, larme_ombre: 4, eclat_runique: 3 }, musique: 'calme6',
+    boss: 'gardien_cristal', tempsBoss: 510, recompense: { cristal_reve: 2, larme_ombre: 4, eclat_runique: 3 },
     theme: {
-      fond: '#0a1226', sol: 0x9cbdf0, mur: 0xaec8f5, bannieres: ['blue', 'yellow'], fontaine: 'blue',
-      lumieres: [0x8fe3ff, 0xd8f6ff, 0x9fb8ff], brume: 0x6fb4ff, densiteBrume: 0.5,
-      decors: [{ cadre: 'crate', poids: 3, bloque: true }, { cadre: 'flask_big_blue', poids: 3, lumiere: true }, { cadre: 'skull', poids: 2 }, { cadre: 'floor_stairs', poids: 1 }], colonnes: 1.5,
+      salle: 'cristal', fond: '#0a1226', lumieres: [0x8fe3ff, 0xd8f6ff, 0x9fb8ff], brume: 0x6fb4ff, densiteBrume: 0.5,
     },
   },
   {
@@ -251,11 +234,9 @@ export const SONGES: Songe[] = [
       { de: 540, a: 99999, ombres: ['brute', 'cornu', 'grinche'], cadence: 800, lot: 5 },
     ],
     majeures: [{ t: 100, id: 'ogre' }, { t: 170, id: 'colosse' }, { t: 240, id: 'ogre' }, { t: 310, id: 'ogre' }, { t: 380, id: 'colosse' }, { t: 440, id: 'ogre' }, { t: 500, id: 'ogre' }],
-    boss: 'reine_ombres', tempsBoss: 540, recompense: { cristal_reve: 3, larme_ombre: 6, eclat_runique: 4 }, musique: 'calme6',
+    boss: 'reine_ombres', tempsBoss: 540, recompense: { cristal_reve: 3, larme_ombre: 6, eclat_runique: 4 },
     theme: {
-      fond: '#07051a', sol: 0xd6c6a0, mur: 0xe6d8b6, bannieres: ['yellow', 'red'], fontaine: 'red',
-      lumieres: [0xffd36b, 0xfff0c0, 0xffb3d9], brume: 0xffd36b, densiteBrume: 0.35,
-      decors: [...DECORS_BASE, { cadre: 'flask_big_yellow', poids: 3, lumiere: true }], colonnes: 1.2,
+      salle: 'nef', fond: '#07051a', lumieres: [0xffd36b, 0xfff0c0, 0xffb3d9], brume: 0xffd36b, densiteBrume: 0.35,
     },
   },
   {
@@ -273,11 +254,9 @@ export const SONGES: Songe[] = [
     ],
     majeures: [{ t: 90, id: 'colosse' }, { t: 150, id: 'ogre' }, { t: 210, id: 'ogre' }, { t: 270, id: 'colosse' }, { t: 330, id: 'ogre' },
       { t: 390, id: 'ogre' }, { t: 450, id: 'colosse' }, { t: 500, id: 'ogre' }, { t: 550, id: 'ogre' }],
-    boss: 'insomnie', tempsBoss: 600, recompense: { cristal_reve: 4, larme_ombre: 8, eclat_runique: 6 }, musique: 'calme6',
+    boss: 'insomnie', tempsBoss: 600, recompense: { cristal_reve: 4, larme_ombre: 8, eclat_runique: 6 },
     theme: {
-      fond: '#05010d', sol: 0x8a7fb0, mur: 0x9a8cc4, bannieres: ['red'], fontaine: 'red',
-      lumieres: [0xff6bd5, 0x8f6bff, 0xffffff], brume: 0x5a2a8f, densiteBrume: 0.7,
-      decors: [...DECORS_BASE, { cadre: 'skull', poids: 6 }, { cadre: 'hole', poids: 2 }], colonnes: 1.4,
+      salle: 'puits', fond: '#05010d', lumieres: [0xff6bd5, 0x8f6bff, 0xffffff], brume: 0x5a2a8f, densiteBrume: 0.7,
     },
   },
   {
@@ -291,11 +270,9 @@ export const SONGES: Songe[] = [
       { de: 76, a: 99999, ombres: ['brute', 'grinche', 'masque'], cadence: 800, lot: 3 },
     ],
     majeures: [{ t: 50, id: 'ogre' }],
-    boss: 'grand_cauchemar', tempsBoss: 76, recompense: { cristal_reve: 1, larme_ombre: 3, eclat_runique: 2 }, musique: 'calme6',
+    boss: 'grand_cauchemar', tempsBoss: 76, recompense: { cristal_reve: 1, larme_ombre: 3, eclat_runique: 2 },
     theme: {
-      fond: '#03010a', sol: 0x7a86b8, mur: 0x8a94c8, bannieres: ['blue'], fontaine: 'blue',
-      lumieres: [0x7fe0ff, 0xb48cff, 0xffffff], brume: 0x3a4a8f, densiteBrume: 0.6,
-      decors: [...DECORS_BASE, { cadre: 'skull', poids: 4 }, { cadre: 'hole', poids: 3 }], colonnes: 1.3,
+      salle: 'puits', fond: '#03010a', lumieres: [0x7fe0ff, 0xb48cff, 0xffffff], brume: 0x3a4a8f, densiteBrume: 0.6,
     },
   },
 ];

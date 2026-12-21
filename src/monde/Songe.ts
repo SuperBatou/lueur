@@ -2,7 +2,7 @@
 // on se déplace, on ramasse les fragments de lumière ; à chaque niveau on choisit une rune de songe, un passif
 // ou un renfort du bâton. Les runes de songe attendent dans la sacoche : l'atelier (Tab) les pose dans le bâton.
 // Quatre songes (src/data/songes.ts), chacun avec sa salle, son ambiance, ses Ombres et son boss.
-// Les salles sont bâties avec l'atlas du DungeonTileset II de 0x72 (CC0). Interface : src/ui/songe-ui.ts.
+// Chaque salle est une île de rêve qui flotte dans le vide (src/monde/salles.ts). Interface : src/ui/songe-ui.ts.
 import Phaser from 'phaser';
 import { ctx } from '../contexte.ts';
 import { ROYAUME } from '../data/monde.ts';
@@ -12,9 +12,12 @@ import {
 } from '../data/songes.ts';
 import type { ProfilSonge, ResultatSonge } from '../jeu/jeu.ts';
 import { VITESSES_SONGE, type VitesseSonge } from '../jeu/etat.ts';
-import { jouerMusique, suivreZoom, textureHalo } from './commun.ts';
+import { couperMusique, jouerMusique, suivreZoom, textureHalo } from './commun.ts';
+import { bruitages, type IdBruitage } from '../son/sfx.ts';
+import { orchestre } from '../son/musique.ts';
 import type { ChoixSonge } from '../ui/songe-ui.ts';
 import { Baguette, type CoupRune } from './baguette.ts';
+import { construireSalle } from './salles.ts';
 import { jouerFx } from './fx.ts';
 import { EMPLACEMENTS_SONGE_MAX, RANG_MAX, RUNES, baseRune, idRang, rangRune, runeDe, type Element } from '../data/runes.ts';
 import { NIVEAU_ELAN, dureeRecharge } from '../data/talents.ts';
@@ -27,8 +30,8 @@ const T = 16;
 const VITESSE_BASE = 92;
 const AIMANT_BASE = 40;
 const MAX_OMBRES = 230;
-const SOLS = ['floor_1', 'floor_2', 'floor_3', 'floor_4', 'floor_5', 'floor_6', 'floor_7', 'floor_8'];
-const POIDS_SOLS = [30, 6, 6, 4, 3, 3, 2, 2];
+/** Hauteurs (demi-tons) des éclats ramassés d'affilée : une gamme pentatonique qui monte. */
+const GAMME_XP = [0, 2, 4, 7, 9, 12, 14, 16];
 
 interface Ennemi {
   s: Phaser.GameObjects.Sprite;
@@ -123,6 +126,9 @@ export class Songe extends Phaser.Scene {
   private majeuresDissipees = 0;
   private butin: Record<string, number> = {};
   private enPause = false;
+  private comboXp = 0;
+  private dernierXp = 0;
+  private prochaineMusique = 0;
   private fini = false;
   private victoire = false;
   private prochainHud = 0;
@@ -188,6 +194,7 @@ export class Songe extends Phaser.Scene {
       forceRune: (id) => (this.descente ? forceRune(ctx.jeu.niveauRuneAbysse(id)) : 1),
       coutRune: (id) => (this.descente ? coutManaRune(ctx.jeu.niveauRuneAbysse(id)) : 1),
       resonance: () => this.profil.resonance,
+      bruit: (id, x, y) => this.bruit(id, x, y),
     }, ctx.jeu.statsBaton(), ctx.jeu.suiteRunes());
     this.pvMax = this.pv = Math.round(this.profil.pv * (this.descente ? this.bonusAb.pv : 1)) + this.baguette.bonus.pv;
     this.secondeChance = this.profil.secondeChance;
@@ -212,7 +219,7 @@ export class Songe extends Phaser.Scene {
         .setBlendMode(Phaser.BlendModes.ADD).setDepth(69000);
     }
     const cam = this.cameras.main;
-    cam.setBounds(-3 * T, -6 * T, (W + 6) * T, (H + 10) * T);
+    cam.setBounds(-10 * T, -12 * T, (W + 20) * T, (H + 24) * T);
     cam.startFollow(this.joueur, true, 0.2, 0.2);
     suivreZoom(this, () => Math.max(2, Math.floor(Math.min(this.scale.width / 460, this.scale.height / 280))));
 
@@ -268,11 +275,12 @@ export class Songe extends Phaser.Scene {
       document.body.classList.remove('en-songe');
       ctx.songeUi.cacher();
       this.baguette.detruire();
+      orchestre.arreter(1.2);
     });
 
     document.body.classList.add('en-songe');
     ctx.songeUi.montrer();
-    jouerMusique(this, this.songe.musique);
+    this.lancerMusique();
     ctx.ui.apparition();
     if (this.prof) {
       const alt = this.prof.alterations.map((id) => ALTERATION[id].nom).join(', ');
@@ -305,91 +313,32 @@ export class Songe extends Phaser.Scene {
   }
 
   // ─── La salle ───────────────────────────────────────────────────────
+  /** Le vide étoilé, l'île du songe (src/monde/salles.ts) et les nappes de brume. */
   private construireSalle() {
     const th = this.songe.theme;
     const { l: W, h: H } = this.songe.taille;
-    const alea = new Phaser.Math.RandomDataGenerator([`${this.idSonge}:${Date.now()}`]);
-    const choisir = <V>(valeurs: V[], poids: number[]) => {
-      let r = alea.frac() * poids.reduce((a, b) => a + b, 0);
-      for (let i = 0; i < valeurs.length; i++) { r -= poids[i]; if (r <= 0) return valeurs[i]; }
-      return valeurs[0];
-    };
+    const alea = new Phaser.Math.RandomDataGenerator([`${this.idSonge}:${this.prof?.p ?? 0}:${Date.now()}`]);
     this.zone.setTo(7, 6, W * T - 14, (H - 1) * T - 10);
+    // Plus on descend dans le Songe sans fond, plus la nuit est noire.
+    const nuit = this.prof ? Math.min(1, (this.prof.p - 1) / 40) : 0;
 
-    // Le vide étoilé autour de la salle, et quelques étoiles qui scintillent.
-    this.add.tileSprite(-24 * T, -24 * T, (W + 48) * T, (H + 48) * T, 'ciel_songe').setOrigin(0).setDepth(-300).setAlpha(0.8);
-    for (let n = 0; n < 36; n++) {
-      const bord = alea.between(0, 3);
-      const x = bord < 2 ? alea.between(-10 * T, (W + 10) * T) : bord === 2 ? alea.between(-10 * T, -2 * T) : alea.between((W + 2) * T, (W + 10) * T);
-      const y = bord >= 2 ? alea.between(-10 * T, (H + 10) * T) : bord === 0 ? alea.between(-10 * T, -3 * T) : alea.between((H + 2) * T, (H + 10) * T);
-      const e = this.add.image(x, y, 'halo_doux').setDisplaySize(6, 6).setTint(alea.pick(th.lumieres)).setBlendMode(Phaser.BlendModes.ADD).setDepth(-290).setAlpha(0.2);
+    // Le vide étoilé, en arrière (il bouge moins vite que l'île : elle flotte), et des nébuleuses.
+    this.add.tileSprite(-30 * T, -30 * T, (W + 60) * T, (H + 60) * T, 'ciel_songe').setOrigin(0).setDepth(-300).setAlpha(0.8).setScrollFactor(0.35);
+    for (let n = 0; n < 7; n++) {
+      const neb = this.add.image(alea.between(-8, W + 8) * T, alea.between(-8, H + 8) * T, 'halo_doux').setTint(alea.pick(th.lumieres))
+        .setBlendMode(Phaser.BlendModes.ADD).setDisplaySize(alea.between(260, 480), alea.between(160, 300)).setAlpha(0.07).setDepth(-295).setScrollFactor(0.5);
+      this.tweens.add({ targets: neb, alpha: 0.13, duration: alea.between(4000, 7000), yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    }
+    for (let n = 0; n < 40; n++) {
+      const e = this.add.image(alea.between(-14, W + 14) * T, alea.between(-14, H + 14) * T, 'halo_doux').setDisplaySize(6, 6).setTint(alea.pick(th.lumieres))
+        .setBlendMode(Phaser.BlendModes.ADD).setDepth(-290).setAlpha(0.2).setScrollFactor(0.55);
       this.tweens.add({ targets: e, alpha: 0.9, duration: alea.between(900, 2400), yoyo: true, repeat: -1, delay: alea.between(0, 2000), ease: 'Sine.easeInOut' });
     }
 
-    // Le sol, d'un seul tenant. Il passe aussi sous les murs de côté : leur tuile n'a qu'un liseré, le reste était vide.
-    const sol = this.add.renderTexture(-T, 0, (W + 2) * T, H * T).setOrigin(0).setDepth(-200);
-    for (let y = 0; y < H; y++) for (let x = -1; x <= W; x++) sol.stamp('donjon', choisir(SOLS, POIDS_SOLS), (x + 1) * T, y * T, { originX: 0, originY: 0 });
-
-    // Les murs : le fond et les côtés sous les personnages, le mur du bas devant eux.
-    const fond = this.add.renderTexture(-T, -2 * T, (W + 2) * T, (H + 1) * T).setOrigin(0).setDepth(-180);
-    const devant = this.add.renderTexture(-T, (H - 1) * T, (W + 2) * T, 2 * T).setOrigin(0).setDepth((H - 1) * T);
-    const auFond = (cadre: string, tx: number, ty: number) => fond.stamp('donjon', cadre, (tx + 1) * T, (ty + 2) * T, { originX: 0, originY: 0 });
-    const enAvant = (cadre: string, tx: number, ty: number) => devant.stamp('donjon', cadre, (tx + 1) * T, (ty - H + 1) * T, { originX: 0, originY: 0 });
-    for (let x = 0; x < W; x++) { auFond('wall_top_mid', x, -2); auFond('wall_mid', x, -1); enAvant('wall_top_mid', x, H - 1); enAvant('wall_mid', x, H); }
-    auFond('wall_mid', -1, -1); auFond('wall_mid', W, -1); // les briques vont jusqu'aux coins
-    for (let y = -1; y < H - 1; y++) { auFond('wall_edge_mid_left', -1, y); auFond('wall_edge_mid_right', W, y); }
-    auFond('wall_edge_top_left', -1, -2); auFond('wall_edge_top_right', W, -2);
-    enAvant('wall_edge_bottom_left', -1, H - 1); enAvant('wall_edge_bottom_right', W, H - 1);
-    enAvant('wall_left', -1, H); enAvant('wall_right', W, H);
-
-    // Fontaines, bannières et fissures sur le mur du fond.
-    const fontaines = [Math.round(W * 0.3), Math.round(W * 0.7)];
-    for (const fx of fontaines) {
-      auFond('wall_fountain_top_1', fx, -2);
-      this.add.sprite(fx * T, -T, 'donjon').setOrigin(0).setDepth(-170).setTint(th.mur).play(`fontaine_mid_${th.fontaine}`);
-      this.add.sprite(fx * T, 0, 'donjon').setOrigin(0).setDepth(-170).play(`fontaine_basin_${th.fontaine}`);
-      this.lumiere(fx * T + 8, T, th.fontaine === 'blue' ? 0x8fd3ff : 0xff8a8a, 70, 0.4);
-    }
-    for (let x = 2; x < W - 2; x++) {
-      if (fontaines.some((f) => Math.abs(f - x) < 2)) continue;
-      if (x % 6 === 3) auFond(`wall_banner_${th.bannieres[(x / 6 | 0) % th.bannieres.length]}`, x, -1);
-      else if (alea.frac() < 0.08) {
-        const c = alea.pick(['wall_hole_1', 'wall_hole_2', 'wall_goo']);
-        auFond(c, x, -1);
-        if (c === 'wall_goo') sol.stamp('donjon', 'wall_goo_base', (x + 1) * T, 0, { originX: 0, originY: 0 });
-      }
-    }
-    sol.render().setTint(th.sol);
-    fond.render().setTint(th.mur);
-    devant.render().setTint(th.mur);
-
-    // Colonnes (et caisses) : de vrais obstacles, posés en miroir pour que la salle ait l'air bâtie.
-    const caisses = th.decors.some((d) => d.bloque);
-    const nb = Math.round(W * H / 100 * th.colonnes);
-    const libre = (x: number, y: number, marge: number) =>
-      Math.hypot(x - W / 2, y - (H / 2 + 2)) > 5 && this.obstacles.every((o) => Math.hypot(o.x - (x * T + 8), o.y - (y + 1) * T) > marge * T);
-    for (let essai = 0; essai < 500 && this.obstacles.length < nb; essai++) {
-      const x = alea.between(2, Math.floor(W / 2) - 2), y = alea.between(2, H - 3);
-      const miroir = W - 1 - x;
-      if (!libre(x, y, 4) || !libre(miroir, y, 4)) continue;
-      const cadre = caisses && alea.frac() < 0.3 ? 'crate' : 'column';
-      this.poserObstacle(cadre, x, y);
-      this.poserObstacle(cadre, miroir, y);
-    }
-
-    // Petits décors au sol (crânes, fioles, escaliers…), et des flaques de lumière.
-    const decors = th.decors.filter((d) => !d.bloque);
-    const nbDecors = Math.round(W * H / 45);
-    for (let n = 0; n < nbDecors; n++) {
-      const d = choisir(decors, decors.map((x) => x.poids));
-      const x = alea.between(1, W - 2), y = alea.between(1, H - 2);
-      if (this.obstacles.some((o) => Math.hypot(o.x - (x * T + 8), o.y - (y * T + 8)) < 20)) continue;
-      this.add.image(x * T + 8, y * T + 8, 'donjon', d.cadre).setDepth(-150).setAlpha(0.95);
-      if (d.lumiere) this.lumiere(x * T + 8, y * T + 8, alea.pick(th.lumieres), 46, 0.35);
-    }
-    for (let n = 0; n < 5; n++) {
-      this.lumiere(alea.between(3, W - 3) * T, alea.between(3, H - 3) * T, alea.pick(th.lumieres), alea.between(120, 190), 0.12);
-    }
+    construireSalle({
+      scene: this, W, H, alea, obstacles: this.obstacles, lumieres: th.lumieres, nuit,
+      depart: { x: W * T / 2, y: H * T / 2 + 2 * T },
+    }, th.salle);
 
     // Nappes de brume qui dérivent lentement, sous et au-dessus des personnages.
     const nappes = Math.round(5 + 9 * th.densiteBrume);
@@ -397,23 +346,9 @@ export class Songe extends Phaser.Scene {
       const dessus = n % 3 === 0;
       const img = this.add.image(alea.between(0, W * T), alea.between(0, H * T), 'halo_doux')
         .setTint(th.brume).setDisplaySize(alea.between(220, 360), alea.between(120, 200))
-        .setAlpha((dessus ? 0.05 : 0.09) + 0.1 * th.densiteBrume).setDepth(dessus ? 80000 : -140);
+        .setAlpha((dessus ? 0.04 : 0.06) + 0.08 * th.densiteBrume).setDepth(dessus ? 80000 : -140);
       this.tweens.add({ targets: img, x: img.x + alea.between(-90, 90), y: img.y + alea.between(-30, 30), duration: alea.between(9000, 15000), yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     }
-  }
-
-  private poserObstacle(cadre: 'column' | 'crate', tx: number, ty: number) {
-    const x = tx * T + 8, y = (ty + 1) * T;
-    this.add.ellipse(x, y - 2, 16, 6, 0x000000, 0.28).setDepth(-145);
-    this.add.image(x, y, 'donjon', cadre).setOrigin(0.5, 1).setDepth(y - 3).setTint(this.songe.theme.mur);
-    this.obstacles.push({ x, y: y - 5, r: 7 });
-  }
-
-  /** Une flaque de lumière douce qui respire. */
-  private lumiere(x: number, y: number, teinte: number, taille: number, alpha: number) {
-    const img = this.add.image(x, y, 'halo_doux').setTint(teinte).setDisplaySize(taille, taille * 0.8)
-      .setBlendMode(Phaser.BlendModes.ADD).setDepth(-130).setAlpha(alpha * 0.7);
-    this.tweens.add({ targets: img, alpha, duration: 1400 + Math.random() * 1600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   }
 
   /** Repousse un point hors des colonnes et le garde dans la salle. */
@@ -448,6 +383,45 @@ export class Songe extends Phaser.Scene {
     for (let i = 0; i < this.accelere && !this.enPause && !this.fini && !this.descendu; i++) this.pas(dt);
     const maintenant = performance.now();
     if (maintenant >= this.prochainHud) { this.prochainHud = maintenant + 120; this.majHud(); }
+    if (maintenant >= this.prochaineMusique) { this.prochaineMusique = maintenant + 500; this.majMusique(); }
+  }
+
+  // ─── Son ────────────────────────────────────────────────────────────
+  /** Un bruitage : placé à gauche ou à droite de l'écran selon x, plus faible quand il vient de loin. */
+  private bruit(id: IdBruitage, x?: number, y?: number) {
+    let pan = 0, volume = 1;
+    if (x !== undefined) {
+      const cam = this.cameras.main;
+      const demi = Math.max(1, cam.width / cam.zoom / 2);
+      pan = Phaser.Math.Clamp((x - cam.midPoint.x) / demi, -1, 1) * 0.6;
+      if (y !== undefined) {
+        const d = Math.hypot(x - cam.midPoint.x, (y - cam.midPoint.y) * 1.3) / demi;
+        if (d > 1) volume = Math.max(0.2, 1 - (d - 1) * 0.7);
+      }
+    }
+    bruitages.jouer(id, { pan, volume });
+  }
+
+  /** La musique de la salle : un orchestre synthétisé (ou l'ancienne musique si le navigateur n'a pas WebAudio). */
+  private lancerMusique() {
+    const sm = this.sound;
+    if (!(sm instanceof Phaser.Sound.WebAudioSoundManager)) { jouerMusique(this, 'calme6'); return; }
+    couperMusique(this);
+    const salle = this.songe.theme.salle;
+    orchestre.jouer(sm.context, sm.destination, salle, {
+      volume: ctx.jeu.etat.options.musique,
+      profondeur: this.prof?.p,
+      // Le Songe sans fond change de mélodie à chaque gardien.
+      graine: this.prof ? `${salle}:${Math.floor(this.prof.p / 5)}` : salle,
+    });
+  }
+
+  /** L'arrangement suit la nuit : il s'étoffe quand les Ombres affluent ou qu'une Ombre majeure rôde. */
+  private majMusique() {
+    if (this.fini) return;
+    const sec = this.tms / 1000, n = this.ennemis.length;
+    const majeure = this.ennemis.some((e) => e.def.majeure && !e.mort);
+    orchestre.intensite(majeure || n >= 40 || sec > this.songe.tempsBoss * 0.6 ? 2 : n >= 14 || sec > 30 ? 1 : 0);
   }
 
   /** ×1 → ×2 → ×5 → ×1. Le choix reste pour les nuits suivantes. */
@@ -458,7 +432,7 @@ export class Songe extends Phaser.Scene {
     ctx.jeu.etat.options.vitesseSonge = this.accelere;
     ctx.jeu.sauvegarder();
     this.appliquerVitesse();
-    ctx.son('bip_1', 0.3);
+    this.bruit(this.accelere === 1 ? 'vitesse_moins' : 'vitesse_plus');
     ctx.songeUi.annonce(this.accelere === 1 ? 'Vitesse normale' : `Nuit en accéléré : ×${this.accelere}`);
     this.majHud(true);
   }
@@ -509,7 +483,7 @@ export class Songe extends Phaser.Scene {
       this.elan = { pret: this.tms + dureeRecharge(this.profil.course), fin: this.tms + 160, vx: d.x, vy: d.y };
       this.invulnerable = Math.max(this.invulnerable, this.tms + 260);
       this.particules.explode(6, this.joueur.x, this.joueur.y - 4);
-      ctx.son('cloth1', 0.4);
+      this.bruit('elan');
     }
     if (this.tms < this.elan.fin) {
       const d = 420 * dt / 1000;
@@ -546,7 +520,7 @@ export class Songe extends Phaser.Scene {
       this.creerEnnemi(OMBRE[majeures[this.majeuresLancees].id], sec);
       this.majeuresLancees++;
       ctx.songeUi.annonce('Une Ombre majeure s’éveille…');
-      ctx.son('boo_1', 0.5);
+      this.bruit('majeure');
     }
     if (sec >= this.songe.tempsBoss) {
       if (this.prof && !this.prof.gardien) { if (!this.breche) this.ouvrirBreche(); }
@@ -653,7 +627,7 @@ export class Songe extends Phaser.Scene {
     const fx = jouerFx(this, 'breche', bx, by - 4, { teinte: 'givre', taille: 70, boucle: true, ajout: true, important: true, profondeur: by - 20 });
     this.breche = { x: bx, y: by, objets: fx ? [halo, fx] : [halo] };
     ctx.songeUi.annonce(`Une brèche s’ouvre vers la profondeur ${this.prof!.p + 1}… Entres-y, ou réveille-toi (${entrees.mode === 'manette' ? 'Start, puis Se réveiller' : entrees.mode === 'tactile' ? 'Pause, puis Se réveiller' : 'Échap'}) pour remonter avec tes Échos.`);
-    ctx.son('flute_4', 0.6);
+    this.bruit('breche');
     this.cameras.main.flash(300, 160, 220, 255);
   }
 
@@ -661,7 +635,7 @@ export class Songe extends Phaser.Scene {
   private gardienVaincu(x: number, y: number) {
     this.descente!.gardiens++;
     this.charge = null;
-    ctx.son('flute_4', 0.9);
+    this.bruit('gardien');
     this.cameras.main.flash(500, 255, 240, 200);
     for (const e of [...this.ennemis]) this.blesser(e, 99999, 0, false);
     for (const e of this.eclats) e.img.destroy();
@@ -688,7 +662,7 @@ export class Songe extends Phaser.Scene {
       },
     };
     ctx.songeUi.annonce(`+${fmt(gain * this.bonusAb.echos)} Échos · tu descends vers la profondeur ${pr.p + 1}…`);
-    ctx.son('flute_3', 0.7);
+    this.bruit('descente');
     this.cameras.main.fadeOut(500, 3, 1, 10);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.scene.restart({ songe: SONGE_SANS_FOND, descente: suivante }));
   }
@@ -714,6 +688,7 @@ export class Songe extends Phaser.Scene {
       if (e.def.tireur && this.tms >= e.tir && d < 260 && e.s.alpha > 0.9 && !((e.gel ?? 0) > this.tms)) {
         e.tir = this.tms + e.def.tireur.toutes * (0.8 + Math.random() * 0.4);
         this.lancerEclat(e.s.x, e.s.y - 8, Math.atan2(dy, dx), e.def.tireur.vitesse, e.def.tireur.degats * this.songe.degats);
+        this.bruit('eclat_ombre', e.s.x, e.s.y);
       }
       const k = cle(e.s.x, e.s.y);
       const liste = grille.get(k);
@@ -749,7 +724,8 @@ export class Songe extends Phaser.Scene {
     this.motifs = (def.motifs ?? []).map((m, i) => ({ m, prochain: this.tms + 3500 + i * 1800 }));
     ctx.songeUi.annonce(`${def.nom} se lève ! Dissipe-${def.nom.startsWith('La ') ? 'la' : 'le'} pour rallumer le songe.`);
     this.cameras.main.shake(400, 0.006);
-    ctx.son('boo_1', 0.8);
+    this.bruit('boss_arrive');
+    orchestre.boss();
   }
 
   private majBoss() {
@@ -760,7 +736,7 @@ export class Songe extends Phaser.Scene {
       if (ch.phase === 'vise') {
         const dx = this.joueur.x - b.s.x, dy = this.joueur.y - b.s.y, d = Math.hypot(dx, dy) || 1;
         this.charge = { phase: 'fonce', fin: this.tms + 750, vx: dx / d * 330, vy: dy / d * 330 };
-        ctx.son('boo_1', 0.4);
+        this.bruit('charge', b.s.x, b.s.y);
       } else {
         this.charge = null;
         b.flash = this.tms + 1;
@@ -791,7 +767,7 @@ export class Songe extends Phaser.Scene {
     } else {
       const decal = Math.random() * Math.PI;
       for (let k = 0; k < m.n; k++) this.lancerEclat(b.s.x, b.s.y - 14, decal + k / m.n * Math.PI * 2, 85, m.degats * this.songe.degats);
-      ctx.son('metalClick', 0.4);
+      this.bruit('salve_boss', b.s.x, b.s.y);
     }
   }
 
@@ -829,6 +805,7 @@ export class Songe extends Phaser.Scene {
     const element: Element = coup?.element ?? 'lumiere';
     const zone = !!coup?.zone;
     if (duLapin && e.bouclier > 0 && !coup?.brulure) {
+      this.bruit('bouclier', e.s.x, e.s.y);
       if (zone) { e.bouclier = 0; this.particules.explode(8, e.s.x, e.s.y - 8); }
       else {
         e.bouclier--;
@@ -843,6 +820,7 @@ export class Songe extends Phaser.Scene {
       if (e.armure > 0 && !coup?.brulure && !((e.fragile ?? 0) > this.tms)) degats = Math.max(degats * 0.2, degats - e.armure);
     }
     const critique = duLapin && Math.random() * 100 < this.profil.critique + (coup?.critique ?? 0);
+    if (critique) this.bruit('critique', e.s.x, e.s.y);
     e.pv -= critique ? degats * 2 : degats;
     e.flash = this.tms + 90;
     e.s.setTint(critique ? 0xffe08a : coup?.brulure ? 0xffb070 : 0xff9a9a);
@@ -863,6 +841,7 @@ export class Songe extends Phaser.Scene {
     this.tweens.add({ targets: s, alpha: 0, scaleY: 0.2, duration: 220, onComplete: () => s.destroy() });
     this.ennemis = this.ennemis.filter((x) => x !== e);
     const x = s.x, y = s.y;
+    if (!e.def.boss && !e.def.majeure) this.bruit('dissipe', x, y);
     if (e.def.xp) this.lacher('xp', x, y, e.def.xp);
     const chance = this.chance();
     const poussiere = Math.max(1, Math.round(this.songe.butin));
@@ -895,7 +874,7 @@ export class Songe extends Phaser.Scene {
         const essences = ctx.jeu.etat.royaumesOuverts.map((r) => ROYAUME[r].essence).filter(Boolean);
         if (essences.length) this.lacher('objet', x - 6, y + 4, 1, Phaser.Utils.Array.GetRandom(essences));
       }
-      ctx.son('bing_1', 0.6);
+      this.bruit('dissipe_majeure', x, y);
       return;
     }
     const soin = this.profil.soin <= -100 ? 0 : 0.012 * chance * (1 + this.profil.soin / 100);
@@ -946,13 +925,17 @@ export class Songe extends Phaser.Scene {
         this.niveau++;
         this.niveauxEnAttente++;
       }
-      ctx.son('blup_1', 0.15);
+      // Les éclats ramassés d'affilée montent la gamme, comme un arpège.
+      const maintenant = performance.now();
+      this.comboXp = maintenant - this.dernierXp < 400 ? Math.min(this.comboXp + 1, GAMME_XP.length - 1) : 0;
+      this.dernierXp = maintenant;
+      bruitages.jouer('xp', { hauteur: GAMME_XP[this.comboXp] });
     } else if (r.type === 'soin') {
       this.pv = Math.min(this.pvMax, this.pv + r.valeur);
-      ctx.son('flute_2', 0.4);
+      this.bruit('soin');
     } else if (r.id) {
       this.butin[r.id] = (this.butin[r.id] ?? 0) + r.valeur;
-      ctx.son('handleCoins', 0.3);
+      this.bruit('butin');
     }
   }
 
@@ -977,14 +960,14 @@ export class Songe extends Phaser.Scene {
       this.invulnerable = this.tms + 450;
       this.particules.explode(6, jx, jy - 4);
       this.tweens.add({ targets: this.joueur, alpha: 0.4, duration: 90, yoyo: true, repeat: 1 });
-      ctx.son('cloth1', 0.4);
+      this.bruit('esquive');
       return;
     }
     this.dernierCoup = this.tms;
     if (this.egide > 0 && this.tms >= this.egide) {
       this.egide = this.tms + 20000;
       this.particules.explode(10, jx, jy - 4);
-      ctx.son('metalClick', 0.5);
+      this.bruit('egide');
       return;
     }
     this.pv -= degats * (1 - this.profil.protection / 100);
@@ -992,7 +975,7 @@ export class Songe extends Phaser.Scene {
     this.joueur.setTint(0xff8080);
     this.time.delayedCall(140, () => this.joueur.clearTint());
     this.cameras.main.shake(90, 0.003);
-    ctx.son('squick_1', 0.35);
+    this.bruit('aie');
     if (this.pv <= 0) {
       if (this.secondeChance) {
         this.secondeChance = false;
@@ -1005,7 +988,10 @@ export class Songe extends Phaser.Scene {
           if (d < 60 + e.rayon) { e.s.x += dx / d * 40; e.s.y += dy / d * 40; }
         }
         ctx.songeUi.annonce('Seconde chance ! Tu te relèves.');
+        this.bruit('seconde_chance');
       } else {
+        orchestre.defaite();
+        this.bruit('defaite');
         void this.finir();
       }
     }
@@ -1077,6 +1063,7 @@ export class Songe extends Phaser.Scene {
     // La touche qui ferme une fenêtre ne doit pas la rouvrir aussitôt.
     if (this.enPause || this.fini || performance.now() - this.finModale < 300) return;
     this.enPause = true;
+    orchestre.etouffer(true);
     const b = this.baguette;
     const res = await ctx.songeUi.atelier({
       stats: b.stats, suite: [...b.suite], sacoche: [...this.sacoche],
@@ -1084,13 +1071,15 @@ export class Songe extends Phaser.Scene {
     });
     this.sacoche = res.sacoche;
     this.majBaton(res.suite);
+    orchestre.etouffer(false);
     this.enPause = false;
     this.finModale = performance.now();
   }
 
   private async choisirNiveau() {
     this.enPause = true;
-    ctx.son('flute_4', 0.6);
+    this.bruit('niveau');
+    orchestre.etouffer(true);
     while (this.niveauxEnAttente > 0) {
       let opts = this.options();
       let res: number | 'relance';
@@ -1101,6 +1090,7 @@ export class Songe extends Phaser.Scene {
       this.appliquer(opts[res]);
       this.niveauxEnAttente = Math.max(0, this.niveauxEnAttente - 1);
     }
+    orchestre.etouffer(false);
     this.enPause = false;
     this.majHud(true);
   }
@@ -1137,9 +1127,11 @@ export class Songe extends Phaser.Scene {
   private async mettreEnPause() {
     if (this.enPause || this.fini || performance.now() - this.finModale < 300) return;
     this.enPause = true;
+    orchestre.etouffer(true);
     const quitter = await ctx.songeUi.pause(
       this.prof ? `La profondeur ${this.prof.p} attend. Si tu te réveilles, tu remontes avec tout ce que tu as ramassé et tes Échos (ceux de cette profondeur à 30 %).` : undefined);
     this.enPause = false;
+    if (!quitter) orchestre.etouffer(false);
     this.finModale = performance.now();
     if (quitter) void this.finir();
   }
@@ -1152,7 +1144,8 @@ export class Songe extends Phaser.Scene {
     for (const e of this.eclats) e.img.destroy();
     this.eclats = [];
     ctx.songeUi.annonce(`${OMBRE[this.songe.boss].nom} se dissipe… Le songe se rallume !`);
-    ctx.son('flute_4', 0.9);
+    this.bruit('victoire');
+    orchestre.victoire();
     this.cameras.main.flash(500, 255, 240, 200);
     for (const e of [...this.ennemis]) this.blesser(e, 99999, 0, false);
     this.time.delayedCall(2200, () => { void this.finir(); });
@@ -1175,6 +1168,7 @@ export class Songe extends Phaser.Scene {
     ctx.jeu.pratiquer('vitalite', Math.round(this.degatsEncaisses));
     ctx.jeu.pratiquer('concentration', this.baguette.tirs);
     const bilan = ctx.jeu.terminerSonge(res);
+    orchestre.etouffer(true);
     await ctx.songeUi.resultat(res, bilan);
     await ctx.ui.fondu();
     this.scene.start('Monde', { depuis: null });
