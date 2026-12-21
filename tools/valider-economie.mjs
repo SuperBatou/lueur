@@ -38,6 +38,11 @@ import { Jeu } from '../src/jeu/jeu.ts';
 import { etatInitial } from '../src/jeu/etat.ts';
 import { TALENTS } from '../src/data/talents.ts';
 
+import { SECRETS, PRIX_FINAL, HABITS_BONHOMME } from '../src/data/secrets.ts';
+import { trouverMontage } from '../src/jeu/secrets.ts';
+import { cachettes, murCreux } from '../src/monde/cachettes.ts';
+import { genererGaleries } from '../src/monde/plan-galeries.ts';
+
 const erreurs = [];
 const avertissements = [];
 const err = (m) => erreurs.push(m);
@@ -223,7 +228,7 @@ for (const m of MEUBLES) {
   if (!(m.pieds.l >= 1 && m.pieds.h >= 1)) err(`meuble ${m.id} : emprise invalide`);
 }
 for (const r of RESSOURCES) if (r.categorie === 'meuble' && !MEUBLE[r.id]) err(`${r.id} : ressource « meuble » sans entrée dans meubles.ts`);
-for (const f of ['public/assets/sprout/meubles.png', 'public/assets/icones/meubles.png', 'public/assets/songes/sol.png']) if (!existsSync(f)) err(`planche absente : ${f}`);
+for (const f of ['public/assets/secrets/meubles.png', 'public/assets/secrets/icones.png', 'public/assets/secrets/decor.png', 'public/assets/sprout/meubles.png', 'public/assets/icones/meubles.png', 'public/assets/songes/sol.png']) if (!existsSync(f)) err(`planche absente : ${f}`);
 
 // Songes : équipements, grimoires, savoirs, Constellation et Ombres.
 for (const [id, e] of Object.entries(EQUIPEMENTS)) {
@@ -340,6 +345,45 @@ for (const p of PASSAGES) {
   }
 }
 
+// Les secrets (v1.7) : récompenses, montages réalisables au même endroit et sans ambiguïté, cachettes présentes sur toutes les îles.
+{
+  const vus = new Set(), recompenses = new Set([PRIX_FINAL.objet]), montages = new Set();
+  for (const s of SECRETS) {
+    const ou = `secret ${s.id}`;
+    if (vus.has(s.id)) err(`${ou} : en double`);
+    vus.add(s.id);
+    existe(s.recompense, ou);
+    if (recompenses.has(s.recompense)) err(`${ou} : récompense ${s.recompense} déjà donnée par un autre secret`);
+    recompenses.add(s.recompense);
+    if (!s.enigme || !s.indice || !s.recit || !s.effet) err(`${ou} : texte manquant`);
+    if (!s.montage) continue;
+    if (s.montage.length < 2 || new Set(s.montage).size !== s.montage.length) err(`${ou} : un montage demande au moins deux meubles différents`);
+    for (const id of s.montage) if (!MEUBLE[id]) err(`${ou} : meuble inconnu ${id}`);
+    const lieux = new Set(s.montage.map((id) => MEUBLE[id]?.ou).filter(Boolean));
+    if (lieux.size > 1) err(`${ou} : ses meubles ne peuvent pas être posés au même endroit`);
+    const cle = [...s.montage].sort().join('+');
+    if (montages.has(cle)) err(`${ou} : même montage qu'un autre secret`);
+    montages.add(cle);
+    let tx = 0;
+    const poses = s.montage.map((id) => { const m = { id, tx, ty: 0 }; tx += MEUBLE[id].pieds.l; return m; });
+    if (!trouverMontage(s.montage, poses)) err(`${ou} : montage non reconnu quand les meubles sont côte à côte`);
+    if (trouverMontage(s.montage, poses.map((m, k) => ({ ...m, tx: k * 6 })))) err(`${ou} : montage reconnu alors que les meubles sont loin`);
+  }
+  for (const r of RESSOURCES) if (!!r.secret !== recompenses.has(r.id)) err(`${r.id} : « secret: true » va avec une récompense de secret, et inversement`);
+  for (const x of HABITS_BONHOMME) existe(x.ressource, 'bonhomme sans visage');
+  const attendues = { cerisiers: ['ronde'], brumes: ['veilleuses'], givre: ['bonhomme'], rivage: ['bouteille', 'croix'], astral: ['etoile'], ville: ['porte'] };
+  for (const etendu of [false, true]) {
+    let murs = 0;
+    for (let n = 1; n <= 25; n++) if (!murCreux(genererGaleries('mines', n * 104729 + 7, 0, n % 6 === 0, etendu), n * 104729 + 7)) murs++;
+    if (murs) err(`secret mur_creux : pas de place sur ${murs} mine(s) sur 25`);
+    for (const [roy, cles] of Object.entries(attendues)) for (const cle of cles) {
+      let ratees = 0;
+      for (let n = 1; n <= 25; n++) { const g = n * 104729 + 7; if (!cachettes(genererCarte(roy, g, etendu), roy, g)[cle]) ratees++; }
+      if (ratees) err(`secrets (${roy}${etendu ? ' étendu' : ''}) : pas de place pour « ${cle} » sur ${ratees} île(s) sur 25`);
+    }
+  }
+}
+
 // ── 2. Sources et usages ──
 const sources = new Map();
 const usages = new Map();
@@ -355,6 +399,9 @@ for (const rc of RECETTES) {
   for (const e of Object.keys(rc.entrees)) ajoute(usages, e, `recette ${rc.id}`);
 }
 ajoute(sources, 'eclat', 'quêtes');
+for (const s of SECRETS) { ajoute(sources, s.recompense, `secret ${s.id}`); if (s.effets || RESSOURCE[s.recompense]?.categorie === 'collection') ajoute(usages, s.recompense, s.effet); }
+ajoute(sources, PRIX_FINAL.objet, 'tous les secrets');
+for (const x of HABITS_BONHOMME) ajoute(usages, x.ressource, 'bonhomme sans visage');
 for (const v of VITRINE) if (v.type === 'meuble') ajoute(sources, v.id, 'vitrine de l’Échoppe');
 for (const x of TROCS) {
   for (const id of Object.keys(x.recoit)) ajoute(sources, id, `troc ${x.id}`);
@@ -596,6 +643,17 @@ while (change) {
   if (royaumes.has('givre') && Object.keys(BRASERO.cout).every((id) => dispo.has(id))) {
     for (const id of [...Object.keys(BRASERO.gain), ...Object.keys(BRASERO.tous)]) gagne(id);
   }
+  // Les secrets : un montage demande ses meubles, une cachette son royaume (et ce qu'on y donne).
+  for (const s of SECRETS) {
+    if (dispo.has(s.recompense) || !royaumes.has(s.royaume)) continue;
+    const ok = s.montage ? s.montage.every((id) => dispo.has(id))
+      : s.id === 'bonhomme' ? HABITS_BONHOMME.every((x) => dispo.has(x.ressource))
+      : s.id === 'pantoufles' ? pierreDuSonge()
+      : s.id === 'bredouille' ? palierDispo('peche') >= 1
+      : true;
+    if (ok) gagne(s.recompense);
+  }
+  if (SECRETS.every((s) => dispo.has(s.recompense))) gagne(PRIX_FINAL.objet);
   // La Plaine Astrale : les étoiles filantes tombent dès qu'on y est ; les pierres-étoiles demandent quartz et spores.
   if (royaumes.has('astral')) {
     for (const id of [...Object.keys(ETOILE_FILANTE.butin), ...ETOILE_FILANTE.rares.map((r) => r.ressource)]) gagne(id);

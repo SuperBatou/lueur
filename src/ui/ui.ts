@@ -1,4 +1,5 @@
 // Interface en HTML par-dessus le canvas : HUD, panneaux, dialogues, notifications.
+import { PRIX_FINAL, SECRETS } from '../data/secrets.ts';
 import { lignesMaitrise } from '../data/maitrise.ts';
 import { DECORATION, MURS, NIVEAUX_MAISON, PALIERS_CONFORT, SOLS } from '../data/maison.ts';
 import { AMELIORATIONS, EAUX, type AmeliorationId, type EauId } from '../data/peche.ts';
@@ -94,6 +95,8 @@ function indexObjets() {
   for (const c of CHANTIERS) for (const e of c.etapes) for (const id of Object.keys(e.cout)) ajout(usages, id, `Chantier : ${c.nom}`);
   for (const roy of ROYAUMES) if (roy.ouverture?.type === 'objet') ajout(usages, roy.ouverture.objet, `Ouvre le portail : ${roy.nom}`);
   ajout(usages, 'poussiere_songe', 'La Constellation des Songes');
+  for (const s of SECRETS) { ajout(sources, s.recompense, `Secret : ${s.nom}`); ajout(usages, s.recompense, s.effet); }
+  ajout(sources, PRIX_FINAL.objet, 'Tous les secrets de l’archipel');
   index = { sources, usages, produits };
   return index;
 }
@@ -118,7 +121,7 @@ const MENU: { id: Panneau; nom: string; touche: string; icone: string }[] = [
 
 export class UI implements Interface {
   private panneau: Panneau | null = null;
-  private ongletCodex: 'ressources' | 'reliques' | 'creatures' | 'habitants' | 'lieux' | 'savoirs' | 'royaumes' = 'ressources';
+  private ongletCodex: 'secrets' | 'ressources' | 'reliques' | 'creatures' | 'habitants' | 'lieux' | 'savoirs' | 'royaumes' = 'ressources';
   private filtreSac: FiltreSac = 'tout';
   private selectionSac: string | null = null;
   private presPierre: SongeId | null = null;  // pierre touchée : on peut partir d'ici
@@ -140,7 +143,7 @@ export class UI implements Interface {
   private ongletEchoppe: 'comptoir' | 'troc' | 'vitrine' = 'comptoir';
   private dialogueOuvert = false;
   /** Dialogues arrivés pendant qu'un autre était ouvert : ils s'enchaînent. */
-  private fileDialogues: [string, string, string | undefined][] = [];
+  private fileDialogues: [string, string, string | undefined, string | undefined][] = [];
   private rafraichissementPrevu = false;
   private dernierRendu: Panneau | null = null;
   /** v1.4 : commandes tactiles, navigation à la manette, et le dernier panneau du menu (Start le rouvre). */
@@ -194,7 +197,7 @@ export class UI implements Interface {
     }, true);
     jeu.bus.on('change', () => this.prevoirRafraichissement());
     jeu.bus.on('toast', (t) => this.toast(t.texte, t.icone, t.type));
-    jeu.bus.on('dialogue', (d) => setTimeout(() => this.dialogue(d.titre, d.texte), 900));
+    jeu.bus.on('dialogue', (d) => setTimeout(() => this.dialogue(d.titre, d.texte, undefined, d.icone), 900));
     jeu.bus.on('son', (cle: string) => this.son(cle, 0.6));
     this.rafraichir();
   }
@@ -289,8 +292,8 @@ export class UI implements Interface {
   message(texte: string) { this.toast(texte, undefined, 'info'); }
 
   /** Boîte de dialogue ; `pnj` remplace le portrait de Mira par celui d'un habitant. */
-  dialogue(titre: string, texte: string, pnj?: string) {
-    if (this.dialogueOuvert) { this.fileDialogues.push([titre, texte, pnj]); return; }
+  dialogue(titre: string, texte: string, pnj?: string, icone?: string) {
+    if (this.dialogueOuvert) { this.fileDialogues.push([titre, texte, pnj, icone]); return; }
     this.dialogueOuvert = true;
     const v = pnj ? PNJ[pnj]?.visuel : undefined;
     let style = '';
@@ -300,7 +303,7 @@ export class UI implements Interface {
       const k = 64 / taille, cols = v.feuille[0] / v.l, f = v.repos[0];
       style = ` style="background: #f6e7c8 url('assets/${v.chemin ?? `sprout/${v.cle}.png`}') ${-((f % cols) * v.l + tx) * k}px ${-(Math.floor(f / cols) * v.h + ty) * k}px / ${v.feuille[0] * k}px ${v.feuille[1] * k}px no-repeat"`;
     }
-    $('#dialogue').innerHTML = `<div class="portrait"${style}></div><div><h3>${echapper(titre)}</h3><p>${adapterTexte(echapper(texte))}</p><small>${entrees.mode === 'manette' ? `${glyphe('A')} pour continuer` : entrees.mode === 'tactile' ? 'Touche pour continuer' : 'Clique ou appuie sur Entrée pour continuer'}</small></div>`;
+    $('#dialogue').innerHTML = `<div class="portrait${icone ? ' objet' : ''}"${style}>${icone ? ic(icone) : ''}</div><div><h3>${echapper(titre)}</h3><p>${adapterTexte(echapper(texte))}</p><small>${entrees.mode === 'manette' ? `${glyphe('A')} pour continuer` : entrees.mode === 'tactile' ? 'Touche pour continuer' : 'Clique ou appuie sur Entrée pour continuer'}</small></div>`;
     $('#dialogue').classList.remove('cache');
     this.son('bip_1', 0.5);
   }
@@ -580,7 +583,8 @@ export class UI implements Interface {
       const usage = m.usage?.type === 'repos' ? 'Utile : rend tout le souffle, une fois par heure.'
         : m.usage?.type === 'avis' ? 'Utile : change une quête du jour, une fois par jour.'
         : m.usage?.type === 'songes' ? 'Utile : la porte des Songes.'
-        : m.usage?.type === 'production' ? `Utile : produit ${RESSOURCE[m.usage.ressource].nom.toLowerCase()} toutes les ${m.usage.heures} h.` : 'Décoration.';
+        : m.usage?.type === 'production' ? `Utile : produit ${RESSOURCE[m.usage.ressource].nom.toLowerCase()} toutes les ${m.usage.heures} h.`
+        : m.usage?.type === 'secret' ? 'Trouvaille secrète.' : 'Décoration.';
       extra = `<p class="petit">${echapper(usage)} Charme +${m.charme} (${CHARME_MAX_EXEMPLAIRES} exemplaires comptent au plus). Déjà posés : ${poses}.</p>`;
       action = j.etat.royaume === 'bourg'
         ? `<button class="grand" data-action="poser" data-id="${id}">Poser ici</button><small class="aide">${entrees.mode === 'manette' ? `Ensuite : ${glyphe('A')} pour poser devant toi, ${glyphe('B')} pour annuler. Près d’un meuble posé, ${glyphe('Y')} le range.`
@@ -589,6 +593,10 @@ export class UI implements Interface {
         : '<p class="petit">Rentre au Bourg d’Aube pour le poser.</p>';
     } else if (r.categorie === 'tisane') {
       action = `<button class="grand" data-action="boire" data-id="${id}">Boire</button>`;
+    } else if (id === 'conque_marees') {
+      action = j.etat.royaume === 'rivage' ? `<button class="grand" data-action="conque">Souffler dedans</button>` : '<p class="petit">Elle ne s’entend qu’au Rivage Englouti.</p>';
+    } else if (SECRETS.some((s) => s.compagnon && s.recompense === id)) {
+      action = this.boutonCompagne(SECRETS.find((s) => s.recompense === id)!.id);
     } else if (EQUIPEMENTS[id]) {
       const e = EQUIPEMENTS[id];
       const porte = j.etat.songes.equipe[e.emplacement] === id;
@@ -886,14 +894,41 @@ export class UI implements Interface {
       ${prochain ? `${barre(e.serie.jours / prochain.jours, 'rouge')}<p class="petit">Prochain palier : ${prochain.jours} jours</p>` : ''}</section></div>`;
   }
 
+  /** Laisser une compagne se reposer, ou la rappeler. */
+  private boutonCompagne(id: string) {
+    return `<button data-action="compagne" data-id="${id}">${this.jeu.secrets.compagneActive(id) ? 'La laisser se reposer' : 'L’appeler'}</button>`;
+  }
+
+  /** Codex : les énigmes des royaumes visités, et ce que chaque secret trouvé a donné. */
+  private ongletSecrets() {
+    const j = this.jeu;
+    const n = j.secrets.nombre();
+    const corps = ROYAUMES.map((roy) => {
+      const liste = SECRETS.filter((s) => s.royaume === roy.id);
+      if (!liste.length) return '';
+      const vus = liste.filter((s) => j.secrets.trouve(s.id)).length;
+      const visite = j.etat.royaumesVisites.includes(roy.id);
+      const fiches = liste.map((s) => {
+        if (j.secrets.trouve(s.id)) return `<div class="relique-codex">${ic(s.recompense)}<div><b>${echapper(s.nom)}</b><small>${echapper(RESSOURCE[s.recompense].nom)} : ${echapper(s.effet)}</small>${s.montage ? `<small>Montage : ${echapper(s.montage.map((m) => RESSOURCE[m].nom).join(' + '))}</small>` : ''}${s.compagnon ? this.boutonCompagne(s.id) : ''}</div></div>`;
+        const clair = j.etat.secrets.indices.includes(s.id) ? `<small class="indice">La Théière : ${echapper(s.indice)}</small>` : '';
+        return `<div class="relique-codex secret-cache">${ic(s.recompense, 'ombre')}<div><b>???${s.montage ? ' <small class="pieces">objets à poser côte à côte : ' + s.montage.length + '</small>' : ''}</b><small>${visite ? `« ${echapper(s.enigme)} »` : 'Visite ce royaume pour lire son énigme.'}</small>${clair}</div></div>`;
+      }).join('');
+      return `<h3 style="color:${roy.couleur}">${echapper(roy.nom)} <small>${vus}/${liste.length}</small></h3><div class="reliques-codex secrets-codex">${fiches}</div>`;
+    }).join('');
+    const fini = n >= SECRETS.length;
+    return `<p>${n} / ${SECRETS.length} secrets percés</p>${barre(n / SECRETS.length, 'or')}
+      <p class="petit">Certains objets s’animent quand on les pose l’un contre l’autre, au Bourg ou chez toi : si l’air frémit, il manque encore une pièce. D’autres secrets attendent un geste, ou un recoin.</p>${corps}
+      <div class="ensemble ${fini ? 'actif' : ''}"><b>${fini ? '✦' : '◇'} Tous les secrets</b><small>${fini ? 'Le Bourg t’a offert une statue en or à ton image.' : 'Perce-les tous : le Bourg te prépare une surprise à ta taille.'}</small></div>`;
+  }
+
   private panneauCodex() {
     const j = this.jeu;
     const d = j.etat.decouvert;
-    const onglets = (['ressources', 'reliques', 'creatures', 'habitants', 'lieux', 'savoirs', 'royaumes'] as const).map((o) =>
-      `<button data-action="onglet" data-id="${o}" class="${this.ongletCodex === o ? 'actif' : ''}">${{ ressources: 'Ressources', reliques: 'Reliques', creatures: 'Créatures', habitants: 'Habitants', lieux: 'Lieux secrets', savoirs: 'Savoirs', royaumes: 'Royaumes' }[o]}</button>`).join('');
+    const onglets = (['ressources', 'reliques', 'secrets', 'creatures', 'habitants', 'lieux', 'savoirs', 'royaumes'] as const).map((o) =>
+      `<button data-action="onglet" data-id="${o}" class="${this.ongletCodex === o ? 'actif' : ''}">${{ ressources: 'Ressources', reliques: 'Reliques', secrets: 'Secrets', creatures: 'Créatures', habitants: 'Habitants', lieux: 'Lieux secrets', savoirs: 'Savoirs', royaumes: 'Royaumes' }[o]}</button>`).join('');
     let corps = '';
     if (this.ongletCodex === 'ressources') {
-      const liste = RESSOURCES.filter((r) => r.categorie !== 'relique');
+      const liste = RESSOURCES.filter((r) => r.categorie !== 'relique' && (!r.secret || d[r.id])); // un secret ne s’annonce pas
       const vus = liste.filter((r) => d[r.id]).length;
       corps = `<p>${vus} / ${liste.length} découvertes</p>${barre(vus / liste.length, 'vert')}
         <div class="grille">${liste.map((r) => d[r.id]
@@ -913,6 +948,8 @@ export class UI implements Interface {
         const pouvoir = ens ? `<div class="ensemble ${complet ? 'actif' : ''}"><b>${complet ? '✦' : '◇'} ${echapper(ens.nom)}</b><small>${complet ? echapper(ens.texte) : `Réunis les ${rels.length} reliques pour éveiller ce pouvoir.`}</small></div>` : '';
         return `<h3 style="color:${roy.couleur}">${echapper(roy.nom)} <small>${trouvees}/${rels.length}</small></h3><div class="reliques-codex">${liste}</div>${pouvoir}`;
       }).join('');
+    } else if (this.ongletCodex === 'secrets') {
+      corps = this.ongletSecrets();
     } else if (this.ongletCodex === 'creatures') {
       corps = CREATURES.filter((c) => !c.etendu || j.etendu()).map((c) => {
         const n = j.etat.creaturesApaisees[c.id] ?? 0;
@@ -1681,6 +1718,8 @@ export class UI implements Interface {
       case 'choisir': this.selectionSac = id; this.rendrePanneau(); this.son('bip_1', 0.3); break;
       case 'poser': this.fermer(); j.bus.emit('placer', id); break;
       case 'equiper': j.equiper(id); break;
+      case 'conque': this.fermer(); this.message(j.secrets.soufflerConque()); break;
+      case 'compagne': j.secrets.basculerCompagne(id); this.son('blup_1', 0.4); this.rendrePanneau(); break;
       case 'epingler': { const r = j.epingler(id); if (r.message) this.toast(r.message, undefined, 'info'); break; }
       case 'choisir-songe': j.etat.songes.choisi = id as SongeId; this.son('bip_1', 0.3); this.rendrePanneau(); break;
       case 'ouvrir-ciel': this.ouvrirCiel(); break;

@@ -46,7 +46,7 @@ export const FORMES: Record<Forme, [number, number][]> = {
 
 /** Ce qu'on peut vendre à la Boutique (pas les clés, outils, runes, reliques uniques ni l'équipement des Songes). */
 const VENDABLES = new Set(['bois', 'mineral', 'vegetal', 'animal', 'essence', 'collection', 'raffine', 'composant', 'tisane', 'meuble', 'songe', 'machine']);
-export const vendable = (id: string) => { const r = RESSOURCE[id]; return !!r && VENDABLES.has(r.categorie) && id !== 'sou' && !id.startsWith('trophee_'); };
+export const vendable = (id: string) => { const r = RESSOURCE[id]; return !!r && VENDABLES.has(r.categorie) && id !== 'sou' && !r.secret && !id.startsWith('trophee_'); };
 
 const POISSONS = new Set([...POISSONS_ETANG, ...POISSONS_GLACE, ...POISSONS_MER].map((p) => p.id));
 const FAMILLE_FORCEE: Record<string, Famille> = {
