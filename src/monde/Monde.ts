@@ -7,7 +7,7 @@ import { LAC } from '../data/givre.ts';
 import { creerPlaine, creerRivage, creerToundra, dessinerLac, dessinerSolRivage, gererMaree, neigeALEnvers, type Hote, type SolRivage } from './royaumes.ts';
 import { CHANTIER } from '../data/chantiers.ts';
 import { CREATURE, ROYAUME } from '../data/monde.ts';
-import { PNJ } from '../data/pnj.ts';
+import { PNJ, QUETE_SECONDAIRE } from '../data/pnj.ts';
 import { PNJ_RUNIER } from '../data/runier.ts';
 import { MEUBLE, plancheMeuble } from '../data/meubles.ts';
 import { RESSOURCE, RESSOURCES } from '../data/ressources.ts';
@@ -47,6 +47,9 @@ export class Monde extends Phaser.Scene {
   private dir: Dir = 'bas';
   private touches!: Record<string, Phaser.Input.Keyboard.Key>;
   private interactifs: Interactif[] = [];
+  /** Où se tient chaque habitant sur cette carte (pour la flèche qui guide vers celui de la quête). */
+  private positionsPnj = new Map<string, { x: number; y: number }>();
+  private guide: Phaser.GameObjects.Graphics | null = null;
   private cible: Interactif | null = null;
   private objets: ObjetVivant[] = [];
   /** Rivage : gisements de l'estran (cachés à marée haute) et le sol de sable. */
@@ -104,6 +107,8 @@ export class Monde extends Phaser.Scene {
     this.porte = null;
     this.depuis = data?.depuis && data.depuis !== 'maison' ? data.depuis : null;
     this.interactifs = [];
+    this.positionsPnj.clear();
+    this.guide = null;
     this.objets = [];
     this.cible = null;
     this.occupe = false;
@@ -705,6 +710,40 @@ export class Monde extends Phaser.Scene {
     });
   }
 
+  /** Le nom d'un habitant, en petit au-dessus de sa tête. */
+  private nomPnj(x: number, haut: number, nom: string) {
+    this.add.text(x, haut, nom, {
+      fontFamily: '"Pixelify Sans"', fontSize: '7px', color: '#fff4d6', stroke: '#3a2a3a', strokeThickness: 2, resolution: 8,
+    }).setOrigin(0.5, 1).setDepth(99999);
+  }
+
+  /** L'habitant que la quête principale demande d'aller voir, s'il se tient sur cette carte. */
+  private cibleQuete(): { x: number; y: number } | null {
+    const c = ctx.jeu.principale()?.condition;
+    if (c?.type !== 'secondaire') return null;
+    const q = QUETE_SECONDAIRE[c.quete];
+    return (q && this.positionsPnj.get(q.pnj)) ?? null;
+  }
+
+  /** Une flèche dorée au bord de l'écran, tournée vers l'habitant de la quête quand il est hors de vue. */
+  private majGuide() {
+    const cible = this.amenagement ? null : this.cibleQuete();
+    const vue = this.cameras.main.worldView;
+    if (!cible || vue.contains(cible.x, cible.y)) { this.guide?.setVisible(false); return; }
+    if (!this.guide) {
+      this.guide = this.add.graphics().setDepth(200000);
+      this.guide.fillStyle(0x3a2a3a, 0.9).fillTriangle(9, 0, -6, -7, -6, 7);
+      this.guide.fillStyle(0xffd27a, 1).fillTriangle(7, 0, -4, -5, -4, 5);
+    }
+    // Au bord de ce que voit la caméra (en pixels du monde), en restant à l'écart du HUD et de la barre du bas.
+    const cx = vue.centerX, cy = vue.centerY, z = this.cameras.main.zoom;
+    const a = Math.atan2(cible.y - cy, cible.x - cx);
+    const w = vue.width / 2 - 60 / z, h = vue.height / 2 - 110 / z;
+    const t = Math.min(w / Math.abs(Math.cos(a) || 1e-6), h / Math.abs(Math.sin(a) || 1e-6));
+    const pouls = 1.4 + 0.15 * Math.sin(this.time.now / 180);
+    this.guide.setVisible(true).setPosition(cx + Math.cos(a) * t, cy + Math.sin(a) * t).setRotation(a).setScale(pouls);
+  }
+
   /**
    * Étiquette d'un bâtiment : son nom dans un cartouche, et un rond d'état à gauche.
    * Coche verte : restauré. Rond doré qui se remplit : en travaux (étapes faites / total). Cadenas : pas encore accessible.
@@ -955,6 +994,7 @@ export class Monde extends Phaser.Scene {
     this.physics.add.existing(corps, true);
     bloquants.push(corps);
     this.tweens.add({ targets: mira, y: y - 3, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.nomPnj(x, y - 14, 'Mira');
     this.lueurDouce(x, y, 0xcfe8ff);
     this.interactifs.push({
       x, y: y + 6, rayon: 18,
@@ -1008,7 +1048,10 @@ export class Monde extends Phaser.Scene {
     bloquants.push(corps);
     // Arrivé en cours de partie : le collisionneur du joueur est déjà créé, on en ajoute un.
     if (tardif) this.physics.add.collider(this.joueur, corps);
-    const bulle = this.add.image(x, y - p.visuel.h * k * 0.7, 'bulles', BULLE.exclamation).setOrigin(0.5, 1).setDepth(100000).setVisible(false);
+    const tete = y - p.visuel.h * k * 0.7;
+    this.nomPnj(x, tete, p.nom);
+    this.positionsPnj.set(p.id, { x, y: y - 12 });
+    const bulle = this.add.image(x, tete - 9, 'bulles', BULLE.exclamation).setOrigin(0.5, 1).setDepth(100000).setVisible(false);
     this.tweens.add({ targets: bulle, y: bulle.y - 2, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     const majBulle = () => {
       const etat = jeu.etatPnj(p.id);
@@ -1398,6 +1441,7 @@ export class Monde extends Phaser.Scene {
   // ─── Boucle ─────────────────────────────────────────────────────────
   update(temps: number, delta = 16.7) {
     const jeu = ctx.jeu;
+    this.majGuide();
     const t = this.touches;
     const corps = this.joueur.body as Phaser.Physics.Arcade.Body;
     const bloque = ctx.ui.panneauOuvert();
@@ -1578,7 +1622,8 @@ export class Monde extends Phaser.Scene {
     const corps = this.add.zone(papy.x, papy.y - 3, 12, 6);
     this.physics.add.existing(corps, true);
     bloquants.push(corps);
-    const bulle = this.add.image(papy.x, papy.y - 18, 'bulles', BULLE.exclamation).setOrigin(0.5, 1).setDepth(100000).setVisible(false);
+    this.nomPnj(papy.x, papy.y - 16, PECHEUR.nom);
+    const bulle = this.add.image(papy.x, papy.y - 25, 'bulles', BULLE.exclamation).setOrigin(0.5, 1).setDepth(100000).setVisible(false);
     const majBulle = () => bulle.setVisible(!!jeu.recompensePecheur()?.prete);
     majBulle();
     jeu.bus.on('change', majBulle);
