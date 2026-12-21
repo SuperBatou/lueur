@@ -25,6 +25,7 @@ import { orchestre } from '../son/musique.ts';
 import { cadreVille, creerVille, dessinerSolVille, poserEnseignePx, type VilleVivante } from './ville.ts';
 import { creerAteliers, type AteliersVivants } from './ateliers.ts';
 import { PECHEUR, DIALOGUES_PECHEUR } from '../data/peche.ts';
+import { texturePetales } from './pixels.ts';
 import {
   BULLE, TUILE, ajouterCadre, bloqueParOutil, couperMusique, creerCoffre, ecouterNiveaux, envolerButin, envolerIcone, jouerMusique, libelleGisement, libellePassage, lueurDouce,
   bulleFugace, majBulleCreature, suivreZoom, nomCadre, refuserPassage, sceneDuRoyaume, textureHalo,
@@ -912,9 +913,9 @@ export class Monde extends Phaser.Scene {
     }
     // Le Chœur du Bois : des pétales naissent sous chacun de tes pas.
     if (jeu.pouvoir('fleurs') && dehors) {
-      this.traces = this.add.particles(0, 0, 'icone:petale', {
-        lifespan: 2600, speed: { min: 2, max: 8 }, rotate: { min: 0, max: 360 }, scale: { start: 0.32, end: 0.05 },
-        alpha: { start: 1, end: 0 }, gravityY: 2, emitting: false,
+      this.traces = this.add.particles(0, 0, texturePetales(this), {
+        frame: [0, 1, 2], lifespan: 2600, speed: { min: 2, max: 8 }, rotate: [0, 90, 180, 270], // quarts de tour : les pixels restent nets
+        alpha: { start: 1, end: 0, ease: 'Quad.easeIn' }, gravityY: 2, emitting: false,
       }).setDepth(1);
     }
     // L'Amie des marées : Perle, la petite tortue, te suit partout dehors.
@@ -941,7 +942,7 @@ export class Monde extends Phaser.Scene {
   private majPouvoirs(temps: number, delta: number, surGlace: boolean, enMarche: boolean) {
     const j = this.joueur;
     if (enMarche && temps > this.prochaineTrace) {
-      if (this.traces && !surGlace) { this.traces.emitParticleAt(j.x + (Math.random() - 0.5) * 6, j.y + 6, 1); this.prochaineTrace = temps + 160; }
+      if (this.traces && !surGlace && ctx.jeu.etat.options.petales) { this.traces.emitParticleAt(j.x + (Math.random() - 0.5) * 6, j.y + 6, 1); this.prochaineTrace = temps + 160; }
       if (this.givre && surGlace) { this.givre.emitParticleAt(j.x + (Math.random() - 0.5) * 4, j.y + 6, 2); this.prochaineTrace = temps + 50; }
     }
     if (this.perle) {
