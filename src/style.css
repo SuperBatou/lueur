@@ -1057,3 +1057,7 @@ body.tactile #songe-ui .songe-temps .vitesse { font-size: 15px; padding: 6px 12p
   #songe-ui .songe-temps .vitesse { font-size: 12px; padding: 2px 6px; left: calc(100% + 4px); }
   body.tactile #songe-ui .songe-temps .vitesse { font-size: 13px; padding: 4px 8px; }
 }
+
+/* Aménager l'île (vue du dessus) : pas de joystick, on fait glisser le décor du doigt. */
+body.amenagement #tactile .zone-joystick { display: none; }
+body.amenagement #hud-droite { display: none; }
