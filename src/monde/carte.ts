@@ -322,6 +322,26 @@ export function genererCarte(royaume: RoyaumeId, graine: number, etendu = false)
       for (const c of cases) estran[i(c.tx, c.ty)] = 0;
       break;
     }
+    // Pas de place au sud (une baie, une île tordue) : on cherche une rive libre tout autour de l'île.
+    if (!pontonMer) {
+      const decalages = Array.from({ length: 41 }, (_, n) => (n % 2 ? 1 : -1) * Math.ceil(n / 2));
+      chercher: for (const [ox, oy] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) {
+        for (const d of decalages) {
+          let x = cx + (oy ? d : 0), y = cy + (ox ? d : 0);
+          if (!dans(x, y) || !terre[i(x, y)]) continue;
+          // Le dernier sable avant la mer, en partant du milieu.
+          while (dans(x + ox, y + oy) && terre[i(x + ox, y + oy)]) { x += ox; y += oy; }
+          const cotes = [[x + oy, y + ox], [x - oy, y - ox]];
+          if (cotes.some(([a, b]) => !dans(a, b) || !terre[i(a, b)]) || reserve[i(x, y)]) continue;
+          const cases = [1, 2, 3, 4, 5].map((n) => ({ tx: x + ox * n, ty: y + oy * n }));
+          if (cases.some((c) => c.tx < 2 || c.ty < 2 || c.tx >= l - 2 || c.ty >= h - 2 || terre[i(c.tx, c.ty)])) continue;
+          pontonMer = cases;
+          reserver(x - 1, y - 1, 3, 3, false);
+          for (const c of cases) estran[i(c.tx, c.ty)] = 0;
+          break chercher;
+        }
+      }
+    }
   }
 
   // 4 bis. L'étang du Bourg : une cuvette d'eau au milieu de sa zone réservée (pas de rive pour l'ancien sol Sprout).

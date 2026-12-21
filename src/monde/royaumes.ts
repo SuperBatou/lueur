@@ -238,8 +238,10 @@ export function creerRivage(h: Hote, poserPlanche: (x: number, y: number) => voi
   const bout = cases[cases.length - 1];
   if (bout) {
     const x = bout.tx * TUILE + 8, y = bout.ty * TUILE + 8;
-    // Un bout de ponton qu'on ne dépasse pas.
-    const z = scene.add.zone(x, y + 10, 16, 4);
+    // Un bout de ponton qu'on ne dépasse pas (le ponton part vers le sud, ou ailleurs si le sud n'a pas de place).
+    const avant = cases[cases.length - 2] ?? { tx: bout.tx, ty: bout.ty - 1 };
+    const dx = bout.tx - avant.tx, dy = bout.ty - avant.ty;
+    const z = scene.add.zone(x + dx * 10, y + dy * 10, dx ? 4 : 16, dx ? 16 : 4);
     scene.physics.add.existing(z, true);
     h.bloquants.push(z);
     h.ajouter({
