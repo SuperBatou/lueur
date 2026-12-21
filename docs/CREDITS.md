@@ -52,3 +52,6 @@
 - Margot et Hortense sont repeintes depuis Charlie et Zoé (World of Solaria) par `tools/habitants.py` ; Cocotte est la poule rousse des animaux Solaria déjà utilisés au Bourg.
 - Les tapis roulants, le répartiteur, les filons des Ateliers, les marquages au sol et les voiles du Lumen sont dessinés pixel par pixel dans `tools/ville.py`. Les 67 bruitages et les musiques des Songes, la clochette et la caisse de la Boutique sont synthétisés en WebAudio (`src/son/`).
 - `assets-ville/` contient aussi TinyTileTown, Sprout Lands Village pack, raou et Pangea, qui ne servent pas (encore) dans le jeu. Plusieurs de ces licences interdisent de redistribuer les fichiers bruts : Benjamin a choisi de les garder dans le dépôt public, comme les autres packs.
+
+## Succès et trophées (v1.7)
+Les cinq trophées (`public/assets/succes/trophees.png` et `trophees_icones.png`) sont dessinés pixel par pixel pour Lueur par `tools/trophees.py`, sans pack d’assets.

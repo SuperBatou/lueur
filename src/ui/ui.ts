@@ -34,10 +34,11 @@ import { entrees } from '../entrees.ts';
 import { NavigationManette } from './navigation.ts';
 import { Tactile, pleinEcran, pleinEcranPossible, type PreferenceTactile } from './tactile.ts';
 import { adapterInvite, adapterTexte, geste, glyphe, nomBouton, touche } from './touches.ts';
+import { SuccesUI } from './succes-ui.ts';
 import { VilleUI, estPanneauVille, type OngletBoutique, type PanneauVille } from './ville-ui.ts';
 import { OBJETS_VILLE } from '../data/ville-planche.ts';
 
-type Panneau = 'sac' | 'carnet' | 'quetes' | 'codex' | 'profil' | 'songes' | 'atelier' | 'runier' | 'abysse' | 'offrandes' | 'options' | 'echoppe' | 'maison' | 'pecheur' | 'mines' | 'moulin' | `chantier:${string}`
+type Panneau = 'sac' | 'carnet' | 'quetes' | 'succes' | 'codex' | 'profil' | 'songes' | 'atelier' | 'runier' | 'abysse' | 'offrandes' | 'options' | 'echoppe' | 'maison' | 'pecheur' | 'mines' | 'moulin' | `chantier:${string}`
   | PanneauVille;
 type FiltreSac = 'tout' | 'matieres' | 'fabrique' | 'outils' | 'meubles' | 'arcanes' | 'collections';
 
@@ -106,6 +107,7 @@ const MENU: { id: Panneau; nom: string; touche: string; icone: string }[] = [
   { id: 'sac', nom: 'Sac', touche: 'I', icone: 'sac' },
   { id: 'carnet', nom: 'Artisanat', touche: 'C', icone: 'carnet' },
   { id: 'quetes', nom: 'Quêtes', touche: 'J', icone: 'quete' },
+  { id: 'succes', nom: 'Succès', touche: 'G', icone: 'gloire' },
   { id: 'codex', nom: 'Codex', touche: 'K', icone: 'codex' },
   { id: 'profil', nom: 'Métiers', touche: 'P', icone: 'profil' },
   { id: 'songes', nom: 'Songes', touche: 'N', icone: 'songes' },
@@ -151,6 +153,8 @@ export class UI implements Interface {
   private aConfirmer: { cle: string; fin: number } | null = null;
   /** v1.6 : les panneaux de Port-Fanal (Ateliers, machines, Boutique, Bazar). */
   private villeUI: VilleUI;
+  /** v1.7 : les succès et les défis. */
+  private succesUI: SuccesUI;
 
   constructor(private jeu: Jeu, private son: (cle: string, v?: number) => void) {
     this.ciel = new CielUI(jeu, son);
@@ -169,6 +173,7 @@ export class UI implements Interface {
       () => this.uiAtelier, () => { this.son('bip_1', 0.25); this.rendrePanneau(); });
     $('#dialogue').addEventListener('click', () => this.fermerDialogue());
     this.villeUI = new VilleUI(jeu, son, () => this.rendrePanneau(), (t, i) => this.toast(t, i, 'info'), () => this.panneau);
+    this.succesUI = new SuccesUI(jeu, son, () => this.rendrePanneau(), (t, i) => this.toast(t, i, 'rare'));
     window.addEventListener('keydown', (e) => this.surTouche(e));
     // La manette dans les panneaux, et les commandes tactiles (cachées dès qu'une fenêtre s'ouvre).
     this.navigation = new NavigationManette(this, this.ciel);
@@ -382,7 +387,7 @@ export class UI implements Interface {
     if (e.key === 'Escape' && document.getElementById('menu-contextuel')) { this.fermerMenuContextuel(); return; }
     if (this.panneau && this.villeUI.touche(e)) return;
     const k = e.key.toLowerCase();
-    const raccourcis: Record<string, Panneau> = { i: 'sac', c: 'carnet', j: 'quetes', k: 'codex', p: 'profil', n: 'songes', b: 'atelier', o: 'offrandes' };
+    const raccourcis: Record<string, Panneau> = { i: 'sac', c: 'carnet', j: 'quetes', g: 'succes', k: 'codex', p: 'profil', n: 'songes', b: 'atelier', o: 'offrandes' };
     if (raccourcis[k]) this.basculer(raccourcis[k]);
     else if (e.key === 'Escape') {
       if (this.panneau) this.fermer();
@@ -461,8 +466,14 @@ export class UI implements Interface {
     }).join('');
     $('#hud-droite').innerHTML = `
       ${q ? `<div class="carte-hud"><h4>${ic('quete')} ${echapper(q.titre)}</h4><p>${echapper(q.objectif)}</p>${this.detailHabitant(q.condition) || barre(p.fait / p.total, 'vert')}</div>` : ''}
-      ${carteVille}${epinglees}${recettes}
+      ${carteVille}${epinglees}${recettes}${this.succesUI.hud()}
       <div class="carte-hud"><h4>${ic('serie')} Quêtes du jour <span class="flamme" title="Flamme du Foyer : jours d’affilée">${e.serie.jours} j</span></h4><ul>${quetes}</ul></div>`;
+    // La pastille du menu : combien de récompenses de succès et de défis attendent.
+    const bouton = document.querySelector('#menu [data-panneau="succes"]');
+    const n = j.succes.aReclamer();
+    let pastille = bouton?.querySelector<HTMLElement>('.pastille-menu');
+    if (bouton && n && !pastille) { pastille = document.createElement('b'); pastille.className = 'pastille-menu'; bouton.appendChild(pastille); }
+    if (pastille) { if (n) pastille.textContent = n > 99 ? '99+' : `${n}`; else pastille.remove(); }
   }
 
   private toast(texte: string, icone?: string, type = 'info') {
@@ -484,6 +495,7 @@ export class UI implements Interface {
     if (p === 'sac') html = this.panneauSac();
     else if (p === 'carnet') html = this.panneauCarnet();
     else if (p === 'quetes') html = this.panneauQuetes();
+    else if (p === 'succes') html = this.succesUI.rendre();
     else if (p === 'codex') html = this.panneauCodex();
     else if (p === 'profil') html = this.panneauProfil();
     else if (p === 'songes') html = this.panneauSonges();
@@ -500,7 +512,7 @@ export class UI implements Interface {
     else if (p.startsWith('chantier:')) html = this.panneauChantier(p.slice(9));
     else if (estPanneauVille(p)) html = this.villeUI.rendrePanneau(p);
     const el = $('#panneau');
-    el.classList.toggle('large', p === 'atelier' || p === 'runier' || p === 'boutique');
+    el.classList.toggle('large', p === 'atelier' || p === 'runier' || p === 'boutique' || p === 'succes');
     // On garde le défilement quand le même panneau se redessine, pas d'un panneau à l'autre.
     const defil = this.dernierRendu === p ? el.querySelector('.contenu')?.scrollTop ?? 0 : 0;
     this.dernierRendu = p;
@@ -1583,7 +1595,7 @@ export class UI implements Interface {
       <p class="petit">${HEROS_PAR_ID[o.heros ?? 'lapin'].desc} Le même héros t’accompagne partout : Bourg, royaumes, Mines et Songes.</p>
       <h3>Commandes</h3>
       <div class="commandes">
-        <div><b>Clavier et souris</b><p class="petit">Se déplacer : ZQSD, WASD ou flèches · Agir : E ou Espace (garde la touche pour récolter en continu) · Ranger, déplacer : R · Après le phare, aménager l’île (vue du dessus) : M · Élan : Maj · Foyer : H · Sac I · Artisanat C · Quêtes J · Codex K · Métiers P · Songes N · Bâton B · Offrandes O · Fermer Échap · Dans les Mines : Espace saute · Dans un songe : Tab ouvre l’atelier, V accélère (×1, ×2, ×5), Échap met en pause.</p></div>
+        <div><b>Clavier et souris</b><p class="petit">Se déplacer : ZQSD, WASD ou flèches · Agir : E ou Espace (garde la touche pour récolter en continu) · Ranger, déplacer : R · Après le phare, aménager l’île (vue du dessus) : M · Élan : Maj · Foyer : H · Sac I · Artisanat C · Quêtes J · Succès G · Codex K · Métiers P · Songes N · Bâton B · Offrandes O · Fermer Échap · Dans les Mines : Espace saute · Dans un songe : Tab ouvre l’atelier, V accélère (×1, ×2, ×5), Échap met en pause.</p></div>
         <div><b>Manette</b><p class="petit">Stick gauche ou croix : se déplacer · ${glyphe('A')} agir (garde-le pour récolter) · ${glyphe('B')} annuler, revenir · ${glyphe('Y')} ranger, déplacer · ${glyphe('RB')} élan · ${glyphe('START')} menu (rouvre le dernier panneau) · ${glyphe('SELECT')} Foyer · ${glyphe('LB')} aménager l’île (après le phare) · Dans les panneaux : croix pour choisir, ${glyphe('A')} valider, ${glyphe('X')} comme un clic droit, ${glyphe('LB')} ${glyphe('RB')} panneau voisin, ${glyphe('LT')} ${glyphe('RT')} onglet voisin, stick droit pour défiler · Dans les Mines : ${glyphe('A')} saute, ${glyphe('X')} agit · Dans un songe : ${glyphe('A')} élan, ${glyphe('Y')} atelier, ${glyphe('X')} accéléré, ${glyphe('START')} pause.</p></div>
         <div><b>Tactile</b><p class="petit">Pose le pouce gauche n’importe où dans le bas à gauche : un joystick apparaît. Le gros bouton à droite agit (il dit quoi : Couper, Parler…). ☰ ouvre le menu. Dans les panneaux, l’appui long fait le clic droit. Dans un songe, le bouton à côté de l’horloge accélère la nuit.</p>
           <div class="choix-tactile">Commandes tactiles :${(['auto', 'oui', 'non'] as PreferenceTactile[]).map((x) => `<button data-action="tactile" data-id="${x}" class="${this.tactile.preference === x ? 'actif' : ''}">${{ auto: 'Auto', oui: 'Toujours', non: 'Jamais' }[x]}</button>`).join('')}
@@ -1605,6 +1617,7 @@ export class UI implements Interface {
     const j = this.jeu;
     const id = b.dataset.id ?? '';
     if (this.villeUI.clic(b.dataset.action ?? '', id, b)) return;
+    if (this.succesUI.clic(b.dataset.action ?? '', id)) return;
     switch (b.dataset.action) {
       case 'fermer': this.fermer(); break;
       case 'onglet-carnet': this.ongletCarnet = id; this.rechercheCarnet = ''; this.rendrePanneau(); this.son('bip_1', 0.3); break;

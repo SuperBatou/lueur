@@ -99,10 +99,17 @@ export const MEUBLES: Meuble[] = [
   { id: 'puits_corail', cadre: 111, pieds: { l: 3, h: 1 }, charme: 12, ou: 'dehors' },
   { id: 'pierre_insomnie', cadre: 112, pieds: { l: 1, h: 1 }, charme: 4, lueur: '#9a6bff', usage: { type: 'songes', songe: 'insomnie' } },
   { id: 'pierre_sans_fond', cadre: 112, pieds: { l: 1, h: 1 }, charme: 5, lueur: '#5fd0ff', usage: { type: 'songes', songe: 'sans_fond' } },
+  // Trophées de Gloire (v1.7), donnés par les succès : cadre 200 et plus = public/assets/succes/trophees.png (tools/trophees.py)
+  { id: 'trophee_bronze', cadre: 200, pieds: { l: 1, h: 1 }, charme: 6 },
+  { id: 'trophee_argent', cadre: 201, pieds: { l: 1, h: 1 }, charme: 10 },
+  { id: 'trophee_or', cadre: 202, pieds: { l: 1, h: 1 }, charme: 15, lueur: '#ffd86a' },
+  { id: 'trophee_cristal', cadre: 203, pieds: { l: 1, h: 1 }, charme: 20, lueur: '#a8dcff' },
+  { id: 'trophee_lueur', cadre: 204, pieds: { l: 1, h: 1 }, charme: 30, lueur: '#fff0a8' },
 ];
 
-/** Texture et cadre d'un meuble : les cadres 100 et plus sont dans la planche des meubles de l'Aube. */
+/** Texture et cadre d'un meuble : cadres 100 et plus, planche des meubles de l'Aube ; 200 et plus, trophées de Gloire. */
 export function plancheMeuble(cadre: number): { cle: string; cadre: number } {
+  if (cadre >= 200) return { cle: 'trophees', cadre: cadre - 200 };
   return cadre >= 100 ? { cle: 'etendu_meubles', cadre: cadre - 100 } : { cle: 'meubles', cadre };
 }
 
