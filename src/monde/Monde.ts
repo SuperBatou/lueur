@@ -22,6 +22,7 @@ import { NIVEAUX_MAISON } from '../data/maison.ts';
 import { TRAVERSEE } from '../data/ville.ts';
 import { orchestre } from '../son/musique.ts';
 import { cadreVille, creerVille, dessinerSolVille, poserEnseignePx, type VilleVivante } from './ville.ts';
+import { creerAteliers, type AteliersVivants } from './ateliers.ts';
 import { PECHEUR, DIALOGUES_PECHEUR } from '../data/peche.ts';
 import {
   BULLE, TUILE, ajouterCadre, bloqueParOutil, couperMusique, creerCoffre, ecouterNiveaux, envolerIcone, jouerMusique, libelleGisement, libellePassage, lueurDouce,
@@ -101,6 +102,7 @@ export class Monde extends Phaser.Scene {
   private amenagement: Amenagement | null = null;
   /** Port-Fanal (v1.6) : la ville vivante (passants, courrier) ; au Bourg, le quai du Lumen une fois la cale bâtie. */
   private ville: VilleVivante | null = null;
+  private ateliers: AteliersVivants | null = null;
   private quai: NonNullable<Carte['quaiLumen']> | null = null;
 
   constructor() {
@@ -130,6 +132,7 @@ export class Monde extends Phaser.Scene {
     this.mobiles = [];
     this.amenagement = null;
     this.ville = null;
+    this.ateliers = null;
     this.quai = null;
   }
 
@@ -213,6 +216,8 @@ export class Monde extends Phaser.Scene {
     });
     // Port-Fanal : bâtiments, réverbères, passants, le Lumen à quai et le courrier de Cocotte.
     if (this.royaume === 'ville') this.ville = creerVille(hote, { rentrer: () => this.prendreLeLumen('bourg') });
+    // Les Ateliers : la grille du quartier des usines, ses pièces et le mode construction.
+    if (this.royaume === 'ville' && jeu.ville.ateliersOuverts()) this.ateliers = creerAteliers(hote);
 
     // Créatures.
     for (const c of this.carte.creatures) this.creerCreature(c.id, c.tx, c.ty, c.index);
@@ -232,6 +237,7 @@ export class Monde extends Phaser.Scene {
     this.joueur.play('repos_bas');
     this.physics.add.collider(this.joueur, bord);
     this.physics.add.collider(this.joueur, bloquants);
+    if (this.ateliers) this.physics.add.collider(this.joueur, this.ateliers.corps);
     if (this.solRivage) gererMaree(hote, this.solRivage);
     // Meubles posés dans le Bourg (collisions ajoutées au fil des poses).
     this.meublesCorps = this.physics.add.staticGroup();
@@ -280,6 +286,7 @@ export class Monde extends Phaser.Scene {
     const ranger = () => { this.rangerDemande = true; };
     k.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'R', ranger);
     const annuler = () => {
+      if (this.ateliers?.enConstruction()) { if (!ctx.ui.panneauOuvert()) this.ateliers.terminer(); return; }
       if (this.amenagement) { if (!ctx.ui.panneauOuvert()) this.amenagement.retour(); return; }
       this.finirPlacement(); this.finirDeplacement(true);
     };
@@ -294,16 +301,19 @@ export class Monde extends Phaser.Scene {
     };
     k.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'M', amenager);
     // La manette et le tactile (v1.4) : les mêmes gestes que le clavier.
-    const enMain = () => !!(this.placement || this.deplacement);
+    const enMain = () => !!(this.placement || this.deplacement || this.ateliers?.enConstruction());
+    const enConstruction = () => !!this.ateliers?.enConstruction();
     const retirer = [
       entrees.definir([
         { action: 'agir', manette: ['A', 'X'], tactile: { libelle: () => (enMain() ? 'Poser' : 'Agir'), principal: true } },
         { action: 'annuler', manette: ['B'], tactile: { libelle: 'Annuler', visible: enMain } },
-        { action: 'ranger', manette: ['Y'], tactile: { libelle: 'Autre', visible: () => !enMain() && !!this.cible?.ranger } },
+        { action: 'ranger', manette: ['Y'], tactile: { libelle: () => (enConstruction() ? 'Tourner' : 'Autre'), visible: () => enConstruction() || (!enMain() && !!this.cible?.ranger) } },
         { action: 'elan', manette: ['RB', 'RT'], tactile: { libelle: 'Élan', visible: () => !enMain() && jeu.niveauAptitude('course') >= NIVEAU_ELAN } },
         { action: 'foyer', manette: ['SELECT'], tactile: { libelle: 'Foyer', icone: '⌂', haut: true, visible: () => jeu.pouvoir('retour') } },
         ...(amenageable ? [{ action: 'amenager', manette: ['LB' as const], tactile: { libelle: 'Aménager l’île', icone: '✥', haut: true, visible: () => !enMain() } }] : []),
         { action: 'menu', manette: ['START'], tactile: { libelle: 'Menu', icone: '☰', haut: true } },
+        // Port-Fanal : en construction aux Ateliers, LB et RB changent de pièce.
+        ...(this.royaume === 'ville' ? [{ action: 'outil_precedent', manette: ['LB' as const] }, { action: 'outil_suivant', manette: ['RB' as const] }] : []),
       ]),
       entrees.sur('agir', demander), entrees.sur('ranger', ranger), entrees.sur('annuler', annuler),
       entrees.sur('foyer', versLeFoyer), entrees.sur('menu', () => ctx.ui.menu()),
@@ -355,8 +365,14 @@ export class Monde extends Phaser.Scene {
     jeu.bus.on('songe:entrer', surSonge);
     const surMines = (p: number) => this.entrerMines(p);
     jeu.bus.on('mines:descendre', surMines);
+    const surConstruire = (outil?: string) => {
+      if (this.ateliers) this.ateliers.construire(outil);
+      else ctx.ui.message('Va au quartier des Ateliers de Port-Fanal pour poser tes pièces.');
+    };
+    jeu.bus.on('ateliers:construire', surConstruire);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       jeu.bus.off('placer', surPlacer); jeu.bus.off('songe:entrer', surSonge); jeu.bus.off('mines:descendre', surMines);
+      jeu.bus.off('ateliers:construire', surConstruire);
     });
 
     // Repousse des gisements (vérifiée chaque seconde).
@@ -1603,7 +1619,7 @@ export class Monde extends Phaser.Scene {
     }
     // L'Élan : une ruée sur Maj, quand la Course a atteint le niveau 5.
     const course = jeu.niveauAptitude('course');
-    if (!bloque && !this.occupe && course >= NIVEAU_ELAN && (t.SHIFT.isDown || entrees.tenu('elan')) && temps >= this.ruee.pret && (vx || vy)) {
+    if (!bloque && !this.occupe && course >= NIVEAU_ELAN && !this.ateliers?.enConstruction() && (t.SHIFT.isDown || entrees.tenu('elan')) && temps >= this.ruee.pret && (vx || vy)) {
       const d = new Phaser.Math.Vector2(vx, vy).normalize();
       this.ruee = { pret: temps + dureeRecharge(course), fin: temps + 170, x: d.x, y: d.y };
       ctx.son('cloth1', 0.35);
@@ -1644,6 +1660,14 @@ export class Monde extends Phaser.Scene {
       return;
     }
 
+    // Les Ateliers tournent sous nos yeux ; en construction, E pose et R tourne (la souris est gérée par src/monde/ateliers.ts).
+    this.ateliers?.maj(temps);
+    if (this.ateliers?.enConstruction()) {
+      if (this.actionDemandee) { this.actionDemandee = false; if (!bloque) this.ateliers.agir(); }
+      if (this.rangerDemande) { this.rangerDemande = false; if (!bloque) this.ateliers.tourner(); }
+      this.ville?.maj(temps, delta);
+      return;
+    }
     // Cible la plus proche, un peu devant le joueur.
     const avant = { bas: [0, 8], haut: [0, -8], gauche: [-8, 0], droite: [8, 0] }[this.dir];
     const px = this.joueur.x + avant[0], py = this.joueur.y + 3 + avant[1];

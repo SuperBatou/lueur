@@ -34,8 +34,10 @@ import { entrees } from '../entrees.ts';
 import { NavigationManette } from './navigation.ts';
 import { Tactile, pleinEcran, pleinEcranPossible, type PreferenceTactile } from './tactile.ts';
 import { adapterInvite, adapterTexte, geste, glyphe, nomBouton, touche } from './touches.ts';
+import { VilleUI, estPanneauVille, type PanneauVille } from './ville-ui.ts';
 
-type Panneau = 'sac' | 'carnet' | 'quetes' | 'codex' | 'profil' | 'songes' | 'atelier' | 'runier' | 'abysse' | 'offrandes' | 'options' | 'echoppe' | 'maison' | 'pecheur' | 'mines' | 'moulin' | `chantier:${string}`;
+type Panneau = 'sac' | 'carnet' | 'quetes' | 'codex' | 'profil' | 'songes' | 'atelier' | 'runier' | 'abysse' | 'offrandes' | 'options' | 'echoppe' | 'maison' | 'pecheur' | 'mines' | 'moulin' | `chantier:${string}`
+  | PanneauVille;
 type FiltreSac = 'tout' | 'matieres' | 'fabrique' | 'outils' | 'meubles' | 'arcanes' | 'collections';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -146,6 +148,8 @@ export class UI implements Interface {
   private inviteRendue = '';
   /** Les actions sans retour (tout recommencer, oublier des talents) demandent un second appui dans les 4 secondes. */
   private aConfirmer: { cle: string; fin: number } | null = null;
+  /** v1.6 : les panneaux de Port-Fanal (Ateliers, machines, Boutique, Bazar). */
+  private villeUI: VilleUI;
 
   constructor(private jeu: Jeu, private son: (cle: string, v?: number) => void) {
     this.ciel = new CielUI(jeu, son);
@@ -163,6 +167,7 @@ export class UI implements Interface {
     new GestesAtelier($('#panneau'), () => (this.panneau === 'atelier' && this.ongletAtelier === 'baton' ? this.modeleBourg() : null),
       () => this.uiAtelier, () => { this.son('bip_1', 0.25); this.rendrePanneau(); });
     $('#dialogue').addEventListener('click', () => this.fermerDialogue());
+    this.villeUI = new VilleUI(jeu, son, () => this.rendrePanneau(), (t, i) => this.toast(t, i, 'info'), () => this.panneau);
     window.addEventListener('keydown', (e) => this.surTouche(e));
     // La manette dans les panneaux, et les commandes tactiles (cachées dès qu'une fenêtre s'ouvre).
     this.navigation = new NavigationManette(this, this.ciel);
@@ -232,6 +237,24 @@ export class UI implements Interface {
   ouvrirChantier(id: string) { this.ouvrir(`chantier:${id}`); }
   ouvrirEchoppe() { this.ouvrir('echoppe'); }
   ouvrirMoulin() { this.jeu.majAutomates(); this.ouvrir('moulin'); }
+  /** Port-Fanal (v1.6) : le tableau des Ateliers, une machine ou une trémie (en cases du quartier), la Boutique, le Bazar. */
+  ouvrirVille(p: PanneauVille, o?: { x: number; y: number }) {
+    if (p === 'machine' || p === 'tremie') this.villeUI.piece = o ?? null;
+    this.ouvrir(p);
+  }
+  /** La traversée du Lumen : l'écran s'assombrit, deux lignes passent, un petit bateau file sur les vagues. */
+  async traversee(lignes: readonly string[], duree: number) {
+    this.fermer();
+    await this.fondu();
+    document.getElementById('traversee')?.remove();
+    const el = document.createElement('div');
+    el.id = 'traversee';
+    el.innerHTML = `<div class="mer"><div class="bateau"></div></div>${lignes.map((l, k) => `<p style="animation-delay:${0.25 + k * 1.1}s">${echapper(l)}</p>`).join('')}`;
+    el.style.setProperty('--duree', `${duree}ms`);
+    document.body.appendChild(el);
+    this.son('flute_2', 0.5);
+    await new Promise<void>((r) => setTimeout(r, duree));
+  }
   ouvrirMaison() { this.ouvrir('maison'); }
   ouvrirRunier() { this.ouvrir('runier'); }
   private eauPeche: EauId = 'etang';
@@ -307,7 +330,11 @@ export class UI implements Interface {
     $('#fondu').classList.add('noir');
     return new Promise<void>((r) => setTimeout(r, 450));
   }
-  apparition() { $('#fondu').classList.remove('noir'); }
+  apparition() {
+    $('#fondu').classList.remove('noir');
+    const t = document.getElementById('traversee');
+    if (t) { t.classList.add('sortie'); setTimeout(() => t.remove(), 500); }
+  }
 
   // ─── Panneaux ───────────────────────────────────────────────────────
   private basculer(p: Panneau) {
@@ -327,6 +354,7 @@ export class UI implements Interface {
   }
 
   private fermer() {
+    if (this.panneau && estPanneauVille(this.panneau)) this.villeUI.fermer();
     this.panneau = null;
     this.presPierre = null;
     $('#panneau').classList.add('cache');
@@ -346,6 +374,7 @@ export class UI implements Interface {
       return;
     }
     if (e.key === 'Escape' && document.getElementById('menu-contextuel')) { this.fermerMenuContextuel(); return; }
+    if (this.panneau && this.villeUI.touche(e)) return;
     const k = e.key.toLowerCase();
     const raccourcis: Record<string, Panneau> = { i: 'sac', c: 'carnet', j: 'quetes', k: 'codex', p: 'profil', n: 'songes', b: 'atelier', o: 'offrandes' };
     if (raccourcis[k]) this.basculer(raccourcis[k]);
@@ -451,8 +480,9 @@ export class UI implements Interface {
     else if (p === 'mines') html = this.panneauMines();
     else if (p === 'moulin') html = this.panneauMoulin();
     else if (p.startsWith('chantier:')) html = this.panneauChantier(p.slice(9));
+    else if (estPanneauVille(p)) html = this.villeUI.rendrePanneau(p);
     const el = $('#panneau');
-    el.classList.toggle('large', p === 'atelier' || p === 'runier');
+    el.classList.toggle('large', p === 'atelier' || p === 'runier' || p === 'boutique');
     // On garde le défilement quand le même panneau se redessine, pas d'un panneau à l'autre.
     const defil = this.dernierRendu === p ? el.querySelector('.contenu')?.scrollTop ?? 0 : 0;
     this.dernierRendu = p;
@@ -1507,6 +1537,7 @@ export class UI implements Interface {
     if (!b) return;
     const j = this.jeu;
     const id = b.dataset.id ?? '';
+    if (this.villeUI.clic(b.dataset.action ?? '', id, b)) return;
     switch (b.dataset.action) {
       case 'fermer': this.fermer(); break;
       case 'onglet-carnet': this.ongletCarnet = id; this.rechercheCarnet = ''; this.rendrePanneau(); this.son('bip_1', 0.3); break;
@@ -1612,6 +1643,7 @@ export class UI implements Interface {
 
   private surSaisie(e: Event) {
     const el = e.target as HTMLInputElement;
+    if (this.villeUI.saisie(el)) return;
     if (el.dataset.action === 'recherche-carnet') {
       this.rechercheCarnet = el.value;
       const pos = el.selectionStart ?? el.value.length;

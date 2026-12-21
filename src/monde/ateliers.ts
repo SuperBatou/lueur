@@ -10,6 +10,7 @@ import { USINE_VILLE } from '../data/ville-planche.ts';
 import type { PieceUsine } from '../jeu/usine.ts';
 import { BULLE, TUILE, type Interactif } from './commun.ts';
 import type { Hote } from './royaumes.ts';
+import { urlIcone } from '../ui/icones.ts';
 
 const SENS = ['droite', 'bas', 'gauche', 'haut'] as const;
 const X0 = QUARTIER_USINES.x * TUILE, Y0 = QUARTIER_USINES.y * TUILE;
@@ -102,7 +103,6 @@ export function creerAteliers(hote: Hote): AteliersVivants {
     for (const s of enRoute.values()) s.destroy();
     enRoute.clear();
     objets = []; interactifs = []; tapis = []; machines = []; caisses = [];
-    const u = ville.usine();
     for (const p of jeu.etat.usine.pieces) {
       const m = milieu(p.x, p.y);
       const bas = m.y + 8;
@@ -141,7 +141,6 @@ export function creerAteliers(hote: Hote): AteliersVivants {
       interactifs.push(it);
       hote.ajouter(it);
     }
-    void u;
   };
 
   const libellePiece = (p: PieceUsine): string => {
@@ -195,7 +194,7 @@ export function creerAteliers(hote: Hote): AteliersVivants {
     const outils = OUTILS.map((o, k) => {
       const n = jeu.a(o);
       return `<button data-outil="${o}" class="${o === outil ? 'choisi' : ''} ${n ? '' : 'vide'}" title="${PIECE_PAR_OBJET(o)?.nom ?? o}">
-        <img src="${iconeUrl(o)}" alt=""><b>${n}</b><kbd>${k + 1}</kbd></button>`;
+        <img src="${urlIcone(o)}" alt=""><b>${n}</b><kbd>${k + 1}</kbd></button>`;
     }).join('');
     const nom = outil === 'retirer' ? 'Retirer' : PIECE_PAR_OBJET(outil)?.nom ?? '';
     barre.innerHTML = `<div class="outils">${outils}<button data-outil="retirer" class="${outil === 'retirer' ? 'choisi' : ''}" title="Retirer une pièce">✖<kbd>0</kbd></button></div>
@@ -450,11 +449,6 @@ export function creerAteliers(hote: Hote): AteliersVivants {
 
 /** La pièce d'une ressource (« tapis_roulant » → le tapis). */
 function PIECE_PAR_OBJET(objet: string) { return PIECES.find((p) => p.objet === objet) ?? null; }
-
-function iconeUrl(id: string) {
-  const t = document.querySelector(`#icone-cache [data-id="${id}"]`) as HTMLImageElement | null;
-  return t?.src ?? (window as unknown as { lueurIcones?: Record<string, string> }).lueurIcones?.[id] ?? '';
-}
 
 /** Une petite flèche orange qui montre où une pièce pousse ce qu'elle fait. */
 function fleche(scene: Phaser.Scene, x: number, y: number, d: Dir, profondeur: number) {
