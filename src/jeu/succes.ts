@@ -124,6 +124,7 @@ export class Succes {
       case 'meubles': return e.meubles.length;
       case 'codex': return Object.keys(e.decouvert).filter((id) => RESSOURCE[id]).length;
       case 'reliques': case 'ex_reliques': return RELIQUES.filter((r) => e.decouvert[r.id]).length;
+      case 'secrets': return j.secrets.nombre();
       case 'rencontres': return e.pnjRencontres.filter((id) => PNJ[id]).length;
       case 'harmonie': return Math.floor(somme(e.harmonie as Record<string, number>));
       case 'offrandes': return Object.keys(e.offrandes.recues).length;

@@ -285,7 +285,7 @@ export function gererMaree(h: Hote, sol: SolRivage) {
   let phase: string | null = null;
   const rayons = new Map<Interactif, number>();
   const maj = (premiere = false) => {
-    const m = niveauMaree(Date.now(), ctx.jeu.bonusRelique('maree'));
+    const m = niveauMaree(Date.now() + ctx.jeu.etat.secrets.maree, ctx.jeu.bonusRelique('maree'));
     for (const c of sol.maree) c.setAlpha(m.niveau);
     for (const o of h.estran()) {
       o.sprite.setAlpha(Math.max(0, 1 - m.niveau * 1.4) * o.alpha());

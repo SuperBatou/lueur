@@ -47,7 +47,7 @@ La Lueur s’est éteinte et le Bourg d’Aube est tombé en ruines. Le joueur e
 | La Scierie | Roue (station Scierie) · Lame (+1 bois par arbre) · Charpente (+10 % XP bûcheronnage) |
 | L’Herboristerie | Jardin (tisanes, teintures) · Étagères (cueillette double 10 %) · Alambic (tisanes ×2 en durée) |
 | La Bibliothèque des Arcanes | Rayonnages (parchemins runiques) · Grimoires (reliques ×2) · Dôme (+10 % XP arcanes) |
-| La Forge | Foyer de forge (lingots, verre, lanternes) · Enclume (minage double 10 %) · Cheminée (+10 % XP minage) |
+| La Forge | Foyer de forge (charbon de bois, lingots, verre, lanternes) · Enclume (minage double 10 %) · Cheminée (+10 % XP minage) |
 | L’Atelier de tissage | Métier à tisser (fil, tissu) · Tentures (Souffle plus rapide) |
 | Le Port | Ponton (pêche double 10 %) · Feu de pêche (+10 % XP pêche) |
 | L’Observatoire | Coupole (Clé Astrale) · Grande lunette (reliques sur la carte) |
@@ -72,6 +72,7 @@ Quatre outils, un par métier de récolte : hache (bûcheronnage), pioche (minag
 - Chaque gisement déclare `outil: n` (`src/data/monde.ts`). Sans l’outil, l’invite dit lequel il faut et E affiche un message doux, sans rien consommer.
 - Chaque palier au-dessus du minimum retire un coup (au moins un coup).
 - L’amélioration reprend l’outil précédent (pioche de pierre + 3 lingots de cuivre → pioche de cuivre). Le meilleur outil du sac est utilisé ; le panneau Métiers l’affiche.
+- Le charbon se pioche dans les Mines ou se fait à la Forge : 3 bois (chêne, cerisier, pin ou bois flotté) → 2 charbons de bois.
 - La Forge se rallume avec du cuivre (pioche de pierre) ; le fer demande la pioche de cuivre, et la Clé de Givre demande des lingots de fer.
 - Les parties d’avant les outils (sauvegarde v1) qui avaient l’établi reçoivent hache, pioche et faucille de pierre.
 - **Un outil ne se fabrique qu’une fois.** Dans le Carnet, sa recette est grisée avec « ✓ Déjà dans ton sac », ou « ✓ Tu as mieux : … » quand un palier supérieur du même outil est dans le sac. Pareil pour l’équipement (lanterne, lampes), les arcanes des Songes (bâtons, tenues, grimoires) et **les clés des portails** : une clé se fabrique une fois, et sa recette reste grisée (« ✓ Portail déjà ouvert ») une fois le portail allumé. Le bouton ×5 n’existe pas pour eux (`OBJETS_UNIQUES` dans `src/jeu/jeu.ts`).
@@ -160,14 +161,15 @@ Après l’écran de fin, la Lueur agrandit toutes les cartes pour de bon (`etat
 ### Le Bourg après le phare (v0.9)
 Une fois la Lueur rallumée, l’île principale devient un chantier de bâtisseur : on automatise la première partie du jeu pour financer des constructions qui coûtent des centaines de matières.
 
-- **Le Moulin des automates** (`moulin`, à l’ouest du Bourg, après Phare 3) : ses ailes tournent dès la 1re étape. Six machines (`src/data/automates.ts`) travaillent même quand on ne joue pas (48 h rattrapées au plus) et remplissent le stock du moulin (12 h de production, 24 h avec la Halle). On ramasse tout d’un clic dans le panneau du moulin (E devant le moulin).
+- **Le Moulin des automates** (`moulin`, à l’ouest du Bourg, après Phare 3) : ses ailes tournent dès la 1re étape. Sept machines (`src/data/automates.ts`) travaillent même quand on ne joue pas (48 h rattrapées au plus) et remplissent le stock du moulin (12 h de production, 24 h avec la Halle). On ramasse tout d’un clic dans le panneau du moulin (E devant le moulin).
 
 | Machine | Étape | Travail (niveau 1, par heure) |
 |---|---|---|
-| Bûcheron mécanique | 1 | 10 bois de chêne |
+| Bûcheron mécanique | 1 | 16 bois de chêne |
 | Carrier à vapeur | 1 | 10 pierres |
 | Cueilleur à ressorts | 2 | 10 fibres, 3 pollens, 3 fraises, 2 pommes |
 | Scie du moulin | 3 | 2 bois du stock → 1 planche (4/h) |
+| Charbonnière | 3 | 3 bois du stock → 2 charbons (2 fois/h) |
 | Tailleur de pierre | 3 | 2 pierres du stock → 1 pierre taillée (4/h) |
 | Cordier | 3 | 3 fibres du stock → 1 corde (3/h) |
 
@@ -215,9 +217,16 @@ Trente étages en six paliers de cinq (`src/data/mines.ts`). Chaque palier a sa 
 - **Mini-jeux** : la journée de vente, et le courrier de Cocotte (trois colis à porter contre la montre, d’une porte de la ville à une autre).
 - **Le fil de Port-Fanal** : 11 quêtes, de « Le Lumen » à « Rallumer Port-Fanal », sur leur propre carte dans le HUD et dans le journal.
 
+### Les secrets (v1.7)
+Vingt et une surprises sans quête ni flèche, une par recoin du jeu (`src/data/secrets.ts` pour les textes, `src/jeu/secrets.ts` pour les règles, `src/monde/cachettes.ts` et `src/monde/secrets.ts` pour ce qu’on voit). Mira en parle une fois, après la quête des meubles.
+- **Les montages (10)** : des meubles posés l’un contre l’autre (de côté ou en diagonale), au Bourg ou dans la maison, ouvrent un secret et donnent un objet. Les meubles restent en place. Si deux pièces d’un montage se touchent et qu’il en manque une, l’air frémit. Deux montages demandent des récompenses d’autres secrets (l’échange de chapeaux, le bal de minuit). Des meubles déjà réunis avant la v1.7 s’éveillent au retour au Bourg.
+- **Les gestes et les recoins (11)** : le puits du Bourg, une poule, la ronde de champignons des Cerisiers, les veilleuses des Brumes, le mur creux des Mines, le bonhomme de la Toundra, la bouteille et la croix du Rivage, l’étoile de la Plaine, la porte de craie de Port-Fanal, un songe gagné sans équipement, trois pêches bredouilles. Les places sont tirées de la graine de la partie.
+- **Codex, page « Secrets »** : une énigme par secret dès que le royaume est visité, le nombre de pièces d’un montage et l’ombre de la récompense. La Théière bavarde y ajoute un indice clair par jour.
+- **Récompenses** : 14 objets à poser (dont l’Épouvantail, la Théière, l’Horloge de la treizième heure, le Chat de braise, le Puits à souhaits, la Boule à facettes), 2 pièces d’équipement des Songes, 2 compagnes qu’on peut laisser au repos (Bizz, l’Étoile timide), la Conque des marées et des bonus permanents. Aucune ne se vend ni ne se fabrique. Les 21 réunis : la statue dorée du héros, 100 éclats et 300 XP d’arcanes.
+
 ### Succès, Gloire et défis (v1.7)
 Panneau **Succès** (touche G ou bouton du menu, avec le nombre de récompenses à réclamer). Données dans `src/data/succes.ts`, règles dans `src/jeu/succes.ts`, écran dans `src/ui/succes-ui.ts`.
-- **Succès** : 155 séries et 668 paliers en huit catégories (Récolte, Matières, Créatures, Métiers, Bourg, Songes, Port-Fanal, Exploits), chacun avec sa jauge. Une série existe pour chaque matière à récolter, chaque créature, chaque métier et chaque boss des Songes. Les derniers paliers et les 23 exploits sont faits pour être très longs.
+- **Succès** : 156 séries et 673 paliers en huit catégories (Récolte, Matières, Créatures, Métiers, Bourg, Songes, Port-Fanal, Exploits), chacun avec sa jauge. Une série existe pour chaque matière à récolter, chaque créature, chaque métier et chaque boss des Songes. Les derniers paliers et les 23 exploits sont faits pour être très longs.
 - **Récompenses** : éclats, fragments runiques et objets, à réclamer un par un ou tous d’un coup. Chaque palier donne aussi des points de **Gloire**.
 - **Rangs de Gloire** : 12 rangs, de 50 à 11 000 points, avec des bonus permanents qui se cumulent et cinq trophées à poser au Bourg. Au-delà, chaque tranche de 500 points donne 1 % d’XP en plus, sans fin.
 - **Défis de la semaine** : cinq défis tirés parmi 17 chaque lundi, et un coffre quand les cinq sont faits. Un défi fini mais oublié est réclamé tout seul au changement de semaine.
@@ -410,7 +419,8 @@ Phaser 4.3 + TypeScript + Vite. Moteur de règles indépendant de Phaser (`src/j
 - **v1.4.1 (faite)** : accéléré des Songes (×1, ×2, ×5), portes peintes dans les maisons de Solaria qui n’en avaient pas, bloc de pierre en trop sous la Forge, buisson des ronces entier, souches des chênes coupés, habitants et Mira qu’on ne traverse plus, annonces des Songes qui ne clignotent plus, dalles jusqu’aux murs de côté.
 - **v1.5 (faite)** : les salles des Songes deviennent des îles de rêve qui flottent dans le vide (Jardin, Crypte, Grottes de cristal, Nef, Puits), et tout le son des Songes est refait : 67 bruitages synthétisés (chaque sort fait du bruit), une musique rythmée par salle qui monte avec la nuit, change pour le boss et finit en fanfare.
 - **v1.6 (faite)** : Port-Fanal. Le Port rebâti et le Lumen renfloué font la navette entre le Bourg et la ville ; une carte urbaine, l’Entrepôt comme nouvelle base, 18 nouvelles matières et 9 pièces d’usine, la Fonderie et l’Atelier mécanique, les Ateliers automatisés (foreuses, tapis roulants, machines), la Boutique (réserve à emboîter, étals, journée de vente avec clients et chapardeurs), le Bazar, le courrier de Cocotte, quatre habitants et 26 quêtes.
-- **v1.7 (en test)** : succès (155 séries, 668 paliers), rangs de Gloire à bonus permanents, cinq trophées, défis de la semaine et défis sans fin.
+- **v1.7 (en test)** : succès (156 séries, 673 paliers), rangs de Gloire à bonus permanents, cinq trophées, défis de la semaine et défis sans fin.
+- **v1.7, les secrets (en test)** : 21 secrets cachés dans tous les royaumes, dont 10 montages de meubles, avec leurs énigmes dans le Codex.
 - **Suite possible de la v1.6** : des meubles de ville pour la Boutique et la maison, d’autres mini-jeux en ville (livraisons à vélo, concours de vitrines), des commandes spéciales de clients, une deuxième ligne du Lumen vers d’autres îles.
 - **Suite possible de la v1.5** : le même son pour le Bourg et les royaumes, une salle propre au Songe sans fond, un réglage séparé pour les bruitages des sorts.
 - **Suite possible de la v1.4** : vibrations de la manette, réglage de la taille des boutons tactiles, remappage des boutons.

@@ -349,6 +349,7 @@ export const EQUIPEMENTS: Record<string, Equipement> = {
   couronne_fleurs: { emplacement: 'chapeau', regen: 0.4, soin: 30 },
   heaume_reveur: { emplacement: 'chapeau', protection: 12, pv: 20, vitesse: -6 },
   capuche_ombre: { emplacement: 'chapeau', esquive: 10, vitesse: 4 },
+  haut_de_forme: { emplacement: 'chapeau', choix: 1, chance: 20, pv: -10 }, // secret (v1.7)
   couronne_songes: { emplacement: 'chapeau', critique: 10, chance: 15, relances: 1 },
   // Robes et tenues
   cape_voyageur: { emplacement: 'tenue', pv: 15 },
@@ -367,6 +368,7 @@ export const EQUIPEMENTS: Record<string, Equipement> = {
   bottes_sept_lieues: { emplacement: 'bottes', vitesse: 25, pv: -10 },
   chaussons_lapin: { emplacement: 'bottes', regen: 0.3, aimant: 25, vitesse: -5 },
   bottes_ombre: { emplacement: 'bottes', esquive: 8, vitesse: 6 },
+  pantoufles_songe: { emplacement: 'bottes', vitesse: 15, esquive: 5 }, // secret (v1.7)
   sabots_fer: { emplacement: 'bottes', epines: 6, protection: 6, vitesse: -8 },
   // Amulettes et anneaux
   talisman_trefle: { emplacement: 'amulette', chance: 20, poussiere: 10 },

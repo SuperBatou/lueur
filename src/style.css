@@ -197,6 +197,8 @@ label.fichier input { display: none; }
   cursor: pointer; animation: monte 0.3s ease-out;
 }
 #dialogue .portrait { flex: none; width: 64px; height: 64px; background: url('/assets/sprout/fantome.png') 0 0 / 640px 128px no-repeat; image-rendering: pixelated; border: 2px solid var(--brun); border-radius: 8px; background-color: #d9ecff; }
+#dialogue .portrait.objet { display: flex; align-items: center; justify-content: center; background: #f6e7c8; }
+#dialogue .portrait.objet .ic { width: 75%; height: 75%; image-rendering: pixelated; }
 #dialogue h3 { margin: 0 0 4px; }
 #dialogue p { margin: 0 0 4px; line-height: 1.35; }
 #dialogue small { opacity: 0.6; font-size: 12px; }
@@ -559,6 +561,13 @@ body.en-peche #hud-gauche, body.en-peche #hud-droite, body.en-peche #menu { disp
 .relique-codex .ic { width: 32px; height: 32px; flex: none; }
 .relique-codex b { display: block; font-size: 13px; } .relique-codex small { display: block; font-size: 12px; color: #6a4a3a; }
 .relique-codex.inconnu { opacity: 0.6; }
+/* Secrets (v1.7) : l'énigme se lit bien même quand le secret n'est pas trouvé, seul l'objet reste dans l'ombre. */
+.secrets-codex { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.relique-codex.secret-cache { border-style: dashed; background: #efdfbd; }
+.secret-cache > div > small { font-style: italic; }
+.relique-codex b small.pieces { display: inline; font-weight: 400; opacity: 0.75; margin-left: 4px; }
+.relique-codex small.indice { font-style: normal; color: #8a3f6a; margin-top: 3px; }
+.relique-codex button { margin-top: 4px; font-size: 12px; }
 .ensemble { margin: 6px 0 10px; padding: 6px 10px; border: 2px dashed #b9a07e; border-radius: 6px; background: #efe2c6; color: #7a6a5a; }
 .ensemble b { display: block; } .ensemble small { font-size: 12px; }
 .ensemble.actif { border: 2px solid #d9a520; background: #fff3cf; color: #5a3d1a; box-shadow: 0 0 10px #f0c04066; }

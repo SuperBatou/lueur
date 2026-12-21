@@ -3,6 +3,7 @@
 // - Les défis de la semaine sont tirés le lundi ; les défis sans fin recommencent toujours, un peu plus grands.
 // - La Gloire monte de rang en rang : chaque rang donne un bonus pour toujours, certains un trophée à poser.
 // Les compteurs sont calculés dans src/jeu/succes.ts (mesurer). Ici, rien que des données.
+import { SECRETS } from './secrets.ts';
 import { CREATURES, GISEMENTS, ROYAUMES } from './monde.ts';
 import { METIERS } from './quetes.ts';
 import { RESSOURCE } from './ressources.ts';
@@ -99,6 +100,7 @@ const VILLAGE: SerieSucces[] = [
   s('bourg', 'meubles', 'Décorateur', 'meuble', 'Poser des meubles', [5, 25, 60, 120]),
   s('bourg', 'codex', 'Le grand Codex', 'codex', 'Découvrir des objets', [50, 150, 250, 350, 450]),
   s('bourg', 'reliques', 'Conservateur du musée', 'rel_miroir', 'Trouver des reliques', [1, 8, 16, 24, 32]),
+  s('bourg', 'secrets', 'Fouineur de l’archipel', 'codex', 'Percer des secrets (leurs énigmes sont dans le Codex)', [1, 5, 10, 15, SECRETS.length]),
   s('bourg', 'rencontres', 'Tout le monde te connaît', 'quete', 'Rencontrer des habitants', [3, 6, 9, 12]),
   s('bourg', 'harmonie', 'Accord parfait', 'souffle', 'Cumuler de l’Harmonie dans tous les royaumes', [100, 250, 500, 700], { unite: '%' }),
   s('bourg', 'offrandes', 'La vraie vie aussi', 'offrande', 'Recevoir des Offrandes de la vie réelle', [5, 25, 100, 365]),
@@ -147,7 +149,7 @@ const EXPLOITS: SerieSucces[] = [
   x('ex_reliques', 'Collection complète', 'rel_soleil', 'Réunir les 32 reliques', 32, 6),
   x('ex_poissons', 'Plus rien dans l’eau', 'poisson_lueur', 'Pêcher toutes les espèces des trois eaux', 34, 6),
   x('ex_pages', 'Le journal du gardien', 'page_journal_7', 'Retrouver les sept pages du journal d’Anselme', 7, 4),
-  x('ex_automates', 'Rien ne s’arrête', 'planche', 'Pousser les six automates du moulin au niveau maximum', 6, 5),
+  x('ex_automates', 'Rien ne s’arrête', 'planche', 'Pousser six automates du moulin au niveau maximum', 6, 5),
   x('ex_intact', 'Insaisissable', 'sort:orbes', 'Rester 180 secondes sans être touché dans un songe', 180, 4, { theme: 'songes' }),
   x('ex_intact_long', 'Fantôme parmi les Ombres', 'sort:orbes', 'Rester 420 secondes sans être touché dans un songe', 420, 6, { theme: 'songes' }),
   x('ex_un_sort', 'Un seul sort suffit', 'rune_etincelle', 'Vaincre un boss sans jamais porter plus d’une rune de sort', 1, 5, { theme: 'songes' }),

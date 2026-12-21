@@ -8,7 +8,8 @@ export type UsageMeuble =
   | { type: 'production'; ressource: string; heures: number; max: number }   // produit tout seul, à ramasser
   | { type: 'avis' }                                                           // change une quête du jour, une fois par jour
   | { type: 'songes'; songe: SongeId }                                        // porte d'un songe
-  | { type: 'ciel' };                                                          // ouvre la carte du ciel (Constellation)
+  | { type: 'ciel' }                                                           // ouvre la carte du ciel (Constellation)
+  | { type: 'secret'; verbe: string };                                         // récompense d'un secret (src/jeu/secrets.ts, src/monde/secrets.ts)
 
 export interface Meuble {
   id: string;
@@ -99,6 +100,21 @@ export const MEUBLES: Meuble[] = [
   { id: 'puits_corail', cadre: 111, pieds: { l: 3, h: 1 }, charme: 12, ou: 'dehors' },
   { id: 'pierre_insomnie', cadre: 112, pieds: { l: 1, h: 1 }, charme: 4, lueur: '#9a6bff', usage: { type: 'songes', songe: 'insomnie' } },
   { id: 'pierre_sans_fond', cadre: 112, pieds: { l: 1, h: 1 }, charme: 5, lueur: '#5fd0ff', usage: { type: 'songes', songe: 'sans_fond' } },
+  // Les secrets (v1.7) : cadre 300 et plus = public/assets/secrets/meubles.png (tools/secrets.py)
+  { id: 'epouvantail', cadre: 300, pieds: { l: 1, h: 1 }, charme: 5, usage: { type: 'secret', verbe: 'saluer l’épouvantail' }, ou: 'dehors' },
+  { id: 'theiere_bavarde', cadre: 301, pieds: { l: 1, h: 1 }, charme: 5, usage: { type: 'secret', verbe: 'écouter la théière' } },
+  { id: 'horloge_13', cadre: 302, pieds: { l: 1, h: 1 }, charme: 7, lueur: '#b49cff', usage: { type: 'secret', verbe: 'sonner treize heures' } },
+  { id: 'maison_souris', cadre: 303, pieds: { l: 2, h: 1 }, charme: 6, usage: { type: 'secret', verbe: 'toquer chez la souris' } },
+  { id: 'banniere_arc', cadre: 304, pieds: { l: 1, h: 1 }, charme: 6, usage: { type: 'secret', verbe: 'tirer un feu d’artifice' } },
+  { id: 'puits_souhaits', cadre: 305, pieds: { l: 2, h: 1 }, charme: 8, lueur: '#9ff0ff', usage: { type: 'secret', verbe: 'faire un vœu' }, ou: 'dehors' },
+  { id: 'chat_braise', cadre: 306, pieds: { l: 1, h: 1 }, charme: 6, lueur: '#ffb070', usage: { type: 'secret', verbe: 'caresser le chat' } },
+  { id: 'boule_facettes', cadre: 307, pieds: { l: 2, h: 1 }, charme: 10, lueur: '#d3b8ff', usage: { type: 'secret', verbe: 'lancer le bal' } },
+  { id: 'nid_dore', cadre: 308, pieds: { l: 2, h: 1 }, charme: 6, lueur: '#ffd34d', usage: { type: 'production', ressource: 'eclat', heures: 8, max: 3 } },
+  { id: 'lanterne_cameleon', cadre: 309, pieds: { l: 1, h: 1 }, charme: 6, usage: { type: 'secret', verbe: 'changer de couleur' } },
+  { id: 'bonhomme_neige', cadre: 310, pieds: { l: 1, h: 1 }, charme: 6, usage: { type: 'production', ressource: 'glace', heures: 3, max: 4 } },
+  { id: 'boite_musique', cadre: 311, pieds: { l: 1, h: 1 }, charme: 6, usage: { type: 'secret', verbe: 'changer d’air' } },
+  { id: 'bocal_invisible', cadre: 312, pieds: { l: 1, h: 1 }, charme: 4, usage: { type: 'secret', verbe: 'regarder le poisson' } },
+  { id: 'statue_doree', cadre: 313, pieds: { l: 2, h: 1 }, charme: 25, lueur: '#ffd34d', usage: { type: 'secret', verbe: 'admirer ta statue' } },
   // Trophées de Gloire (v1.7), donnés par les succès : cadre 200 et plus = public/assets/succes/trophees.png (tools/trophees.py)
   { id: 'trophee_bronze', cadre: 200, pieds: { l: 1, h: 1 }, charme: 6 },
   { id: 'trophee_argent', cadre: 201, pieds: { l: 1, h: 1 }, charme: 10 },
@@ -107,8 +123,9 @@ export const MEUBLES: Meuble[] = [
   { id: 'trophee_lueur', cadre: 204, pieds: { l: 1, h: 1 }, charme: 30, lueur: '#fff0a8' },
 ];
 
-/** Texture et cadre d'un meuble : cadres 100 et plus, planche des meubles de l'Aube ; 200 et plus, trophées de Gloire. */
+/** Texture et cadre d'un meuble : les cadres 100 et plus sont dans la planche des meubles de l'Aube, 200 et plus parmi les trophées de Gloire, 300 et plus dans celle des secrets. */
 export function plancheMeuble(cadre: number): { cle: string; cadre: number } {
+  if (cadre >= 300) return { cle: 'secrets_meubles', cadre: cadre - 300 };
   if (cadre >= 200) return { cle: 'trophees', cadre: cadre - 200 };
   return cadre >= 100 ? { cle: 'etendu_meubles', cadre: cadre - 100 } : { cle: 'meubles', cadre };
 }

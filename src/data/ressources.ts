@@ -33,7 +33,7 @@ export const RESSOURCES: Ressource[] = [
   { id: 'essence_spectrale', nom: 'Essence spectrale', desc: 'Ce que laissent les esprits des Brumes une fois apaisés.', icone: 292, categorie: 'essence', palier: 2, royaume: 'brumes' },
 
   // ─── Mines Profondes ───────────────────────────────────────────────
-  { id: 'charbon', nom: 'Charbon', desc: 'Le combustible des forges.', icone: 273, retro: [7, 5], categorie: 'mineral', palier: 1, royaume: 'mines' },
+  { id: 'charbon', nom: 'Charbon', desc: 'Le combustible des forges. Il se pioche dans les Mines, ou se fait à la Forge avec du bois.', icone: 273, retro: [7, 5], categorie: 'mineral', palier: 1, royaume: 'mines' },
   { id: 'minerai_cuivre', nom: 'Minerai de cuivre', desc: 'Une roche veinée d’orange.', icone: 274, retro: [7, 1], categorie: 'mineral', palier: 1, royaume: 'mines' },
   { id: 'minerai_fer', nom: 'Minerai de fer', desc: 'Lourd et gris, il fait les outils et les poutres.', icone: 274, retro: [7, 2], categorie: 'mineral', palier: 1, royaume: 'mines' },
   { id: 'minerai_or', nom: 'Minerai d’or', desc: 'Rare au fond des galeries.', icone: 274, retro: [7, 3], categorie: 'mineral', palier: 1, royaume: 'mines' },
@@ -423,6 +423,29 @@ export const RESSOURCES: Ressource[] = [
   { id: 'page_journal_5', nom: 'Cinquième page du journal', desc: '« Les bateaux sont partis ce matin. J’ai dit aux gens de suivre l’étoile du sud jusqu’à ce que la nuit finisse. Bigorneau est resté, et les bêtes aussi : elles rêvent autrement que nous, l’Insomnie ne les voit pas. » (Journal d’Anselme)', icone: 337, recolor: { couleur: '#bfe3e0' }, categorie: 'collection', palier: 2 },
   { id: 'page_journal_6', nom: 'Sixième page du journal', desc: '« J’ai dessiné cinq pierres-étoiles dans le ciel de la Plaine, pour qu’un Allumeur, un jour, retrouve le chemin. Mira garde le Foyer. Moi, je descends dans les Songes : si l’Insomnie boit les rêves, j’irai la chercher là où elle boit. » (Journal d’Anselme)', icone: 338, recolor: { couleur: '#e8d0ff' }, categorie: 'collection', palier: 2 },
   { id: 'page_journal_7', nom: 'Dernière page du journal', desc: '« Elle est au fond d’un puits, là où personne ne dort. Je suis trop vieux et trop fatigué. Je vais m’asseoir un instant entre les livres… Si quelqu’un lit ceci : la Lueur n’a pas disparu. On l’a seulement bue. Va la reprendre. » (Journal d’Anselme)', icone: 339, recolor: { couleur: '#b9a6d9' }, categorie: 'collection', palier: 2 },
+  // ─── Les secrets (v1.7) : jamais fabriqués ni vendus, seulement découverts (src/data/secrets.ts) ───
+  { id: 'epouvantail', nom: 'Épouvantail', desc: 'Il ne fait peur à personne, surtout pas aux moineaux. Mais le jardin l’adore.', icone: 0, meuble: 300, categorie: 'meuble', palier: 3, secret: true },
+  { id: 'theiere_bavarde', nom: 'Théière bavarde', desc: 'Elle a tout vu, tout entendu, et elle meurt d’envie de le raconter.', icone: 0, meuble: 301, categorie: 'meuble', palier: 3, secret: true },
+  { id: 'horloge_13', nom: 'Horloge de la treizième heure', desc: 'Entre minuit et une heure, elle en a trouvé une autre, que personne n’utilisait.', icone: 0, meuble: 302, categorie: 'meuble', palier: 3, secret: true },
+  { id: 'maison_souris', nom: 'Maison de la souris', desc: 'Loyer : une miette par jour. Elle paie toujours en avance.', icone: 0, meuble: 303, categorie: 'meuble', palier: 3, secret: true },
+  { id: 'banniere_arc', nom: 'Bannière arc-en-ciel', desc: 'Trois bannières rivales, enfin d’accord.', icone: 0, meuble: 304, categorie: 'meuble', palier: 3, secret: true },
+  { id: 'puits_souhaits', nom: 'Puits à souhaits', desc: 'Il écoute tous les vœux. Il ne les comprend pas toujours très bien.', icone: 0, meuble: 305, categorie: 'meuble', palier: 3, secret: true },
+  { id: 'chat_braise', nom: 'Chat de braise', desc: 'Né dans une cheminée. Il ronronne comme un feu de bois et ne brûle que les chaussettes.', icone: 0, meuble: 306, categorie: 'meuble', palier: 3, secret: true },
+  { id: 'boule_facettes', nom: 'Boule à facettes', desc: 'Chaque facette se souvient d’une fête du vieux Bourg.', icone: 0, meuble: 307, categorie: 'meuble', palier: 3, secret: true },
+  { id: 'nid_dore', nom: 'Nid doré', desc: 'Trois œufs en or. La poule compte dessus, alors n’en prends qu’un à la fois.', icone: 0, meuble: 308, categorie: 'meuble', palier: 3, secret: true },
+  { id: 'lanterne_cameleon', nom: 'Lanterne caméléon', desc: 'Quatre flammes y cohabitent. Elles votent pour la couleur.', icone: 0, meuble: 309, categorie: 'meuble', palier: 3, secret: true },
+  { id: 'bonhomme_neige', nom: 'Bonhomme de neige', desc: 'Le petit frère de celui de la Toundra. Même le soleil n’ose pas le faire fondre.', icone: 0, meuble: 310, categorie: 'meuble', palier: 3, secret: true },
+  { id: 'boite_musique', nom: 'Boîte à musique', desc: 'Elle ne connaît que six airs, mais elle les connaît par cœur.', icone: 0, meuble: 311, categorie: 'meuble', palier: 3, secret: true },
+  { id: 'bocal_invisible', nom: 'Bocal du poisson invisible', desc: 'Il est là. Regarde bien. Non, plus à gauche.', icone: 0, meuble: 312, categorie: 'meuble', palier: 3, secret: true },
+  { id: 'statue_doree', nom: 'Statue dorée', desc: 'C’est toi, en or, pour avoir percé tous les secrets de l’archipel.', icone: 0, meuble: 313, categorie: 'meuble', palier: 3, secret: true },
+  { id: 'haut_de_forme', nom: 'Haut-de-forme', desc: 'Chapeau des Songes : un choix de plus à chaque niveau, +20 % de butin, −10 PV. On ne sait pas à qui il est.', icone: 0, meuble: 314, categorie: 'arcane', palier: 3, secret: true },
+  { id: 'pantoufles_songe', nom: 'Pantoufles de songe', desc: 'Bottes des Songes : +15 % de vitesse, 5 % d’esquive. Très confortables.', icone: 0, meuble: 315, categorie: 'arcane', palier: 3, secret: true },
+  { id: 'bizz', nom: 'Bizz', desc: 'Une abeille toute ronde qui a décidé que tu étais une fleur. Elle te suit partout.', icone: 0, meuble: 316, categorie: 'collection', palier: 3, secret: true },
+  { id: 'echo_bocal', nom: 'Écho en bocal', desc: 'Il répète tout ce que tu dis. Tout ce que tu dis.', icone: 0, meuble: 317, categorie: 'collection', palier: 3, secret: true },
+  { id: 'grelot_fees', nom: 'Grelot des fées', desc: 'Il tinte quand tu marches, et tu marches plus vite pour l’entendre.', icone: 0, meuble: 318, categorie: 'collection', palier: 3, secret: true },
+  { id: 'lampe_oubliee', nom: 'Lampe du mineur oublié', desc: 'Elle brûlait derrière un mur, sans huile, sans raison.', icone: 0, meuble: 319, categorie: 'collection', palier: 3, secret: true },
+  { id: 'conque_marees', nom: 'Conque des marées', desc: 'La mer entière est dedans. Souffle, et elle change d’avis.', icone: 0, meuble: 320, categorie: 'collection', palier: 3, secret: true },
+  { id: 'etoile_timide', nom: 'Étoile timide', desc: 'Elle n’aime pas qu’on la regarde, mais elle t’aime bien, toi.', icone: 0, meuble: 321, categorie: 'collection', palier: 3, secret: true },
   ...RUNES.map((r) => ({ id: r.id, nom: `Rune : ${r.nom}`, desc: r.desc, icone: r.symbole, categorie: 'rune' as const, palier: 3 as const })),
   // Runes fondues chez Barnabé (rangs II et III).
   ...RUNES.flatMap((b) => [2, 3].map((rang) => {

@@ -40,8 +40,9 @@ export interface Ressource {
   palier: 1 | 2 | 3 | 4;
   royaume?: RoyaumeId;    // royaume d'origine pour les matières brutes et les reliques
   outil?: { type: OutilId; palier: 1 | 2 | 3 | 4 | 5 }; // outil de récolte : 1 pierre, 2 cuivre, 3 fer, 4 or, 5 lueur
-  meuble?: number;        // case dans public/assets/icones/meubles.png (l'icône est le meuble lui-même)
+  meuble?: number;        // case dans public/assets/icones/meubles.png (l'icône est le meuble lui-même) ; 100+ : Aube, 300+ : secrets/icones.png
   ocean?: [number, number]; // [ligne, colonne] dans public/assets/ocean/poissons.png (10 × 5 cases de 16 px), prioritaire
+  secret?: boolean;         // récompense d'un secret (src/data/secrets.ts) : ni vendable, ni annoncée dans le Codex avant d'être trouvée
   ville?: number;           // case dans public/assets/icones/ville.png (16 colonnes de cases de 32 px, v1.6), prioritaire
 }
 
@@ -55,6 +56,7 @@ export interface Recette {
   niveau: number;         // niveau de métier requis
   xp: number;
   savoir?: string;        // page de savoir des Songes à connaître d'abord (src/data/songes.ts)
+  nom?: string;           // nom affiché dans le carnet, quand il diffère de celui du produit
 }
 
 export interface Butin {

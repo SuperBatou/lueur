@@ -156,3 +156,21 @@ export function texturePierrePlate(scene: Phaser.Scene, n: number) {
     if (r() < 0.5) px(Math.round(cx + 1), Math.round(cy), ombre);
   });
 }
+
+/** Trois petits pétales de cerisier de 5 × 5 px, sans contour (images 0 à 2 de la texture). */
+export function texturePetales(scene: Phaser.Scene) {
+  const cle = 'petales_pas';
+  if (scene.textures.exists(cle)) return cle;
+  const teintes: Record<string, RVB> = { a: [255, 226, 238], b: [255, 184, 212], c: [240, 142, 184] };
+  const dessins = [
+    ['.a.b.', 'aabbb', 'abbbc', '.bbc.', '..c..'],
+    ['.....', '.aab.', 'abbbc', '.bcc.', '.....'],
+    ['.....', '..ab.', '.abc.', '.bc..', '.....'],
+  ];
+  dessiner(scene, cle, 15, 5, (px) => {
+    dessins.forEach((d, n) => d.forEach((ligne, y) => [...ligne].forEach((t, x) => { if (teintes[t]) px(n * 5 + x, y, teintes[t]); })));
+  });
+  const tex = scene.textures.get(cle);
+  dessins.forEach((_, n) => tex.add(n, 0, n * 5, 0, 5, 5));
+  return cle;
+}
