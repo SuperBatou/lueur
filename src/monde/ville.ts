@@ -115,6 +115,12 @@ export function poserEnseigne(scene: Phaser.Scene, nom: NomVille, x: number, bas
   return t;
 }
 
+/** L'enseigne d'un sprite de la planche reconnu à son rectangle (chantiers et maisons de la ville). */
+export function poserEnseignePx(scene: Phaser.Scene, px: readonly number[], x: number, bas: number, allume = false) {
+  const nom = (Object.keys(OBJETS_VILLE) as NomVille[]).find((n) => OBJETS_VILLE[n].every((c, k) => c === px[k]));
+  return nom ? poserEnseigne(scene, nom, x, bas, allume) : undefined;
+}
+
 // ─── La ville ───────────────────────────────────────────────────────────
 export interface RappelsVille {
   /** Le Lumen largue les amarres pour le Bourg. */
@@ -150,10 +156,7 @@ export function creerVille(hote: Hote, rappels: RappelsVille): VilleVivante {
     if (b.nom === 'phare' && allumee) lueurDouce(scene, x, y - h + 40, 0xfff0b0, 40, y + 1);
   }
   // Les enseignes des maisons d'habitants (la Poste de Cocotte, le Café de Léo).
-  for (const m of carte.maisons) {
-    const nom = (Object.keys(OBJETS_VILLE) as NomVille[]).find((n) => m.vue.cle === 'ville_objets' && OBJETS_VILLE[n].every((c, k) => c === m.vue.px[k]));
-    if (nom) poserEnseigne(scene, nom, m.x0 * TUILE + m.l * TUILE / 2, (m.y0 + m.h) * TUILE, allumee);
-  }
+  for (const m of carte.maisons) if (m.vue.cle === 'ville_objets') poserEnseignePx(scene, m.vue.px, m.x0 * TUILE + m.l * TUILE / 2, (m.y0 + m.h) * TUILE, allumee);
 
   // Les décors : réverbères (allumés avec la Centrale), bancs, fontaine, caisses, bateaux qui tanguent…
   for (const d of v.decors) {
@@ -207,7 +210,7 @@ export function creerVille(hote: Hote, rappels: RappelsVille): VilleVivante {
 }
 
 /** Un passant avance vers l'étape suivante de son chemin, s'arrête parfois, et repart dans l'autre sens au bout. */
-function majPassant(a: { s: Phaser.GameObjects.Sprite; p: { perso: number; chemin: [number, number][] }; etape: number; sens: number; pause: number }, delta: number) {
+function majPassant(a: { s: Phaser.GameObjects.Sprite; p: CarteVille['passants'][number]; etape: number; sens: number; pause: number }, delta: number) {
   const { s, p } = a;
   if (a.pause > 0) { a.pause -= delta; s.setDepth(s.y); return; }
   const [tx, ty] = p.chemin[a.etape];
@@ -217,8 +220,7 @@ function majPassant(a: { s: Phaser.GameObjects.Sprite; p: { perso: number; chemi
   const pas = 22 * delta / 1000;
   if (d <= pas) {
     s.setPosition(cx, cy);
-    const boucle = p.chemin.length > 2 && p.chemin[0][0] === p.chemin[p.chemin.length - 1][0] ? false : p.chemin.length > 3;
-    if (boucle) a.etape = (a.etape + 1) % p.chemin.length;
+    if (p.boucle) a.etape = (a.etape + 1) % p.chemin.length;
     else {
       if (a.etape + a.sens < 0 || a.etape + a.sens >= p.chemin.length) a.sens = -a.sens;
       a.etape += a.sens;

@@ -472,12 +472,14 @@ def usine() -> dict[str, int]:
     index: dict[str, int] = {}
     k = 0
     for nom, im in cases + list(machines.items()) + [('caisse', caisse), ('caisse_ouverte', caisse_ouverte)]:
+        # Les caisses, plus larges que 16 px, prennent deux cases (32 × 32) pour ne pas déborder sur la voisine.
+        large = 2 if nom.startswith('caisse') else 1
         x, y = (k % 16) * 16, (k // 16) * 32
-        im = serrer(im) if nom.startswith(('caisse',)) else im
+        im = serrer(im) if large == 2 else im
         # Tout est posé en bas de sa case (les pièces plates aussi).
-        planche.alpha_composite(im, (x + (16 - im.width) // 2, y + 32 - im.height))
+        planche.alpha_composite(im, (x + (16 * large - im.width) // 2, y + 32 - im.height))
         index[nom] = k
-        k += 1
+        k += large
     planche.save(SORTIE / 'usine.png')
     return index
 
@@ -603,7 +605,8 @@ def main() -> None:
                   ': Partial<Record<NomVille, { x: number; y: number; l: number; mot: string; clair: boolean }>>').replace(' as const;', ';')
         + '\n/** Tuiles simples de public/assets/ville/sol.png (8 colonnes de 16 px). */\n'
         + ts_dict('SOL_VILLE', sol)
-        + '\n/** Cases de public/assets/ville/usine.png (16 colonnes de 16 × 32 px, le dessin posé en bas de la case). */\n'
+        + '\n/** Cases de public/assets/ville/usine.png (16 colonnes de 16 × 32 px, le dessin posé en bas de la case ;\n'
+        ' * les deux caisses prennent deux cases chacune, 32 × 32). */\n'
         + ts_dict('USINE_VILLE', pieces)
         + '\n/** Passants de public/assets/ville/passants.png : 4 × 8 cases de 16 px chacun (attente : lignes 0 à 3, marche : 4 à 7 ;\n'
         ' * bas, droite, gauche, haut), côte à côte. Le dernier est le tanuki des toits. */\n'

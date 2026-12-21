@@ -199,7 +199,7 @@ export const CHANTIERS: Chantier[] = [
     ],
   },
   {
-    id: 'ateliers', nom: 'Les Ateliers', royaume: 'ville', sprite: VB('portail_ateliers'), position: { x: 16, y: -7 }, prerequis: { type: 'chantier', chantier: 'entrepot', etape: 2 },
+    id: 'ateliers', nom: 'Les Ateliers', royaume: 'ville', sprite: VB('portail_ateliers'), position: { x: 16, y: -6 }, prerequis: { type: 'chantier', chantier: 'entrepot', etape: 2 },
     desc: 'Le quartier des usines, derrière sa grille. Ses machines dorment sous la rouille : rouvre-le, et tu pourras y poser foreuses, fours, presses et tapis roulants.',
     etapes: [
       { nom: 'Rouvrir le quartier', cout: { acier: 30, brique: 60, tole: 10, sou: 200 }, recompense: 'Le quartier des Ateliers ouvre : pose-y tes machines. Margot t’offre de quoi démarrer.', debloque: { bonus: ['usine'] } },

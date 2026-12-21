@@ -46,8 +46,8 @@ export interface CarteVille {
   /** Le sac postal de Cocotte, devant la Poste. */
   sacPostal: { tx: number; ty: number };
   adresses: AdresseVille[];
-  /** Trajets des passants (cases), parcourus en aller-retour. */
-  passants: { perso: number; chemin: [number, number][] }[];
+  /** Trajets des passants (cases) : en aller-retour, ou en boucle si `boucle`. */
+  passants: { perso: number; chemin: [number, number][]; boucle?: boolean }[];
 }
 
 /** Rangées et colonnes des rues. */
@@ -160,7 +160,7 @@ export function genererVille(graine: number): Carte {
   // Les réverbères, le long des trottoirs (ils s'allument avec la Centrale).
   const lampe = (tx: number, ty: number) => poser('lampadaire', tx, ty, true, { lampe: true });
   for (const x of [4, 10, 16, 31, 36, 43, 55, 62, 71, 76, 80]) lampe(x, 13);   // pas devant les portes du nord
-  for (const x of [4, 10, 16, 27, 33, 43, 47, 56, 62, 68, 74, 80]) lampe(x, 17);
+  for (const x of [4, 10, 16, 27, 33, 43, 47, 55, 62, 68, 74, 80]) lampe(x, 17);
   for (const x of [4, 10, 16, 27, 33, 39, 56, 62, 68, 74, 80]) lampe(x, 36);
   for (const x of [4, 10, 16, 41, 47, 56, 62, 68, 74]) lampe(x, 40);
   for (const y of [5, 9, 21, 27, 33, 44]) { lampe(20, y); lampe(24, y); lampe(49, y); lampe(53, y); }
@@ -269,7 +269,7 @@ export function genererVille(graine: number): Carte {
     { perso: 3, chemin: [[42, 40], [81, 40]] },
     { perso: 4, chemin: [[20, 3], [20, 47]] },
     { perso: 5, chemin: [[53, 3], [53, 47]] },
-    { perso: 6, chemin: [[27, 25], [46, 25], [46, 30], [27, 30]] },
+    { perso: 6, chemin: [[27, 25], [46, 25], [46, 30], [27, 30]], boucle: true },
     { perso: 7, chemin: [[3, 49], [35, 49]] },
     { perso: 8, chemin: [[41, 49], [75, 49]] },
     { perso: 9, chemin: [[24, 3], [24, 47]] },

@@ -19,9 +19,12 @@ import { casesPonton, dessinerEtang, dessinerSolBourg } from './bourg.ts';
 import { Amenagement, type Mobile } from './amenagement.ts';
 import { carteInterieur, dessinerInterieur } from './interieur.ts';
 import { NIVEAUX_MAISON } from '../data/maison.ts';
+import { TRAVERSEE } from '../data/ville.ts';
+import { orchestre } from '../son/musique.ts';
+import { cadreVille, creerVille, dessinerSolVille, poserEnseignePx, type VilleVivante } from './ville.ts';
 import { PECHEUR, DIALOGUES_PECHEUR } from '../data/peche.ts';
 import {
-  BULLE, TUILE, ajouterCadre, bloqueParOutil, creerCoffre, ecouterNiveaux, envolerIcone, jouerMusique, libelleGisement, libellePassage, lueurDouce,
+  BULLE, TUILE, ajouterCadre, bloqueParOutil, couperMusique, creerCoffre, ecouterNiveaux, envolerIcone, jouerMusique, libelleGisement, libellePassage, lueurDouce,
   bulleFugace, majBulleCreature, suivreZoom, nomCadre, refuserPassage, sceneDuRoyaume, textureHalo,
   type Interactif,
  animGeste } from './commun.ts';
@@ -93,6 +96,9 @@ export class Monde extends Phaser.Scene {
   /** Bourg étendu : ce qu'on peut déplacer, et la vue du dessus de l'île quand elle est ouverte. */
   private mobiles: Mobile[] = [];
   private amenagement: Amenagement | null = null;
+  /** Port-Fanal (v1.6) : la ville vivante (passants, courrier) ; au Bourg, le quai du Lumen une fois la cale bâtie. */
+  private ville: VilleVivante | null = null;
+  private quai: NonNullable<Carte['quaiLumen']> | null = null;
 
   constructor() {
     super('Monde');
@@ -118,6 +124,8 @@ export class Monde extends Phaser.Scene {
     this.deplacement = null;
     this.mobiles = [];
     this.amenagement = null;
+    this.ville = null;
+    this.quai = null;
   }
 
   create() {
@@ -140,7 +148,10 @@ export class Monde extends Phaser.Scene {
         for (const o of this.carte.objets) { const d = jeu.etat.deplaces[`g${o.index}`]; if (d) { o.tx = d.tx; o.ty = d.ty; } }
         this.carte.decors.forEach((o, k) => { const d = jeu.etat.deplaces[`d${k}`]; if (d) { o.tx = d.tx; o.ty = d.ty; } });
       }
-      if (this.royaume === 'bourg') bord = dessinerSolBourg(this, this.carte, def.sol);
+      // v1.6 : dès que la cale de radoub est bâtie, un chemin descend du Port jusqu'à la jetée du Lumen.
+      if (this.royaume === 'bourg' && jeu.ville.lumenAuPort()) this.degagerQuaiLumen();
+      if (this.royaume === 'bourg') { bord = dessinerSolBourg(this, this.carte, def.sol); if (this.quai) this.poserJeteeLumen(bord); }
+      else if (this.royaume === 'ville') bord = dessinerSolVille(this, this.carte);
       else if (this.royaume === 'rivage') { this.solRivage = dessinerSolRivage(this, this.carte); bord = this.solRivage.bord; }
       else { bord = this.solSprout(def.sol); dessinerLac(this, this.carte); }
     }
@@ -158,6 +169,7 @@ export class Monde extends Phaser.Scene {
     // Décors (ambiance, sans interaction).
     const deplacable = this.royaume === 'bourg' && !this.interieur && jeu.peutDeplacer();
     this.carte.decors.forEach((d, k) => {
+      if (this.surQuai(d.tx, d.ty)) return; // le chemin du Lumen passe là (l'index reste celui de l'aménagement)
       const x = d.tx * TUILE + TUILE / 2, y = (d.ty + 1) * TUILE;
       const img = this.add.image(x, y, d.decor.sprite.cle, nomCadre(d.decor.sprite)).setOrigin(0.5, 1).setDepth(y);
       if (deplacable) this.mobiles.push({ cle: `d${k}`, image: img, pos: d, largeur: d.decor.sprite.largeur >= 2 ? 3 : 1 });
@@ -194,6 +206,8 @@ export class Monde extends Phaser.Scene {
       ajouterCadre(this, PROPS_SOLARIA.planches);
       this.add.image(x, y, PROPS_SOLARIA.planches.cle, nomCadre(PROPS_SOLARIA.planches)).setDepth(-3);
     });
+    // Port-Fanal : bâtiments, réverbères, passants, le Lumen à quai et le courrier de Cocotte.
+    if (this.royaume === 'ville') this.ville = creerVille(hote, { rentrer: () => this.prendreLeLumen('bourg') });
 
     // Créatures.
     for (const c of this.carte.creatures) this.creerCreature(c.id, c.tx, c.ty, c.index);
@@ -205,6 +219,7 @@ export class Monde extends Phaser.Scene {
     if (this.interieur) { /* au seuil */ }
     else if (retour) { px = retour.tx * TUILE + 8; py = (retour.ty + 2) * TUILE; }
     else if (this.sortieMaison && mj) { px = mj.tx * TUILE; py = (mj.ty + 1) * TUILE + 6; }
+    else if (this.depuis === 'ville' && this.quai) { px = this.quai.x1 * TUILE; py = (this.quai.y1 - 1) * TUILE + 8; }
     else if (jeu.etat.position) { px = jeu.etat.position.x; py = jeu.etat.position.y; }
     this.joueur = this.physics.add.sprite(px, py, 'joueur', 0);
     this.joueur.setOrigin(0.5, 0.65);
@@ -355,7 +370,8 @@ export class Monde extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { jeu.bus.off('etape', redessiner); jeu.bus.off('maison', redessiner); jeu.bus.off('ensemble', redessiner); });
 
     ecouterNiveaux(this, () => this.joueur);
-    jouerMusique(this, def.musique);
+    if (this.royaume === 'ville' && !this.interieur) this.musiqueVille();
+    else { if (orchestre.enCours()) orchestre.arreter(1); jouerMusique(this, def.musique); }
     if (this.interieur) this.time.delayedCall(400, () => ctx.ui.message('Chez toi. Pose tes meubles depuis le sac ; le paillasson ouvre les plans de la maison.'));
     ctx.ui.apparition();
     // Une quête principale déjà remplie (par exemple avant une mise à jour) se valide dès le chargement.
@@ -667,8 +683,11 @@ export class Monde extends Phaser.Scene {
     const hb = c.sprite.h - (c.sprite.pied ?? 0); // hauteur des murs, sans le perron
     const haut = y - hb * (fini ? 1 : 0.42 + 0.58 * (etape / total)) - 3;
     const largeurEtiquette = this.etiquetteBatiment(x, haut, c.nom, etape, total, accessible);
-    if (fini) this.lueurDouce(x, y - hb / 2, 0xffe9a8);
-    else if (accessible) {
+    if (fini) {
+      this.lueurDouce(x, y - hb / 2, 0xffe9a8);
+      // Les enseignes de la ville, en français, une fois le bâtiment debout (et lumineuses quand la Centrale tourne).
+      if (c.royaume === 'ville' && c.sprite.px) poserEnseignePx(this, c.sprite.px, x, y, jeu.etat.bonus.includes('ville_allumee'));
+    } else if (accessible) {
       // « ! » au bout de l'étiquette quand le sac contient tout ce qu'il faut pour finir l'étape.
       const marque = this.add.image(x + largeurEtiquette / 2 + 6, haut + 1, 'bulles', BULLE.exclamationRouge).setOrigin(0.5, 1).setDepth(90001).setVisible(false);
       this.tweens.add({ targets: marque, y: haut - 3, duration: 650, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
@@ -690,12 +709,25 @@ export class Monde extends Phaser.Scene {
         if (id === 'echoppe' && n >= 1) return n >= total ? 'E : Entrer à l’Échoppe de Noisette' : `E : Échoppe de Noisette (chantier ${n + 1}/${total} dans la boutique)`;
         if (id === 'moulin' && n >= 1) return 'E : Moulin des automates (ramasser, améliorer)';
         if (id === 'chapiteau' && n >= total) return jeu.feteDisponible() ? 'E : faire la fête !' : 'Chapiteau des fêtes (prochaine fête demain)';
+        // Port-Fanal : une fois rouverts, les bâtiments de la ville ont leur propre panneau (les travaux suivants y sont aussi).
+        if (id === 'boutique' && n >= 1) return 'E : Entrer dans ta Boutique';
+        if (id === 'ateliers' && n >= 1) return 'E : Les Ateliers (stock, pièces, construire)';
+        if (id === 'marche' && n >= 1) return 'E : Le Bazar du Marché couvert';
+        if (id === 'entrepot' && n >= total) return 'E : Te reposer sur le banc de la mezzanine';
         return n >= total ? `E : ${c.nom} (restauré)` : `E : Chantier — ${c.nom} (étape ${n + 1}/${total})`;
       },
       agir: () => {
         const n = jeu.chantier(id).etape;
         if (id === 'echoppe' && n >= 1) ctx.ui.ouvrirEchoppe();
         else if (id === 'moulin' && n >= 1) ctx.ui.ouvrirMoulin();
+        else if (id === 'boutique' && n >= 1) this.entrerBoutique();
+        else if (id === 'ateliers' && n >= 1) ctx.ui.ouvrirVille('ateliers');
+        else if (id === 'marche' && n >= 1) ctx.ui.ouvrirVille('bazar');
+        else if (id === 'entrepot' && n >= total) {
+          const r = jeu.seReposer();
+          ctx.ui.message(r.message);
+          if (r.ok) bulleFugace(this, this.joueur, BULLE.sommeil, -22);
+        }
         else if (id === 'chapiteau' && n >= total) {
           const r = jeu.faireLaFete();
           ctx.ui.message(r.message);
@@ -787,6 +819,8 @@ export class Monde extends Phaser.Scene {
 
   private async voyager(vers: RoyaumeId) {
     const jeu = ctx.jeu;
+    // De Port-Fanal, on rentre toujours avec le Lumen (le retour au Foyer aussi).
+    if (this.royaume === 'ville' && vers === 'bourg') { this.prendreLeLumen('bourg'); return; }
     const res = vers === 'bourg' ? { ok: true, message: '' } : jeu.ouvrirPortail(vers);
     if (!res.ok) { ctx.ui.message(res.message); ctx.son('boo_1', 0.5); return; }
     // Les Mines : dès qu'un deuxième palier est atteint, on choisit où descendre.
@@ -876,6 +910,91 @@ export class Monde extends Phaser.Scene {
     await ctx.ui.fondu();
     jeu.memoriserPosition(foyer.tx * TUILE + 8, foyer.ty * TUILE + 14);
     this.scene.restart({ depuis: null, interieur: false });
+  }
+
+  // ─── Le Lumen et Port-Fanal (v1.6) ──────────────────────────────────
+  /** Vrai sur le chemin du quai (deux colonnes et leurs bords, du Port jusqu'au bout de la jetée). */
+  private surQuai(tx: number, ty: number, large = 0) {
+    const q = this.quai;
+    return !!q && tx + large >= q.x0 - 1 && tx - large <= q.x1 + 1 && ty >= q.y0 && ty <= q.y1;
+  }
+
+  /** Sous le Port, un chemin de terre jusqu'à l'eau : ce qui y poussait est dégagé. */
+  private degagerQuaiLumen() {
+    const q = this.carte.quaiLumen;
+    const chemins = this.carte.chemins;
+    if (!q || !chemins) return;
+    this.quai = q;
+    const l = this.carte.l;
+    for (let y = q.y0; y < q.mer; y++) for (let x = q.x0; x <= q.x1; x++) chemins[y * l + x] = Math.max(chemins[y * l + x], 1);
+    this.carte.objets = this.carte.objets.filter((o) => !this.surQuai(o.tx, o.ty, o.gisement.sprite.largeur >= 2 ? 1 : 0));
+  }
+
+  /** La jetée de planches au-dessus de l'eau, et au bout : l'épave à la cale, puis le Lumen réparé. */
+  private poserJeteeLumen(bord: Phaser.Tilemaps.TilemapLayer) {
+    const q = this.quai!;
+    const jeu = ctx.jeu;
+    const planche = PROPS_SOLARIA.planches;
+    ajouterCadre(this, planche);
+    for (let y = q.mer; y <= q.y1; y++) for (let x = q.x0; x <= q.x1; x++) {
+      bord.removeTileAt(x, y);
+      this.add.image(x * TUILE + 8, y * TUILE + 8, planche.cle, nomCadre(planche)).setDepth(-3);
+    }
+    // Des pieux de part et d'autre, tous les deux rangs.
+    for (let y = q.mer; y <= q.y1; y += 2) for (const x of [q.x0 * TUILE + 1, (q.x1 + 1) * TUILE - 1]) {
+      this.add.rectangle(x, y * TUILE + 10, 3, 9, 0x5b3b26).setDepth(-2);
+      this.add.rectangle(x, y * TUILE + 6, 3, 2, 0x8a5f3c).setDepth(-2);
+    }
+    const x = q.bx * TUILE, y = q.by * TUILE, bout = (q.y1 + 1) * TUILE - 2;
+    if (!jeu.ville.lumenPret()) {
+      // L'épave attend à la cale : on lui apporte les matériaux du dernier chantier du Port.
+      this.add.image(x, y, 'ville_objets', cadreVille(this, 'lumen_epave')).setOrigin(0.5, 1).setDepth(y);
+      this.interactifs.push({ x: q.x1 * TUILE, y: bout, rayon: 26, libelle: () => 'E : L’épave du Lumen (chantier du Port)', agir: () => ctx.ui.ouvrirChantier('port') });
+      return;
+    }
+    const lumen = this.add.image(x, y, 'ville_objets', cadreVille(this, 'lumen')).setOrigin(0.5, 1).setDepth(y);
+    this.tweens.add({ targets: lumen, y: y + 1.5, angle: { from: -1, to: 1 }, duration: 1700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    lueurDouce(this, x + 10, y - 30, 0xffe9a8, 14, y + 1);
+    this.interactifs.push({ x: q.x1 * TUILE, y: bout, rayon: 26, libelle: () => 'E : Embarquer sur le Lumen pour Port-Fanal', agir: () => this.prendreLeLumen('ville') });
+  }
+
+  /** Le Lumen fait la navette entre le Bourg et Port-Fanal, dans les deux sens, aussi souvent qu'on veut. */
+  private async prendreLeLumen(vers: 'ville' | 'bourg') {
+    const jeu = ctx.jeu;
+    if (this.occupe || ctx.ui.panneauOuvert() || this.placement || this.deplacement || this.amenagement) return;
+    if (vers === 'ville') {
+      const r = jeu.ouvrirPortail('ville');
+      if (!r.ok) { ctx.ui.message(r.message); ctx.son('boo_1', 0.5); return; }
+    }
+    this.occupe = true;
+    (this.joueur.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
+    this.joueur.play(`repos_${this.dir}`, true);
+    ctx.son('flute_3', 0.7);
+    await ctx.ui.traversee(vers === 'ville' ? TRAVERSEE.aller : TRAVERSEE.retour, TRAVERSEE.duree);
+    const depuis = this.royaume;
+    jeu.visiter(vers);
+    this.scene.start('Monde', { depuis });
+  }
+
+  /** La Boutique a son intérieur : la journée de vente s'y joue (src/monde/Boutique.ts). */
+  private async entrerBoutique() {
+    if (this.occupe) return;
+    this.occupe = true;
+    (this.joueur.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
+    ctx.son('creak1', 0.6);
+    ctx.jeu.memoriserPosition(this.joueur.x, this.joueur.y + 6);
+    await ctx.ui.fondu();
+    this.scene.start('Boutique');
+  }
+
+  /** Port-Fanal joue son propre air, synthétisé en direct (plus vif une fois la Centrale rallumée). */
+  private musiqueVille() {
+    const sm = this.sound;
+    if (!(sm instanceof Phaser.Sound.WebAudioSoundManager)) { jouerMusique(this, 'calme2'); return; }
+    const vif = ctx.jeu.etat.bonus.includes('ville_allumee') ? 1 : 0;
+    if (orchestre.enCours() === 'ville') { orchestre.intensite(vif); return; }
+    couperMusique(this);
+    orchestre.jouer(sm.context, sm.destination, 'ville', { volume: ctx.jeu.etat.options.musique, niveauMin: vif });
   }
 
   /** Descendre au palier choisi dans le panneau des Mines. */
@@ -985,7 +1104,8 @@ export class Monde extends Phaser.Scene {
       if (!jeu.pnjPresent(p.id)) return;
       jeu.bus.off('change', guetter);
       this.creerHabitant(m, bloquants, true);
-      jeu.bus.emit('toast', { texte: `${p.nom} s’installe au Bourg ! Va lui dire bonjour près de sa maisonnette.`, icone: 'carnet', type: 'rare' });
+      const ou = this.royaume === 'ville' ? 'à Port-Fanal ! Va lui dire bonjour devant chez lui.' : 'au Bourg ! Va lui dire bonjour près de sa maisonnette.';
+      jeu.bus.emit('toast', { texte: `${p.nom} s’installe ${ou}`, icone: 'carnet', type: 'rare' });
     };
     jeu.bus.on('change', guetter);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => jeu.bus.off('change', guetter));
@@ -1140,6 +1260,7 @@ export class Monde extends Phaser.Scene {
       marquer(o.tx - large, o.ty, o.tx + large, o.ty);
     }
     for (const d of c.decors) if (d !== sauf) marquer(d.tx, d.ty, d.tx, d.ty);
+    if (this.quai) marquer(this.quai.x0 - 1, this.quai.y0, this.quai.x1 + 1, this.quai.mer - 1);
   }
 
   // ─── Aménager l'île : la vue du dessus (src/monde/amenagement.ts) ───
@@ -1502,6 +1623,7 @@ export class Monde extends Phaser.Scene {
       if (!bloque && !this.occupe && this.cible?.ranger) this.cible.ranger();
     }
 
+    this.ville?.maj(temps, delta);
     if (this.interieur) {
       // Sortie par la porte, en bas de la pièce.
       if (this.porte && this.joueur.y > this.porte.ty * TUILE + 10 && !this.occupe) this.sortirDeChezToi();

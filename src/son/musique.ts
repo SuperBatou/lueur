@@ -1,4 +1,4 @@
-// La musique des Songes : un petit orchestre synthétisé, joué en direct (rien à charger).
+// La musique des Songes (et de Port-Fanal) : un petit orchestre synthétisé, joué en direct (rien à charger).
 // Chaque salle a son thème (tempo, mode, grilles d'accords, instruments) ; la mélodie est composée
 // à partir d'une graine, et l'arrangement suit la nuit : il s'étoffe quand les Ombres affluent,
 // change de grille pour le boss, et finit sur une fanfare ou une complainte.
@@ -7,7 +7,7 @@ import {
   type Contexte,
 } from './synthe.ts';
 
-export type ThemeMusical = 'jardin' | 'crypte' | 'cristal' | 'nef' | 'puits';
+export type ThemeMusical = 'jardin' | 'crypte' | 'cristal' | 'nef' | 'puits' | 'ville';
 type Voix = 'kalimba' | 'clavecin' | 'verre' | 'puce' | 'pluck' | 'nappe' | 'orgue' | 'chorale' | 'flute' | 'carre' | 'scie' | 'cloche';
 type SonBasse = 'scie' | 'sous' | 'rugueuse';
 type Basse = 'pulsee' | 'octaves' | 'galop' | 'syncope' | 'course';
@@ -61,6 +61,15 @@ const THEMES: Record<ThemeMusical, Theme> = {
     basse: 'octaves', basseBoss: 'galop', sonBasse: 'scie', batterie: 'disco', clap: true, shaker: true,
     arpege: 'puce', motif: [0, 1, 2, 3, 2, 1, 2, 3], pasArpege: 1, octaveArpege: 12,
     nappe: 'chorale', chant: 'scie', octaveChant: 12, pompe: 0.45,
+  },
+  // Port-Fanal (v1.6) : si bémol majeur, posé et un peu jazz (septièmes), orgue doux, pluck et flûte sur un rythme cassé.
+  // Calme tant que la ville dort (niveau 0) ; la Centrale rallumée lui rend sa caisse claire et son shaker (niveau 1).
+  ville: {
+    tempo: 100, tonique: 58, mode: IONIEN,
+    a: [0, 5, 1, 4, 0, 5, 3, 4], b: [3, 2, 5, 1, 3, 4, 0, 0], boss: [0, 0, 5, 5, 3, 3, 4, 4],
+    basse: 'syncope', basseBoss: 'pulsee', sonBasse: 'sous', batterie: 'cassee', shaker: true,
+    arpege: 'pluck', motif: [0, 2, 1, 3, 2, 4, 3, 1], pasArpege: 2, octaveArpege: 12,
+    nappe: 'orgue', septieme: true, chant: 'flute', octaveChant: 0, pompe: 0.2,
   },
   // Puits de l'Insomnie : do mineur harmonique, rapide et rugueux.
   puits: {
@@ -812,6 +821,10 @@ export class Seance {
 // ─── Le chef d'orchestre ───────────────────────────────────────────────
 class Orchestre {
   private seance: Seance | null = null;
+  private theme: ThemeMusical | null = null;
+
+  /** Le thème qui joue (null : rien). */
+  enCours() { return this.theme; }
 
   /** Lance la musique d'une salle (fondu enchaîné avec la précédente). */
   jouer(c: AudioContext, destination: AudioNode, theme: ThemeMusical, o: OptionsSeance) {
@@ -820,6 +833,7 @@ class Orchestre {
     try {
       this.seance = new Seance(c, destination, theme, o);
       this.seance.demarrer();
+      this.theme = theme;
     } catch (e) {
       console.warn('Musique des Songes indisponible', e);
       this.seance = null;
@@ -834,6 +848,7 @@ class Orchestre {
   arreter(fondu = 1) {
     this.seance?.arreter(fondu);
     this.seance = null;
+    this.theme = null;
   }
 }
 

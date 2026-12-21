@@ -107,7 +107,7 @@ export const FILONS_USINE: { ressource: string; nom: string; taches: number; tai
 ];
 
 /** Le quartier des usines : une grille de cases de 16 px dans la carte de la ville (coin haut-gauche en cases). */
-export const QUARTIER_USINES = { x: 55, y: 24, l: 26, h: 12 };
+export const QUARTIER_USINES = { x: 55, y: 25, l: 26, h: 11 };
 
 /** Au-delà de ces minutes d'absence, on ne simule plus pas à pas : on prolonge le débit mesuré. */
 export const MINUTES_SIMULEES = 10;

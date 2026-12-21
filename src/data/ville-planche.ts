@@ -95,7 +95,8 @@ export const SOL_VILLE = {
   rail_h: 11,
 } as const;
 
-/** Cases de public/assets/ville/usine.png (16 colonnes de 16 × 32 px, le dessin posé en bas de la case). */
+/** Cases de public/assets/ville/usine.png (16 colonnes de 16 × 32 px, le dessin posé en bas de la case ;
+ * les deux caisses prennent deux cases chacune, 32 × 32). */
 export const USINE_VILLE = {
   tapis_droite_0: 0,
   tapis_droite_1: 1,
@@ -131,7 +132,7 @@ export const USINE_VILLE = {
   assembleuse: 31,
   tremie: 32,
   caisse: 33,
-  caisse_ouverte: 34,
+  caisse_ouverte: 35,
 } as const;
 
 /** Passants de public/assets/ville/passants.png : 4 × 8 cases de 16 px chacun (attente : lignes 0 à 3, marche : 4 à 7 ;
