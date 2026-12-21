@@ -61,7 +61,8 @@ button.danger { border-color: #a0453a; color: #a0453a; }
 .hud .royaume { align-self: flex-start; background: var(--creme); border: 2px solid var(--brun); border-left: 8px solid var(--c); border-radius: 6px; padding: 2px 10px; font-weight: 700; box-shadow: var(--ombre); }
 .hud .jauge, .carte-hud, .hud .ligne { background: rgba(247, 234, 208, 0.92); border: 2px solid var(--brun); border-radius: 8px; padding: 6px 8px; box-shadow: var(--ombre); }
 .hud .jauge label { display: flex; align-items: center; gap: 4px; font-size: 15px; margin-bottom: 3px; }
-.hud .jauge label b { margin-left: auto; background: var(--brun-fonce); color: #fff6dc; border-radius: 5px; padding: 0 6px; font-size: 15px; }
+.hud .jauge label b { margin-left: auto; background: var(--brun-fonce); color: #fff6dc; border-radius: 5px; padding: 0 6px; font-size: 15px; white-space: nowrap; }
+.hud .hud-court { display: none; }
 .hud .ligne { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .effet { display: inline-flex; align-items: center; font-size: 12px; background: #fff6; border-radius: 4px; padding: 0 4px; margin-left: 4px; }
 .effet .ic { width: 18px; height: 18px; }
@@ -480,6 +481,8 @@ body.en-songe #hud-gauche, body.en-songe #hud-droite, body.en-songe #menu, body.
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); opacity: 0; transition: opacity 0.4s;
 }
 #bandeau.visible { opacity: 1; }
+/* Un panneau ouvert passe devant : le bandeau (Boutique ouverte, marée…) ne recouvre pas son titre sur mobile. */
+body:has(#panneau:not(.cache)) #bandeau.visible { opacity: 0; }
 
 /* ─── Pêche : jauge de profondeur, cases des prises, carte du résultat (papier Humble Pixel) ─── */
 body.en-peche #hud-gauche, body.en-peche #hud-droite, body.en-peche #menu { display: none; }
@@ -967,6 +970,9 @@ body.tactile #hud-peche .jauge-peche { top: 46%; }
   .hud .jauge label b { font-size: 12px; }
   .hud .barre { height: 7px; border-width: 1px; }
   .hud .ligne { font-size: 13px; }
+  /* Port-Fanal sur téléphone : « Lueur de la ville », et les icônes suffisent pour les éclats et les sous (sinon ça passe à la ligne). */
+  .hud .hud-long, .hud .ligne.deux .hud-mot { display: none; }
+  .hud .hud-court { display: inline; }
   .hud .ic { width: 18px; height: 18px; }
   .carte-hud h4 { font-size: 12px; margin-bottom: 2px; }
   .carte-hud p, .carte-hud ul { font-size: 11px; margin-bottom: 2px; }

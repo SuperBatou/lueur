@@ -10,6 +10,8 @@ import { PIECE, PIECES, recettesDe, estMachine, TREMIE_MAX } from '../data/usine
 import { casesForme, type Rot } from '../jeu/boutique.ts';
 import type { Jeu } from '../jeu/jeu.ts';
 import { urlIcone } from './icones.ts';
+import { touche } from './touches.ts';
+import { entrees } from '../entrees.ts';
 
 export type PanneauVille = 'ateliers' | 'machine' | 'tremie' | 'boutique' | 'bazar';
 export const PANNEAUX_VILLE: PanneauVille[] = ['ateliers', 'machine', 'tremie', 'boutique', 'bazar'];
@@ -232,11 +234,15 @@ export class VilleUI {
     const grille = `<div class="reserve" style="--l:${l};--h:${h}">${cases}</div>`;
     // La main : ce qu'on tient, et quoi en faire.
     const m = this.main;
-    let main = '<p class="petit aide-reserve">Clique un colis pour le prendre, puis une case pour le poser (ou glisse-le). R ou clic droit : tourner. Les colis d’une même famille qui se touchent forment un rayon (+10 %), deux familles qui vont ensemble un accord (+10 %).</p>';
+    // L'aide suit ce que le joueur tient en main : clavier et souris, manette, ou doigt.
+    const prendre = entrees.mode === 'manette' ? `${touche('agir')} sur un colis pour le prendre, puis sur une case pour le poser ; ⟳ Tourner le fait pivoter.`
+      : entrees.mode === 'tactile' ? 'Touche un colis pour le prendre, puis une case pour le poser ; ⟳ Tourner le fait pivoter.'
+        : 'Clique un colis pour le prendre, puis une case pour le poser (ou glisse-le). R ou clic droit : tourner.';
+    let main = `<p class="petit aide-reserve">${prendre} Les colis d’une même famille qui se touchent forment un rayon (+10 %), deux familles qui vont ensemble un accord (+10 %).</p>`;
     if (m) {
       const nom = m.genre === 'colis' || m.genre === 'neuf' ? `${RESSOURCE[m.id].nom}${m.genre === 'neuf' ? ` × ${Math.min(lotDe(m.id), j.a(m.id))}` : ''}` : MEUBLE_RESERVE[m.type].nom;
       main = `<div class="main-reserve">${m.genre === 'colis' || m.genre === 'neuf' ? ic(m.id) : ''}<span>Tu tiens <b>${echapper(nom)}</b> — choisis une case.</span>
-        <button data-action="v-tourner">⟳ Tourner (R)</button>
+        <button data-action="v-tourner">⟳ Tourner${entrees.mode === 'clavier' ? ' (R)' : ''}</button>
         ${m.genre === 'neuf' ? '<button data-action="v-auto">Ranger où ça rentre</button>' : ''}
         ${m.genre === 'colis' ? '<button data-action="v-rendre">Rendre au sac</button>' : ''}
         ${m.genre === 'meuble' ? '<button data-action="v-rendre">Retirer de la réserve</button>' : ''}

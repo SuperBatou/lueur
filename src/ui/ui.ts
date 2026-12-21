@@ -419,9 +419,10 @@ export class UI implements Interface {
     }).join('');
     // À Port-Fanal, la jauge est celle de la ville (ses chantiers à elle) et les sous s'affichent.
     const enVille = e.royaume === 'ville';
+    const avecSous = enVille || j.a('sou') > 0;
     const jaugeLueur = enVille
       ? `<div class="jauge" title="Chaque étape de chantier terminée à Port-Fanal rallume la ville">
-        <label>${ic('eclat')} Lueur de Port-Fanal <b>${pct(j.lueurVille())}</b></label>${barre(j.lueurVille(), 'or')}
+        <label>${ic('eclat')} <span class="hud-long">Lueur de Port-Fanal</span><span class="hud-court">Lueur de la ville</span> <b>${pct(j.lueurVille())}</b></label>${barre(j.lueurVille(), 'or')}
       </div>`
       : `<div class="jauge" title="Chaque étape de chantier terminée rallume la Lueur du Bourg">
         <label>${ic('eclat')} Lueur du Bourg <b>${pct(j.lueur())}</b></label>${barre(j.lueur(), 'or')}
@@ -432,7 +433,7 @@ export class UI implements Interface {
       <div class="jauge" title="Le souffle sert à apaiser les créatures. Il se régénère tout seul.">
         <label>${ic('souffle')} Souffle <b>${Math.floor(e.souffle)} / ${j.souffleMax()}</b></label>${barre(e.souffle / j.souffleMax(), 'bleu')}
       </div>
-      <div class="ligne">${ic('eclat')} <b>${j.a('eclat')}</b> éclats${enVille || j.a('sou') ? ` · ${ic('sou')} <b>${j.a('sou')}</b> sous` : ''} ${effets}</div>`;
+      <div class="ligne${avecSous ? ' deux' : ''}">${ic('eclat')} <b>${j.a('eclat')}</b> <span class="hud-mot">éclats</span>${avecSous ? ` · ${ic('sou')} <b>${j.a('sou')}</b> <span class="hud-mot">sous</span>` : ''} ${effets}</div>`;
 
     const q = j.principale();
     const p = j.progresPrincipale();
@@ -1584,7 +1585,7 @@ export class UI implements Interface {
       <label class="fichier">Importer une sauvegarde…<input type="file" id="sauvegarde-fichier" accept=".json,application/json"></label>
       <button data-action="recommencer" class="danger ${this.enConfirmation('recommencer') ? 'confirmer' : ''}">${this.enConfirmation('recommencer') ? 'Sûr ? Appuie encore : tout est effacé (exporte d’abord ta sauvegarde)' : 'Recommencer de zéro'}</button>
       <h3>Crédits</h3>
-      <p class="petit">Graphismes : World of Solaria par Jamie Brownhill, Sprout Lands par Cup Nooble, HUGE pixelart asset pack par s4m_ur4i (Mines), HAS Creature Pack et HAS Overworld par Aleksandr Makarov (élémentaires, sable) · Icônes : Shikashi’s Fantasy Icons Pack, RPG Items - Retro Pack par Blodyavenger · Bulles : RPG Asset Pack 2 par cottoncandynapalm · Interface de la pêche : Paper UI System par Humble Pixel · Songes : 16x16 DungeonTileset II par 0x72 (CC0) · Musique : JRPG Pack #4 [Calm] par Juhani Junkala (CC0) · Sons : Kenney (CC0), Cup Nooble · Police : Pixelify Sans (OFL) · Moteur : Phaser 4. Détails dans docs/CREDITS.md.</p></div>`;
+      <p class="petit">Graphismes : World of Solaria par Jamie Brownhill, Sprout Lands par Cup Nooble, HUGE pixelart asset pack par s4m_ur4i (Mines), HAS Creature Pack et HAS Overworld par Aleksandr Makarov (élémentaires, sable) · Icônes : Shikashi’s Fantasy Icons Pack, RPG Items - Retro Pack par Blodyavenger, Ultimate RPG Icon Pack par Penzilla, Time Fantasy Icons par finalbossblues · Bulles : RPG Asset Pack 2 par cottoncandynapalm · Interface de la pêche : Paper UI System par Humble Pixel · Songes : 16x16 DungeonTileset II par 0x72 (CC0) · Musique : JRPG Pack #4 [Calm] par Juhani Junkala (CC0) · Sons : Kenney (CC0), Cup Nooble · Police : Pixelify Sans (OFL) · Moteur : Phaser 4. Détails dans docs/CREDITS.md.</p></div>`;
   }
 
   // ─── Actions ────────────────────────────────────────────────────────

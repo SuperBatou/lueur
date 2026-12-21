@@ -153,12 +153,13 @@ for (const roy of new Set(PNJS.filter((p) => p.actif).map((p) => p.royaume))) {
 }
 // Le quai du Lumen (Bourg, v1.6) : de la cale du Port jusqu'à la mer, sans passer sur une maison, la place ni l'étang.
 for (const etendu of [false, true]) {
-  let sec = 0, gene = 0;
+  let sec = 0, gene = 0, coupe = 0;
   for (let s = 1; s <= 25; s++) {
     const c = genererCarte('bourg', s * 104729 + 7, etendu);
     const q = c.quaiLumen;
     const terre = (x, y) => c.terre[y * c.l + x] === 1;
     if (!q || terre(q.x0, q.mer) || terre(q.x1, q.mer)) { sec++; continue; }
+    if (q.by > c.h || q.y1 < q.mer) coupe++;
     const dans = (x, y) =>
       c.maisons.some((m) => x >= m.x0 && x < m.x0 + m.l && y >= m.y0 && y < m.y0 + m.h)
       || (c.place && x >= c.place.x0 && x <= c.place.x1 && y >= c.place.y0 && y <= c.place.y1)
@@ -171,6 +172,7 @@ for (const etendu of [false, true]) {
   const ile = etendu ? 'Bourg étendu' : 'Bourg';
   if (sec) err(`quai du Lumen (${ile}) : la jetée n'atteint pas la mer sur ${sec} île(s) sur 25`);
   if (gene) err(`quai du Lumen (${ile}) : le chemin traverse une maison, la place ou l'étang sur ${gene} île(s) sur 25`);
+  if (coupe) err(`quai du Lumen (${ile}) : le bateau dépasse le bas de la carte (ou la jetée n'a pas de planches) sur ${coupe} île(s) sur 25`);
 }
 if (EPINGLES_MAX < 1) err('EPINGLES_MAX doit valoir au moins 1');
 // Quêtes secondaires : références, chaînes sans boucle, objectifs atteignables en théorie.

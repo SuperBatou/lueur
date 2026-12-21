@@ -540,7 +540,8 @@ export function genererCarte(royaume: RoyaumeId, graine: number, etendu = false)
     const x0 = port.tx, x1 = port.tx + 1;
     let y = port.ty + 1;
     while (y < h - 3 && (estTerre(x0, y) || estTerre(x1, y))) y++;
-    const y1 = Math.min(y + 2, h - 2);
+    // Le Lumen s'amarre trois rangs sous le bout de la jetée : on garde sa coque dans la carte (sinon le bas du bateau est coupé).
+    const y1 = Math.min(y + 2, h - 3);
     quaiLumen = { x0, x1, y0: port.ty + 1, mer: y, y1, bx: x1, by: y1 + 3 };
   }
   const surLeQuai = (x0: number, y0: number, x1: number, y1: number) =>

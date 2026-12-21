@@ -8,7 +8,7 @@
 // - Les ÉTALS montrent des colis de la réserve, au prix qu'on choisit. Les clients regardent, réagissent
 //   (ravi, content, hésitant, fâché), achètent le colis entier ou repartent. Le CARNET DES PRIX garde ce qu'on a appris.
 // - La POPULARITÉ de chaque matière bouge chaque jour ; la Gazette annonce celle qui est à la mode.
-// Moteur : src/jeu/boutique.ts. Scène : src/monde/Boutique.ts. Panneaux : src/ui/boutique-ui.ts.
+// Moteur : src/jeu/boutique.ts. Salle de vente (scène) : src/monde/Boutique.ts. Panneaux : src/ui/ville-ui.ts.
 import { RESSOURCE, RESSOURCES } from './ressources.ts';
 import { MEUBLE } from './meubles.ts';
 import { POISSONS_ETANG, POISSONS_GLACE, POISSONS_MER } from './peche.ts';
