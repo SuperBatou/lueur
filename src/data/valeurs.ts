@@ -10,6 +10,7 @@ const BRUT_PAR_PALIER = [0, 3, 8, 20, 50];
 const PAR_CATEGORIE: Record<string, number> = { essence: 3, songe: 2.5, collection: 4, animal: 1.4, vegetal: 1, bois: 1, mineral: 1.1 };
 const FORCEES: Record<string, number> = {
   eclat: 25, sou: 1,
+  charbon: 3, // se ramasse surtout : son prix ne suit pas la recette du charbon de bois
   ferraille: 4, argile: 3, calcaire: 3, caoutchouc: 7, minerai_or: 16, minerai_argent: 10, cristal_lueur: 90,
   poussiere_songe: 2, larme_ombre: 30, cristal_reve: 120, eclat_runique: 60,
 };

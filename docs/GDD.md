@@ -47,7 +47,7 @@ La Lueur s’est éteinte et le Bourg d’Aube est tombé en ruines. Le joueur e
 | La Scierie | Roue (station Scierie) · Lame (+1 bois par arbre) · Charpente (+10 % XP bûcheronnage) |
 | L’Herboristerie | Jardin (tisanes, teintures) · Étagères (cueillette double 10 %) · Alambic (tisanes ×2 en durée) |
 | La Bibliothèque des Arcanes | Rayonnages (parchemins runiques) · Grimoires (reliques ×2) · Dôme (+10 % XP arcanes) |
-| La Forge | Foyer de forge (lingots, verre, lanternes) · Enclume (minage double 10 %) · Cheminée (+10 % XP minage) |
+| La Forge | Foyer de forge (charbon de bois, lingots, verre, lanternes) · Enclume (minage double 10 %) · Cheminée (+10 % XP minage) |
 | L’Atelier de tissage | Métier à tisser (fil, tissu) · Tentures (Souffle plus rapide) |
 | Le Port | Ponton (pêche double 10 %) · Feu de pêche (+10 % XP pêche) |
 | L’Observatoire | Coupole (Clé Astrale) · Grande lunette (reliques sur la carte) |
@@ -72,6 +72,7 @@ Quatre outils, un par métier de récolte : hache (bûcheronnage), pioche (minag
 - Chaque gisement déclare `outil: n` (`src/data/monde.ts`). Sans l’outil, l’invite dit lequel il faut et E affiche un message doux, sans rien consommer.
 - Chaque palier au-dessus du minimum retire un coup (au moins un coup).
 - L’amélioration reprend l’outil précédent (pioche de pierre + 3 lingots de cuivre → pioche de cuivre). Le meilleur outil du sac est utilisé ; le panneau Métiers l’affiche.
+- Le charbon se pioche dans les Mines ou se fait à la Forge : 3 bois (chêne, cerisier, pin ou bois flotté) → 2 charbons de bois.
 - La Forge se rallume avec du cuivre (pioche de pierre) ; le fer demande la pioche de cuivre, et la Clé de Givre demande des lingots de fer.
 - Les parties d’avant les outils (sauvegarde v1) qui avaient l’établi reçoivent hache, pioche et faucille de pierre.
 - **Un outil ne se fabrique qu’une fois.** Dans le Carnet, sa recette est grisée avec « ✓ Déjà dans ton sac », ou « ✓ Tu as mieux : … » quand un palier supérieur du même outil est dans le sac. Pareil pour l’équipement (lanterne, lampes), les arcanes des Songes (bâtons, tenues, grimoires) et **les clés des portails** : une clé se fabrique une fois, et sa recette reste grisée (« ✓ Portail déjà ouvert ») une fois le portail allumé. Le bouton ×5 n’existe pas pour eux (`OBJETS_UNIQUES` dans `src/jeu/jeu.ts`).
@@ -160,14 +161,15 @@ Après l’écran de fin, la Lueur agrandit toutes les cartes pour de bon (`etat
 ### Le Bourg après le phare (v0.9)
 Une fois la Lueur rallumée, l’île principale devient un chantier de bâtisseur : on automatise la première partie du jeu pour financer des constructions qui coûtent des centaines de matières.
 
-- **Le Moulin des automates** (`moulin`, à l’ouest du Bourg, après Phare 3) : ses ailes tournent dès la 1re étape. Six machines (`src/data/automates.ts`) travaillent même quand on ne joue pas (48 h rattrapées au plus) et remplissent le stock du moulin (12 h de production, 24 h avec la Halle). On ramasse tout d’un clic dans le panneau du moulin (E devant le moulin).
+- **Le Moulin des automates** (`moulin`, à l’ouest du Bourg, après Phare 3) : ses ailes tournent dès la 1re étape. Sept machines (`src/data/automates.ts`) travaillent même quand on ne joue pas (48 h rattrapées au plus) et remplissent le stock du moulin (12 h de production, 24 h avec la Halle). On ramasse tout d’un clic dans le panneau du moulin (E devant le moulin).
 
 | Machine | Étape | Travail (niveau 1, par heure) |
 |---|---|---|
-| Bûcheron mécanique | 1 | 10 bois de chêne |
+| Bûcheron mécanique | 1 | 16 bois de chêne |
 | Carrier à vapeur | 1 | 10 pierres |
 | Cueilleur à ressorts | 2 | 10 fibres, 3 pollens, 3 fraises, 2 pommes |
 | Scie du moulin | 3 | 2 bois du stock → 1 planche (4/h) |
+| Charbonnière | 3 | 3 bois du stock → 2 charbons (2 fois/h) |
 | Tailleur de pierre | 3 | 2 pierres du stock → 1 pierre taillée (4/h) |
 | Cordier | 3 | 3 fibres du stock → 1 corde (3/h) |
 

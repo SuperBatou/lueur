@@ -462,7 +462,7 @@ export class UI implements Interface {
         const a = j.a(id);
         return `<li class="${a >= n ? 'fait-ingr' : ''}">${ic(id, e.decouvert[id] ? '' : 'ombre')}<span>${e.decouvert[id] ? echapper(RESSOURCE[id].nom) : '???'}</span><b>${Math.min(a, 9999)}/${n}</b></li>`;
       }).join('');
-      return `<div class="carte-hud recette-hud ${ok ? 'pret' : ''}"><h4>${ic(r.produit)} <span>${echapper(RESSOURCE[r.produit].nom)}${this.dejaEnSac(r.produit)}</span>${ok ? ' <small>prête !</small>' : ''}</h4><ul>${lignes}</ul></div>`;
+      return `<div class="carte-hud recette-hud ${ok ? 'pret' : ''}"><h4>${ic(r.produit)} <span>${echapper(r.nom ?? RESSOURCE[r.produit].nom)}${this.dejaEnSac(r.produit)}</span>${ok ? ' <small>prête !</small>' : ''}</h4><ul>${lignes}</ul></div>`;
     }).join('');
     $('#hud-droite').innerHTML = `
       ${q ? `<div class="carte-hud"><h4>${ic('quete')} ${echapper(q.titre)}</h4><p>${echapper(q.objectif)}</p>${this.detailHabitant(q.condition) || barre(p.fait / p.total, 'vert')}</div>` : ''}
@@ -649,7 +649,7 @@ export class UI implements Interface {
     else {
       if (l.length >= RECETTES_EPINGLEES_MAX) l.shift();
       l.push(id);
-      this.toast(`Épinglée : ${RESSOURCE[RECETTE[id].produit].nom}. Ses ingrédients restent affichés à l’écran.`, RECETTE[id].produit);
+      this.toast(`Épinglée : ${RECETTE[id].nom ?? RESSOURCE[RECETTE[id].produit].nom}. Ses ingrédients restent affichés à l’écran.`, RECETTE[id].produit);
     }
     this.jeu.sauvegarder();
     this.rafraichir();
@@ -688,7 +688,7 @@ export class UI implements Interface {
     this.fermerMenuContextuel();
     const menu = document.createElement('div');
     menu.id = 'menu-contextuel';
-    menu.innerHTML = `<h5>${connu ? `${echapper(prod.nom)}${this.dejaEnSac(r.produit)}` : '???'}</h5>${items.join('')}`;
+    menu.innerHTML = `<h5>${connu ? `${echapper(r.nom ?? prod.nom)}${this.dejaEnSac(r.produit)}` : '???'}</h5>${items.join('')}`;
     document.body.appendChild(menu);
     const l = menu.offsetWidth, h = menu.offsetHeight;
     menu.style.left = `${Math.min(e.clientX, innerWidth - l - 8)}px`;
@@ -740,7 +740,7 @@ export class UI implements Interface {
     // Recherche : le nom de l'objet fabriqué ou d'un de ses ingrédients (seulement ce qui est déjà connu).
     const trouve = (r: (typeof RECETTES)[number]) => {
       if (!cherche) return true;
-      const noms = [this.recetteVisible(r) ? RESSOURCE[r.produit].nom : '', ...Object.keys(r.entrees).filter((id) => j.etat.decouvert[id]).map((id) => RESSOURCE[id].nom)];
+      const noms = [this.recetteVisible(r) ? r.nom ?? RESSOURCE[r.produit].nom : '', ...Object.keys(r.entrees).filter((id) => j.etat.decouvert[id]).map((id) => RESSOURCE[id].nom)];
       return noms.some((n) => n && sansAccents(n).includes(cherche));
     };
     let compte = 0;
@@ -757,7 +757,7 @@ export class UI implements Interface {
         const connu = this.recetteVisible(r);
         const epinglee = j.etat.recettesEpinglees.includes(r.id);
         return `<div class="recette ${etat.ok ? 'ok' : ''} ${etat.deja ? 'deja' : ''} ${this.surligne === r.id ? 'surligne' : ''}" id="recette-${r.id}" data-recette="${r.id}" title="Clic droit : plus d’options">
-          <div class="produit" title="${echapper(prod.desc)}">${ic(r.produit, connu ? '' : 'ombre')}<span>${connu ? echapper(prod.nom) : '???'}${r.quantite > 1 ? ` ×${r.quantite}` : ''}${connu ? this.dejaEnSac(r.produit) : ''}</span>${epinglee ? '<button class="epingle actif" data-action="epingler-recette" data-id="' + r.id + '" title="Épinglée à l’écran (clic pour retirer)">◆</button>' : ''}</div>
+          <div class="produit" title="${echapper(prod.desc)}">${ic(r.produit, connu ? '' : 'ombre')}<span>${connu ? echapper(r.nom ?? prod.nom) : '???'}${r.quantite > 1 ? ` ×${r.quantite}` : ''}${connu ? this.dejaEnSac(r.produit) : ''}</span>${epinglee ? '<button class="epingle actif" data-action="epingler-recette" data-id="' + r.id + '" title="Épinglée à l’écran (clic pour retirer)">◆</button>' : ''}</div>
           <div class="ingrs">${Object.entries(r.entrees).map(([id, n]) => this.ingredient(id, n)).join('')}</div>
           <div class="actions">${etat.ok
             ? `<button data-action="fabriquer" data-id="${r.id}" data-n="1">Fabriquer</button>${OBJETS_UNIQUES.has(prod.categorie) ? '' : `<button data-action="fabriquer" data-id="${r.id}" data-n="5">×5</button>`}`

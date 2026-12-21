@@ -55,6 +55,7 @@ export interface Recette {
   niveau: number;         // niveau de métier requis
   xp: number;
   savoir?: string;        // page de savoir des Songes à connaître d'abord (src/data/songes.ts)
+  nom?: string;           // nom affiché dans le carnet, quand il diffère de celui du produit
 }
 
 export interface Butin {

@@ -42,6 +42,9 @@ export const RECETTES: Recette[] = [
   r('parchemin_runique', 'parchemin_runique', 1, { papier: 1, encre: 1, fragment_runique: 1 }, 'bibliotheque', 5, 15, 'arcanes'),
 
   // Forge
+  // Charbon de bois : trois bûches donnent deux charbons, le même que celui des Mines (une recette par bois courant).
+  ...([['bois_chene', 'chêne'], ['bois_cerisier', 'cerisier'], ['bois_pin', 'pin'], ['bois_flotte', 'bois flotté']] as const).map(([bois, nom]) => (
+    { ...r(`charbon_${bois}`, 'charbon', 2, { [bois]: 3 }, 'forge', 4, 5), nom: `Charbon de bois (${nom})` })),
   r('lingot_cuivre', 'lingot_cuivre', 1, { minerai_cuivre: 2, charbon: 1 }, 'forge', 4, 8),
   r('lingot_fer', 'lingot_fer', 1, { minerai_fer: 2, charbon: 1 }, 'forge', 5, 8),
   r('lingot_fer_braise', 'lingot_fer', 3, { minerai_fer: 5, pierre_braise: 1 }, 'forge', 9, 16),
