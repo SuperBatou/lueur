@@ -727,20 +727,20 @@ export class Monde extends Phaser.Scene {
 
   /** Une flèche dorée au bord de l'écran, tournée vers l'habitant de la quête quand il est hors de vue. */
   private majGuide() {
-    const cible = this.amenagement ? null : this.cibleQuete();
+    const cible = this.amenagement || !ctx.jeu.etat.options.flecheQuete ? null : this.cibleQuete();
     const vue = this.cameras.main.worldView;
     if (!cible || vue.contains(cible.x, cible.y)) { this.guide?.setVisible(false); return; }
     if (!this.guide) {
-      this.guide = this.add.graphics().setDepth(200000);
-      this.guide.fillStyle(0x3a2a3a, 0.9).fillTriangle(9, 0, -6, -7, -6, 7);
-      this.guide.fillStyle(0xffd27a, 1).fillTriangle(7, 0, -4, -5, -4, 5);
+      this.guide = this.add.graphics().setDepth(200000).setAlpha(0.8);
+      this.guide.fillStyle(0x3a2a3a, 0.8).fillTriangle(6, 0, -4, -4.5, -4, 4.5);
+      this.guide.fillStyle(0xffd27a, 1).fillTriangle(4.5, 0, -2.5, -3, -2.5, 3);
     }
     // Au bord de ce que voit la caméra (en pixels du monde), en restant à l'écart du HUD et de la barre du bas.
     const cx = vue.centerX, cy = vue.centerY, z = this.cameras.main.zoom;
     const a = Math.atan2(cible.y - cy, cible.x - cx);
     const w = vue.width / 2 - 60 / z, h = vue.height / 2 - 110 / z;
     const t = Math.min(w / Math.abs(Math.cos(a) || 1e-6), h / Math.abs(Math.sin(a) || 1e-6));
-    const pouls = 1.4 + 0.15 * Math.sin(this.time.now / 180);
+    const pouls = 1 + 0.06 * Math.sin(this.time.now / 260);
     this.guide.setVisible(true).setPosition(cx + Math.cos(a) * t, cy + Math.sin(a) * t).setRotation(a).setScale(pouls);
   }
 
