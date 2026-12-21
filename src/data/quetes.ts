@@ -354,8 +354,8 @@ export const QUETES_PRINCIPALES: QuetePrincipale[] = [
   },
   {
     id: 'voiles', titre: 'Des voiles à l’horizon',
-    texte: 'Regarde la mer ! Une voile, puis deux… Le phare a guidé un bateau à travers la nuit. Il accoste au Port, la coque abîmée. Va accueillir les voyageurs : le Bourg n’avait pas vu d’humains depuis si longtemps.',
-    objectif: 'Aider Élise à réparer son bateau',
+    texte: 'Regarde la mer ! Une voile, puis deux… Le phare a guidé un bateau à travers la nuit, la coque abîmée. Une des voyageuses, Élise, s’est installée dans une petite maison près de la place du Bourg : cherche le point d’exclamation au-dessus de sa tête, et va l’accueillir. Le Bourg n’avait pas vu d’humains depuis si longtemps.',
+    objectif: 'Aider Élise à réparer son bateau (sa maison est près de la place du Bourg)',
     condition: { type: 'secondaire', quete: 'elise_arrivee' }, recompense: { eclat: 10 },
   },
   {
