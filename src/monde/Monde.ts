@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { NIVEAU_ELAN, dureeRecharge } from '../data/talents.ts';
 import { entrees } from '../entrees.ts';
+import { glyphe } from '../ui/touches.ts';
 import type { SongeId } from '../data/songes.ts';
 import { ctx } from '../contexte.ts';
 import { LAC } from '../data/givre.ts';
@@ -269,9 +270,12 @@ export class Monde extends Phaser.Scene {
     const cam = this.cameras.main;
     if (this.interieur) cam.setBounds(-240, -200, largeur + 480, hauteur + 400);
     else cam.setBounds(-64, -64, largeur + 128, hauteur + 128);
-    cam.startFollow(this.joueur, true, 0.15, 0.15);
     if (!this.interieur) cam.setBackgroundColor(this.royaume === 'astral' ? '#1b1838' : '#9bd4c3');
     suivreZoom(this, () => Math.max(2, Math.floor(Math.min(this.scale.width / 420, this.scale.height / 260))));
+    // Le zoom d'abord, puis la caméra se pose d'un coup sur le lapin : sinon, à chaque redessin du Bourg
+    // (un arbre déplacé, un chantier fini), elle repartait d'un cadrage calculé au zoom 1 et glissait de côté.
+    cam.startFollow(this.joueur, true, 0.15, 0.15);
+    cam.centerOn(this.joueur.x, this.joueur.y);
 
     if (def.ambiance && !this.interieur) this.creerAmbiance(def.ambiance, largeur, hauteur);
     if (def.ambiance?.neige && !this.interieur) neigeALEnvers(this, largeur, hauteur, def.ambiance.neige);
@@ -300,6 +304,7 @@ export class Monde extends Phaser.Scene {
       else this.ouvrirAmenagement();
     };
     k.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'M', amenager);
+    if (amenageable) this.boutonAmenager(amenager);
     // La manette et le tactile (v1.4) : les mêmes gestes que le clavier.
     const enMain = () => !!(this.placement || this.deplacement || this.ateliers?.enConstruction());
     const enConstruction = () => !!this.ateliers?.enConstruction();
@@ -1323,6 +1328,31 @@ export class Monde extends Phaser.Scene {
   }
 
   // ─── Aménager l'île : la vue du dessus (src/monde/amenagement.ts) ───
+  /** Le bouton à l'écran (clavier, souris, manette ; au tactile, c'est le bouton ✥ du haut) : ouvre, puis referme la vue. */
+  private boutonAmenager(basculer: () => void) {
+    const bouton = document.createElement('button');
+    bouton.id = 'bouton-amenager';
+    const rendre = () => {
+      const ouvert = !!this.amenagement;
+      const t = entrees.mode === 'manette' ? glyphe('LB') : '<kbd>M</kbd>';
+      const html = `<span class="icone">${ouvert ? '✓' : '✥'}</span> ${ouvert ? 'Terminer l’aménagement' : 'Aménager l’île'} ${t}`;
+      if (bouton.innerHTML !== html) bouton.innerHTML = html;
+    };
+    rendre();
+    bouton.addEventListener('click', () => { basculer(); rendre(); });
+    document.querySelector('#ui')!.append(bouton);
+    const minuteur = this.time.addEvent({ delay: 250, loop: true, callback: rendre });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => { bouton.remove(); minuteur.remove(); });
+    // Une fois : Mira montre le nouveau mode à ceux qui ne connaissaient que le déplacement un par un (R).
+    if (!localStorage.getItem('lueur.astuce-amenager')) {
+      localStorage.setItem('lueur.astuce-amenager', '1');
+      this.time.delayedCall(2500, () => {
+        const geste = entrees.mode === 'manette' ? 'LB' : entrees.mode === 'tactile' ? 'le bouton ✥ en haut' : 'M (ou le bouton en bas à gauche)';
+        ctx.ui.dialogue('Mira', `Maintenant que le phare brille, tu peux réaménager tout le Bourg ! Appuie sur ${geste} : tu verras l’île d’en haut, et tu pourras glisser les arbres, les rochers et les fleurs où tu veux.`);
+      });
+    }
+  }
+
   private ouvrirAmenagement() {
     const jeu = ctx.jeu;
     if (this.amenagement || this.placement || this.deplacement || this.occupe || this.interieur) return;
