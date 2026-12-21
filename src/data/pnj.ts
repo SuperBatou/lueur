@@ -84,12 +84,12 @@ export const PNJS: Pnj[] = [
     ],
   },
   {
-    id: 'pipette', nom: 'Pipette', espece: 'souris grise, collectionneuse', royaume: 'bourg', actif: true,
-    desc: 'Pipette a vécu toute la longue nuit dans les murs du Bourg. Elle a tout gardé : boutons, clés sans serrure, éclats de vitrail. Elle tient un cabinet de curiosités dans sa maisonnette violette et rêve de le remplir à nouveau.',
-    visuel: { cle: 'pnj_souris_grise', l: 16, h: 16, feuille: [208, 64], repos: [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25], fps: 6, echelle: 2 },
+    id: 'pipette', nom: 'Pipette', espece: 'petite fille humaine, collectionneuse', royaume: 'bourg', actif: true,
+    desc: 'Pipette est une petite fille qui a grandi pendant la longue nuit, cachée au Bourg avec sa grand-mère. Elle a tout gardé : boutons, clés sans serrure, éclats de vitrail. Elle tient un cabinet de curiosités dans sa maisonnette violette et rêve de le remplir à nouveau.',
+    visuel: { cle: 'pnj_pipette', chemin: 'habitants/pipette.png', l: 48, h: 48, feuille: [288, 48], repos: [0, 1, 2, 3, 4, 5], tete: [13, 13, 22], fps: 6, echelle: 0.75 },
     maison: 0,
     bavardages: [
-      'Tu savais que chaque pierre du Bourg a une histoire ? Moi, je les connais presque toutes.',
+      'Tu savais que chaque pierre du Bourg a une histoire ? Moi, je les connais presque toutes. Même les toutes petites.',
       'Mira dit que tu es un Allumeur. Moi, je dis que tu as de jolies oreilles.',
       'Si tu trouves quelque chose de bizarre, montre-le-moi d’abord !',
       'Mon cabinet manque encore de tant de choses…',
@@ -299,8 +299,8 @@ export const QUETES_SECONDAIRES: QueteSecondaire[] = [
   },
   // ─── Pipette ────────────────────────────────────────────────────────
   {
-    id: 'pipette_nid', pnj: 'pipette', titre: 'Un nid pour l’hiver',
-    demande: 'Oh ! Un lapin qui rallume les lumières ! Moi, c’est Pipette. Ma maisonnette est toute froide : tu m’apporterais de la fibre et un peu de chêne pour refaire mon nid ?',
+    id: 'pipette_nid', pnj: 'pipette', titre: 'Une cabane pour l’hiver',
+    demande: 'Oh ! Un lapin qui rallume les lumières ! Moi, c’est Pipette. Ma maisonnette est toute froide : tu m’apporterais de la fibre et un peu de chêne ? Je veux me faire une cabane douillette dedans !',
     rappel: 'Apporter 10 fibres végétales et 3 bois de chêne à Pipette',
     merci: 'Que c’est douillet ! Tiens, ce tabouret : je le gardais pour un ami. Maintenant, c’est toi.',
     objectif: { type: 'livrer', objets: { fibre: 10, bois_chene: 3 } },
