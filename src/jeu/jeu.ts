@@ -2054,7 +2054,9 @@ export class Jeu {
     switch (c.type) {
       case 'posseder': {
         const total = Object.values(c.objets).reduce((s, n) => s + n, 0);
-        const fait = Object.entries(c.objets).reduce((s, [id, n]) => s + Math.min(n, this.a(id)), 0);
+        // Une clé dont le portail est déjà ouvert compte comme possédée : ouvrir le portail la consomme,
+        // et si on l'a fait avant que la quête ne soit active, la quête restait bloquée pour toujours.
+        const fait = Object.entries(c.objets).reduce((s, [id, n]) => s + Math.min(n, this.portailDejaOuvert(id) ? n : this.a(id)), 0);
         return { fait, total };
       }
       case 'chantier': return { fait: Math.min(c.etape, this.chantier(c.chantier).etape), total: c.etape };
