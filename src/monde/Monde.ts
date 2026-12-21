@@ -23,6 +23,8 @@ import { NIVEAUX_MAISON } from '../data/maison.ts';
 import { TRAVERSEE } from '../data/ville.ts';
 import { orchestre } from '../son/musique.ts';
 import { cadreVille, creerVille, dessinerSolVille, poserEnseignePx, type VilleVivante } from './ville.ts';
+import { agirMeubleSecret, animerMontage, caresser, celebrerSecrets, creerCachettes, creerCompagnes, fremir, parerMeuble, puiser } from './secrets.ts';
+import { MOT_ANNONCE } from '../data/secrets.ts';
 import { creerAteliers, type AteliersVivants } from './ateliers.ts';
 import { PECHEUR, DIALOGUES_PECHEUR } from '../data/peche.ts';
 import {
@@ -239,6 +241,10 @@ export class Monde extends Phaser.Scene {
     this.physics.add.collider(this.joueur, bord);
     this.physics.add.collider(this.joueur, bloquants);
     if (this.ateliers) this.physics.add.collider(this.joueur, this.ateliers.corps);
+    // Les secrets : la cachette du royaume, les compagnes, et les étincelles de chaque découverte.
+    if (!this.interieur) creerCachettes(hote, this.royaume);
+    creerCompagnes(this, () => this.joueur);
+    celebrerSecrets(this, () => this.joueur);
     if (this.solRivage) gererMaree(hote, this.solRivage);
     // Meubles posés dans le Bourg (collisions ajoutées au fil des poses).
     this.meublesCorps = this.physics.add.staticGroup();
@@ -262,6 +268,12 @@ export class Monde extends Phaser.Scene {
         this.time.delayedCall(1500, () => ctx.ui.dialogue('Mira', mot));
       }
       if (!this.interieur) this.creerAnimaux();
+      // Des meubles déjà côte à côte (avant la v1.7, ou depuis la pose) : le secret s'ouvre au retour.
+      this.time.delayedCall(1500, () => jeu.secrets.verifierMontages().forEach((p) => animerMontage(this, p.filter((m) => !!m.lieu === this.interieur))));
+      if (!jeu.etat.secrets.annonce && jeu.principaleFaite('meubles')) {
+        jeu.etat.secrets.annonce = true;
+        this.time.delayedCall(2600, () => ctx.ui.dialogue('Mira', MOT_ANNONCE));
+      }
     }
     this.physics.world.setBounds(0, 0, largeur, hauteur);
     this.joueur.setCollideWorldBounds(true);
@@ -397,7 +409,7 @@ export class Monde extends Phaser.Scene {
 
     ecouterNiveaux(this, () => this.joueur);
     if (this.royaume === 'ville' && !this.interieur) this.musiqueVille();
-    else { if (orchestre.enCours()) orchestre.arreter(1); jouerMusique(this, def.musique); }
+    else { if (orchestre.enCours()) orchestre.arreter(1); jouerMusique(this, this.musiqueDuLieu()); }
     if (this.interieur) this.time.delayedCall(400, () => ctx.ui.message('Chez toi. Pose tes meubles depuis le sac ; le paillasson ouvre les plans de la maison.'));
     ctx.ui.apparition();
     // Une quête principale déjà remplie (par exemple avant une mise à jour) se valide dès le chargement.
@@ -408,6 +420,9 @@ export class Monde extends Phaser.Scene {
     const messages = jeu.aAnnoncer.splice(0);
     if (messages.length) this.time.delayedCall(1200, () => ctx.ui.dialogue('Mira', messages.join(' ')));
   }
+
+  /** La musique du royaume, ou l'air choisi sur la Boîte à musique posée au Bourg. */
+  private musiqueDuLieu() { return (this.royaume === 'bourg' && ctx.jeu.secrets.air()) || ROYAUME[this.royaume].musique; }
 
   /** Sol Sprout Lands (autotile) sur l'eau animée, pour les royaumes qui ne sont pas le Bourg. */
   private solSprout(cle: string) {
@@ -1405,6 +1420,7 @@ export class Monde extends Phaser.Scene {
       this.meublesCorps.add(z);
       objets.push(z);
     }
+    objets.push(...parerMeuble(this, m, img, x, y));
     if (m.id === 'ruche_jardin') objets.push(...this.ajouterAbeilles(x, y - 18));
     const nom = RESSOURCE[m.id]?.nom ?? m.id;
     const index = () => jeu.etat.meubles.indexOf(m);
@@ -1418,9 +1434,11 @@ export class Monde extends Phaser.Scene {
         if (u.type === 'avis') return `E : lire le panneau des avis · ${r}`;
         if (u.type === 'songes') return `E : toucher ${nom.replace(/^Pierre/, 'la Pierre')} · ${r}`;
         if (u.type === 'ciel') return `E : regarder dans la Lunette · ${r}`;
+        if (u.type === 'secret') return `E : ${u.verbe} · ${r}`;
         const n = jeu.produitPret(index());
-        if (n) return `E : prendre le miel (${n}) · ${r}`;
-        return `La ruche travaille (prochain pot dans ${Math.ceil(jeu.prochaineProduction(index()) / 60000)} min) · ${r}`;
+        const produit = RESSOURCE[u.ressource].nom.toLowerCase();
+        if (n) return `E : ramasser ${n} × ${produit} · ${r}`;
+        return `${nom} : ${produit} dans ${Math.ceil(jeu.prochaineProduction(index()) / 60000)} min · ${r}`;
       },
       agir: () => {
         if (!u) { bulleFugace(this, img, BULLE.coeur, -img.height - 2); ctx.son('blup_1', 0.5); return; }
@@ -1434,6 +1452,8 @@ export class Monde extends Phaser.Scene {
           ctx.ui.ouvrirSonges(u.songe);
         } else if (u.type === 'ciel') {
           ctx.ui.ouvrirCiel();
+        } else if (u.type === 'secret') {
+          agirMeubleSecret(this, m.id, img, this.joueur);
         } else {
           const n = jeu.recolterMeuble(index());
           if (n) envolerIcone(this, u.ressource, x, y - 16, 0, n);
@@ -1442,6 +1462,7 @@ export class Monde extends Phaser.Scene {
       ranger: () => {
         jeu.rangerMeuble(index());
         this.retirerMeuble(m);
+        if (m.id === 'boite_musique') jouerMusique(this, this.musiqueDuLieu());
         ctx.ui.message(`${nom} rangé dans ton sac.`);
       },
     };
@@ -1511,8 +1532,14 @@ export class Monde extends Phaser.Scene {
     if (!pl.ok) { ctx.son('boo_1', 0.4); ctx.ui.message(this.interieur ? 'Pas ici : choisis une case de parquet libre.' : 'Pas ici : choisis une case d’herbe libre.'); return; }
     const jeu = ctx.jeu;
     if (!jeu.poserMeuble(pl.id, pl.tx, pl.ty, this.interieur ? 'maison' : undefined)) { this.finirPlacement(); return; }
-    this.creerMeuble(jeu.etat.meubles[jeu.etat.meubles.length - 1]);
-    const encore = jeu.a(pl.id) > 0;
+    const pose = jeu.etat.meubles[jeu.etat.meubles.length - 1];
+    this.creerMeuble(pose);
+    if (pose.id === 'boite_musique') jouerMusique(this, this.musiqueDuLieu());
+    // Deux objets faits l'un pour l'autre se touchent : un secret s'ouvre, ou l'air frémit s'il manque une pièce.
+    const montages = jeu.secrets.verifierMontages();
+    montages.forEach((p) => animerMontage(this, p));
+    if (!montages.length && jeu.secrets.fremit(pose)) fremir(this, pose);
+    const encore = jeu.a(pl.id) > 0 && !montages.length;
     const id = pl.id;
     this.finirPlacement();
     if (encore) this.commencerPlacement(id);
@@ -1751,7 +1778,7 @@ export class Monde extends Phaser.Scene {
     const puits = poser(PROPS_SOLARIA.puits, pl.x0 + 1, pl.y1 - 2);
     this.interactifs.push({
       x: puits.x, y: puits.y + 2, rayon: 22, libelle: () => 'E : Puits du Bourg',
-      agir: () => { ctx.son('blup_2', 0.6); bulleFugace(this, puits, BULLE.coeur, -puits.height - 2); ctx.ui.message('L’eau du puits est fraîche et claire. Le Bourg revit.'); },
+      agir: () => puiser(this, puits),
     });
     const avis = poser(PROPS_SOLARIA.panneau, pl.x1 - 2, pl.y1 - 1);
     this.interactifs.push({
@@ -1931,7 +1958,7 @@ export class Monde extends Phaser.Scene {
         s.anims.pause();
         const it: Interactif = {
           x: s.x, y: s.y, rayon: 14, libelle: () => 'E : caresser',
-          agir: () => { bulleFugace(this, s, BULLE.coeur, -16); ctx.son('blup_1', 0.4); },
+          agir: () => caresser(this, s, g.cle),
         };
         this.interactifs.push(it);
         const flaner = () => {

@@ -92,6 +92,18 @@ export interface EtatAbysse {
 export type VitesseSonge = 1 | 2 | 5;
 export const VITESSES_SONGE: VitesseSonge[] = [1, 2, 5];
 
+export interface EtatSecrets {
+  trouves: Record<string, number>;   // secret -> date
+  indices: string[];                 // secrets dont l'indice clair est connu
+  marques: Record<string, number>;   // compteurs et étapes (retours bredouilles, habits du bonhomme, couleur de la lanterne…)
+  jours: Record<string, string>;     // meuble -> dernier jour où il a servi
+  repos: string[];                   // compagnes laissées au repos
+  annonce: boolean;                  // Mira a parlé des secrets
+  maree: number;                     // avance donnée à la marée par la conque (ms)
+  musique?: string;                  // air choisi sur la Boîte à musique
+}
+export const secretsVides = (): EtatSecrets => ({ trouves: {}, indices: [], marques: {}, jours: {}, repos: [], annonce: false, maree: 0 });
+
 export interface Etat {
   version: number;
   graine: number;
@@ -157,6 +169,8 @@ export interface Etat {
   deplaces: Record<string, { tx: number; ty: number }>;
   /** « Bien reposé » (lit de la maison, confort 45) : une fois par jour. */
   repose: { jour: string; fin: number };
+  /** Les secrets (v1.7, src/data/secrets.ts) : trouvés (date), énigmes éclaircies par la Théière, compteurs, usages du jour… */
+  secrets: EtatSecrets;
   options: { musique: number; sons: number; zoom: number; heros: HerosId; vitesseSonge: VitesseSonge; flecheQuete: boolean }; // flecheQuete : flèche vers l'habitant de la quête ; zoom : multiplicateur de la vue du jeu (0,5 à 1,5) ; vitesseSonge : accéléré des Songes
   /** Port-Fanal (v1.6) : la grille des Ateliers, la Boutique et sa réserve, le Bazar et le courrier. */
   usine: EtatUsine;
@@ -228,6 +242,7 @@ export function etatInitial(): Etat {
     fete: '',
     deplaces: {},
     repose: { jour: '', fin: 0 },
+    secrets: secretsVides(),
     options: { musique: 0.4, sons: 0.7, zoom: 1, heros: 'lapin', vitesseSonge: 1, flecheQuete: true },
     usine: usineVide(),
     boutique: boutiqueVide(),
@@ -295,6 +310,7 @@ export function chargerEtat(): Etat | null {
     etat.peche = { ...etatInitial().peche, ...etat.peche };
     etat.automates = { ...etatInitial().automates, ...etat.automates };
     etat.abysse = { ...etatInitial().abysse, ...etat.abysse };
+    etat.secrets = { ...secretsVides(), ...etat.secrets };
     etat.usine = { ...usineVide(), ...etat.usine };
     etat.boutique = { ...boutiqueVide(), ...etat.boutique, stats: { ...boutiqueVide().stats, ...etat.boutique?.stats } };
     const v = villeVide();

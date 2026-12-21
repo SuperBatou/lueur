@@ -34,6 +34,7 @@ import { AUTOMATE, AUTOMATES, CADENCE, COUT_AMELIORATION, FETE, HEURES_DE_STOCK,
 import { EFFET_RELIQUE, ENSEMBLE, ENSEMBLES, type EffetRelique, type PouvoirEnsemble } from '../data/reliques.ts';
 import { aleatoire, Bus, hacher, jourLocal, joursEntre } from './outils.ts';
 import { PortFanal } from './ville.ts';
+import { Secrets } from './secrets.ts';
 
 export type Origine = 'recolte' | 'fabrication' | 'quete' | 'offrande' | 'apaisement' | 'autre';
 
@@ -95,6 +96,8 @@ export class Jeu {
   private sale = false;
   /** Port-Fanal (v1.6) : le Lumen, les Ateliers, la Boutique, le Bazar et le courrier. */
   readonly ville = new PortFanal(this);
+  /** Les secrets (v1.7) : montages de meubles, gestes et recoins. */
+  readonly secrets = new Secrets(this);
 
   /** Messages à montrer une fois le monde affiché (par exemple après une mise à niveau de la sauvegarde). */
   aAnnoncer: string[] = [];
@@ -205,7 +208,7 @@ export class Jeu {
     this.changer();
   }
 
-  private ajouterEffet(id: string, duree: number, plafond: number) {
+  ajouterEffet(id: string, duree: number, plafond: number) {
     const maintenant = Date.now();
     const existant = this.etat.effets.find((e) => e.id === id);
     if (existant) existant.fin = Math.min(maintenant + plafond, Math.max(existant.fin, maintenant) + duree);
@@ -578,7 +581,7 @@ export class Jeu {
     const mt = this.maitrise(g.metier);
     const fleurs = g.metier === 'cueillette' && this.pouvoir('fleurs') ? 0.5 : 1;
     const talentRepousse = Math.max(0.4, 1 - 0.05 * this.talentMetier(g.metier, 'repousse'));
-    this.etat.epuises[cle] = Date.now() + g.repousse * 1000 * mt.repousse * Math.max(0.3, 1 - this.bonusRelique('repousse')) * fleurs * talentRepousse;
+    this.etat.epuises[cle] = Date.now() + g.repousse * 1000 * mt.repousse * Math.max(0.3, 1 - this.bonusRelique('repousse')) * fleurs * talentRepousse * this.secrets.repousse(g.royaume);
     if (g.metier === 'minage' && this.talent('m_coeur') && Math.random() < 0.15) delete this.etat.epuises[cle];
     const butin: { id: string; n: number }[] = [];
     const double = (g.metier === 'cueillette' && this.etat.bonus.includes('cueillette_double'))
@@ -650,6 +653,7 @@ export class Jeu {
     let total = 0;
     for (const r of RELIQUES) if (d[r.id] && EFFET_RELIQUE[r.id]) total += vaut(EFFET_RELIQUE[r.id].effet);
     for (const ens of ENSEMBLES) if (ens.effets && this.ensembleComplet(ens.royaume)) for (const e of ens.effets) total += vaut(e);
+    for (const e of this.secrets.effets()) total += vaut(e);
     return total;
   }
   reliquesTrouvees(royaume: RoyaumeId) { return RELIQUES.filter((r) => r.royaume === royaume && this.etat.decouvert[r.id]).length; }
@@ -1272,6 +1276,7 @@ export class Jeu {
       xp += p.xp;
     }
     this.etat.peche.sorties++;
+    this.secrets.retourDePeche(ids.length);
     this.donner(gains, 'recolte');
     if (xp) this.gagnerXp('peche', xp);
     this.changer();
@@ -1640,6 +1645,7 @@ export class Jeu {
     rec.meilleurTemps = Math.max(rec.meilleurTemps, Math.floor(r.temps));
     rec.meilleurNiveau = Math.max(rec.meilleurNiveau, r.niveau);
     if (r.victoire) rec.veilleMax = Math.max(rec.veilleMax ?? 0, r.veille ?? 0);
+    if (r.victoire) this.secrets.songeGagne();
     const xp = Math.floor(r.ombres / OMBRES_PAR_XP_ARCANES);
     if (xp) this.gagnerXp('arcanes', xp);
     this.progresser('songe', '', r.ombres);

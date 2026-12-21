@@ -215,6 +215,13 @@ Trente étages en six paliers de cinq (`src/data/mines.ts`). Chaque palier a sa 
 - **Mini-jeux** : la journée de vente, et le courrier de Cocotte (trois colis à porter contre la montre, d’une porte de la ville à une autre).
 - **Le fil de Port-Fanal** : 11 quêtes, de « Le Lumen » à « Rallumer Port-Fanal », sur leur propre carte dans le HUD et dans le journal.
 
+### Les secrets (v1.7)
+Vingt et une surprises sans quête ni flèche, une par recoin du jeu (`src/data/secrets.ts` pour les textes, `src/jeu/secrets.ts` pour les règles, `src/monde/cachettes.ts` et `src/monde/secrets.ts` pour ce qu’on voit). Mira en parle une fois, après la quête des meubles.
+- **Les montages (10)** : des meubles posés l’un contre l’autre (de côté ou en diagonale), au Bourg ou dans la maison, ouvrent un secret et donnent un objet. Les meubles restent en place. Si deux pièces d’un montage se touchent et qu’il en manque une, l’air frémit. Deux montages demandent des récompenses d’autres secrets (l’échange de chapeaux, le bal de minuit). Des meubles déjà réunis avant la v1.7 s’éveillent au retour au Bourg.
+- **Les gestes et les recoins (11)** : le puits du Bourg, une poule, la ronde de champignons des Cerisiers, les veilleuses des Brumes, le mur creux des Mines, le bonhomme de la Toundra, la bouteille et la croix du Rivage, l’étoile de la Plaine, la porte de craie de Port-Fanal, un songe gagné sans équipement, trois pêches bredouilles. Les places sont tirées de la graine de la partie.
+- **Codex, page « Secrets »** : une énigme par secret dès que le royaume est visité, le nombre de pièces d’un montage et l’ombre de la récompense. La Théière bavarde y ajoute un indice clair par jour.
+- **Récompenses** : 14 objets à poser (dont l’Épouvantail, la Théière, l’Horloge de la treizième heure, le Chat de braise, le Puits à souhaits, la Boule à facettes), 2 pièces d’équipement des Songes, 2 compagnes qu’on peut laisser au repos (Bizz, l’Étoile timide), la Conque des marées et des bonus permanents. Aucune ne se vend ni ne se fabrique. Les 21 réunis : la statue dorée du héros, 100 éclats et 300 XP d’arcanes.
+
 ### Noms des bâtiments
 Au-dessus de chaque bâtiment du Bourg (et de l’étang), une étiquette donne son nom et son état : coche verte une fois restauré, camembert ambré et « n/total » en chantier, cadenas gris s’il n’est pas encore accessible. Elle s’efface quand le lapin passe juste dessous.
 
@@ -400,6 +407,7 @@ Phaser 4.3 + TypeScript + Vite. Moteur de règles indépendant de Phaser (`src/j
 - **v1.4.1 (faite)** : accéléré des Songes (×1, ×2, ×5), portes peintes dans les maisons de Solaria qui n’en avaient pas, bloc de pierre en trop sous la Forge, buisson des ronces entier, souches des chênes coupés, habitants et Mira qu’on ne traverse plus, annonces des Songes qui ne clignotent plus, dalles jusqu’aux murs de côté.
 - **v1.5 (faite)** : les salles des Songes deviennent des îles de rêve qui flottent dans le vide (Jardin, Crypte, Grottes de cristal, Nef, Puits), et tout le son des Songes est refait : 67 bruitages synthétisés (chaque sort fait du bruit), une musique rythmée par salle qui monte avec la nuit, change pour le boss et finit en fanfare.
 - **v1.6 (en test)** : Port-Fanal. Le Port rebâti et le Lumen renfloué font la navette entre le Bourg et la ville ; une carte urbaine, l’Entrepôt comme nouvelle base, 18 nouvelles matières et 9 pièces d’usine, la Fonderie et l’Atelier mécanique, les Ateliers automatisés (foreuses, tapis roulants, machines), la Boutique (réserve à emboîter, étals, journée de vente avec clients et chapardeurs), le Bazar, le courrier de Cocotte, quatre habitants et 26 quêtes.
+- **v1.7, les secrets (en test)** : 21 secrets cachés dans tous les royaumes, dont 10 montages de meubles, avec leurs énigmes dans le Codex.
 - **Suite possible de la v1.6** : des meubles de ville pour la Boutique et la maison, d’autres mini-jeux en ville (livraisons à vélo, concours de vitrines), des commandes spéciales de clients, une deuxième ligne du Lumen vers d’autres îles.
 - **Suite possible de la v1.5** : le même son pour le Bourg et les royaumes, une salle propre au Songe sans fond, un réglage séparé pour les bruitages des sorts.
 - **Suite possible de la v1.4** : vibrations de la manette, réglage de la taille des boutons tactiles, remappage des boutons.

@@ -14,6 +14,7 @@ import {
   majBulleCreature, nomCadre, sceneDuRoyaume, suivreZoom, unDe,
   type Interactif,
  animGeste } from './commun.ts';
+import { celebrerSecrets, creerCompagnes, creerMurCreux } from './secrets.ts';
 import { genererGaleries, type PlanGaleries as Plan } from './plan-galeries.ts';
 
 const VITESSE = 78;
@@ -178,6 +179,11 @@ export class Galeries extends Phaser.Scene {
       jeu.bus.off('mines:remonter', surRemonter);
       ctx.ui.bandeau(null);
     });
+
+    // Les secrets : le mur creux du premier palier, les compagnes, les étincelles des découvertes.
+    if (this.royaume === 'mines' && this.palier === 0) creerMurCreux(this, this.plan, (it) => this.interactifs.push(it));
+    creerCompagnes(this, () => this.joueur);
+    celebrerSecrets(this, () => this.joueur);
 
     this.time.addEvent({ delay: 1000, loop: true, callback: () => this.verifierRepousses() });
     ecouterNiveaux(this, () => this.joueur);
