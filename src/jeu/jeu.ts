@@ -2062,6 +2062,12 @@ export class Jeu {
       return { titre: `${p.nom} · ${q.titre}`, texte: q.demande };
     }
     this.changer();
+    // Léo crie la Gazette du jour : la matière à la mode, celle que les clients de la Boutique paient plus cher.
+    if (id === 'leo' && this.ville.boutiqueOuverte() && Math.random() < 0.6) {
+      this.ville.preparerBoutique();
+      const mode = this.etat.boutique.mode;
+      if (mode && RESSOURCE[mode]) return { titre: p.nom, texte: `Demandez la Gazette ! Aujourd’hui, tout Port-Fanal ne parle que de ça : « ${RESSOURCE[mode].nom} » ! Les clients en donnent jusqu’à moitié plus.` };
+    }
     const b = p.bavardages;
     return { titre: p.nom, texte: b[Math.floor(Math.random() * b.length)] ?? '…' };
   }

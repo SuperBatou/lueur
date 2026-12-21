@@ -29,13 +29,17 @@ type Main =
   | { genre: 'neuf'; id: string; rot: Rot; dx: 0; dy: 0 }
   | { genre: 'meuble_neuf'; type: TypeMeubleReserve; rot: Rot; dx: 0; dy: 0 };
 
+export type OngletBoutique = 'reserve' | 'etals' | 'gazette' | 'ameliorer';
+
 export class VilleUI {
   /** La machine ou la trémie regardée (en cases du quartier). */
   piece: { x: number; y: number } | null = null;
-  onglet: 'reserve' | 'etals' | 'gazette' | 'ameliorer' = 'reserve';
+  onglet: OngletBoutique = 'reserve';
   private main: Main | null = null;
   private filtre: Famille | 'tout' = 'tout';
   private etalChoisi = -1;
+  /** L'étal devant lequel on se tient dans la salle de vente (surligné dans l'onglet des étals). */
+  private etalVu = -1;
   private message = '';
   /** Le dernier appui de pointeur sur une case de la réserve (le clic qui suit ne compte pas deux fois). */
   private appui: { x: number; y: number; t: number; pris: boolean } | null = null;
@@ -57,7 +61,17 @@ export class VilleUI {
   }
 
   /** Le panneau se ferme : ce qu'on tenait est reposé (rien ne se perd). */
-  fermer() { this.main = null; this.etalChoisi = -1; this.message = ''; }
+  fermer() { this.main = null; this.etalChoisi = -1; this.etalVu = -1; this.message = ''; }
+
+  /** Depuis la salle de vente : la Boutique s'ouvre sur un onglet, et sur un étal (vide : on choisit tout de suite son colis). */
+  ouvrirSur(onglet: OngletBoutique, etal?: number) {
+    this.onglet = onglet;
+    this.main = null;
+    this.message = '';
+    const b = this.jeu.ville.boutique();
+    this.etalVu = etal ?? -1;
+    this.etalChoisi = etal != null && b.etat.etals[etal] == null ? etal : -1;
+  }
 
   // ─── Rendu ──────────────────────────────────────────────────────────
   rendrePanneau(p: PanneauVille): string {
@@ -187,9 +201,9 @@ export class VilleUI {
       const cases = b.casesColis(c);
       const ancre = [...cases].sort((p, q) => p[1] - q[1] || p[0] - q[0])[0];
       const titre = `${RESSOURCE[c.id].nom} × ${c.n} (${FAMILLES[familleDe(c.id)].nom})${an?.raisons.length ? ` — ${an.raisons.join(', ')}` : ''} — ${an?.temps ?? '?'} s pour regarnir un étal`;
-      const souleve = this.main?.genre === 'colis' && this.main.uid === c.uid;
+      const souleve = (this.main?.genre === 'colis' && this.main.uid === c.uid) || b.enMain.has(c.uid);
       for (const [x, y] of cases) occ.set(`${x},${y}`, {
-        cle: `c${c.uid}`, couleur: FAMILLES[familleDe(c.id)].couleur, titre, souleve,
+        cle: `c${c.uid}`, couleur: FAMILLES[familleDe(c.id)].couleur, titre: b.enMain.has(c.uid) ? `${titre} — un client l’a dans les mains` : titre, souleve,
         ...(x === ancre[0] && y === ancre[1] ? { icone: c.id, nb: c.n, bonus: an?.bonus } : {}),
       });
     }
@@ -257,15 +271,16 @@ export class VilleUI {
     const montres = new Set(b.etat.etals.filter((u): u is number => u != null));
     const lignes = b.etat.etals.map((uid, k) => {
       const c = uid != null ? b.etat.colis.find((x) => x.uid === uid) : null;
+      const vu = this.etalVu === k ? ' vu' : '';
       if (!c) {
-        return `<div class="etal vide-etal"><span class="num">${k + 1}</span><span class="vide">Étal vide</span>
+        return `<div class="etal vide-etal${vu}"><span class="num">${k + 1}</span><span class="vide">Étal vide</span>
           <button data-action="v-choisir-etal" data-id="${k}" class="${this.etalChoisi === k ? 'actif' : ''}">${this.etalChoisi === k ? 'Choisis un colis ci-dessous' : 'Garnir'}</button></div>`;
       }
-      return `<div class="etal"><span class="num">${k + 1}</span>${ic(c.id)}<span><b>${echapper(RESSOURCE[c.id].nom)}</b> × ${c.n}<small>${this.indice(c.id)}</small></span>
+      return `<div class="etal${vu}"><span class="num">${k + 1}</span>${ic(c.id)}<span><b>${echapper(RESSOURCE[c.id].nom)}</b> × ${c.n}<small>${this.indice(c.id)}</small></span>
         ${this.champPrix(c.id, c.n)}
         <span class="boutons"><button data-action="v-choisir-etal" data-id="${k}">Changer</button><button data-action="v-vider-etal" data-id="${k}">Vider</button></span></div>`;
     }).join('');
-    const choix = this.etalChoisi >= 0 ? b.etat.colis.filter((c) => !montres.has(c.uid)).map((c) =>
+    const choix = this.etalChoisi >= 0 ? b.etat.colis.filter((c) => !montres.has(c.uid) && !b.enMain.has(c.uid)).map((c) =>
       `<button class="objet-sac" data-action="v-montrer" data-id="${c.uid}" title="${echapper(RESSOURCE[c.id].nom)}">${ic(c.id)}<b>${c.n}</b></button>`).join('') : '';
     return `<p class="desc">Chaque étal montre un colis de la réserve. Le client paie le prix à l’unité × le nombre du colis. Regarde sa tête : ravi, c’était trop bon marché ; fâché, trop cher. Ton carnet retient ce que tu apprends.</p>
       <div class="etals">${lignes}</div>
@@ -466,6 +481,7 @@ export class VilleUI {
     const m = this.main;
     if (!m) {
       const c = b.etat.colis.find((k) => b.casesColis(k).some(([a, d]) => a === x && d === y));
+      if (c && b.enMain.has(c.uid)) { this.message = 'Un client a ce colis dans les mains.'; this.son('boo_1', 0.25); this.rendre(); return false; }
       if (c) { this.main = { genre: 'colis', uid: c.uid, id: c.id, rot: c.rot, dx: x - c.x, dy: y - c.y }; this.son('bip_1', 0.25); this.message = ''; this.rendre(); return true; }
       const mb = b.etat.meubles.find((k) => b.casesMeuble(k).some(([a, d]) => a === x && d === y));
       if (mb) { this.main = { genre: 'meuble', uid: mb.uid, type: mb.type, rot: mb.rot, dx: x - mb.x, dy: y - mb.y }; this.son('bip_1', 0.25); this.rendre(); return true; }

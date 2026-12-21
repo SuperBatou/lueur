@@ -169,3 +169,26 @@ export const ICONE_VILLE = {
   tapis_roulant: 25,
   repartiteur: 26,
 } as const;
+
+/** Mobilier de la salle de vente : rectangles [x, y, l, h] dans public/assets/ville/boutique.png. */
+export const SALLE_BOUTIQUE = {
+  bocaux: [160, 0, 44, 30],
+  comptoir: [126, 33, 46, 16],
+  etagere_fioles: [0, 0, 28, 32],
+  etagere_vaisselle: [29, 0, 28, 32],
+  etagere_vide: [58, 0, 28, 31],
+  etal_bleu: [203, 33, 14, 13],
+  etal_rouge: [218, 33, 14, 13],
+  glace: [61, 33, 64, 24],
+  horloge: [145, 0, 14, 31],
+  plante1: [31, 33, 14, 26],
+  plante2: [46, 33, 14, 26],
+  plante3: [0, 33, 13, 27],
+  plante4: [14, 33, 16, 26],
+  reserve: [87, 0, 28, 31],
+  tapis: [205, 0, 43, 27],
+  tiroirs: [116, 0, 28, 31],
+  tonneau: [173, 33, 14, 16],
+  tonneau_eau: [188, 33, 14, 16],
+} as const;
+export type NomSalle = keyof typeof SALLE_BOUTIQUE;

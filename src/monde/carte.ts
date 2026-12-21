@@ -532,6 +532,20 @@ export function genererCarte(royaume: RoyaumeId, graine: number, etendu = false)
     clairieres.push({ passage: p, x0, y0, l: L, h: H, porte, coffre, objets: interieur });
   });
 
+  // Bourg (v1.6) : sous le Port, le chemin jusqu'à la mer et la jetée du Lumen (sans hasard : rien d'autre ne bouge).
+  // Monde ne les trace qu'une fois la cale de radoub bâtie ; aucune maisonnette ne doit s'y poser (étape 9).
+  let quaiLumen: Carte['quaiLumen'];
+  const port = royaume === 'bourg' ? chantiers.find((c) => c.id === 'port') : undefined;
+  if (port) {
+    const x0 = port.tx, x1 = port.tx + 1;
+    let y = port.ty + 1;
+    while (y < h - 3 && (estTerre(x0, y) || estTerre(x1, y))) y++;
+    const y1 = Math.min(y + 2, h - 2);
+    quaiLumen = { x0, x1, y0: port.ty + 1, mer: y, y1, bx: x1, by: y1 + 3 };
+  }
+  const surLeQuai = (x0: number, y0: number, x1: number, y1: number) =>
+    !!quaiLumen && x1 >= quaiLumen.x0 - 1 && x0 <= quaiLumen.x1 + 1 && y1 >= quaiLumen.y0 && y0 <= quaiLumen.y1;
+
   // 9. Maisonnettes des habitants actifs (graine à part ; on libère leur terrain comme pour les clairières).
   const maisons: Carte['maisons'] = [];
   for (const p of PNJS.filter((x) => x.actif && x.royaume === royaume && x.maison !== undefined)) {
@@ -558,7 +572,16 @@ export function genererCarte(royaume: RoyaumeId, graine: number, etendu = false)
     }
     if (!places.length) continue;
     places.sort((a, b) => a.d - b.d);
-    const { x0, y0 } = places[Math.floor(rp.suivant() * Math.min(5, places.length))];
+    // Le chemin du Lumen reste libre : seule une maisonnette tirée dessus est reposée ailleurs (les autres ne bougent pas).
+    const tirage = rp.suivant();
+    const gene = (c: { x0: number; y0: number }) => surLeQuai(c.x0 - M, c.y0 - M, c.x0 + W + M - 1, c.y0 + H + M - 1);
+    let choix = places[Math.floor(tirage * Math.min(5, places.length))];
+    if (gene(choix)) {
+      const permises = places.filter((c) => !gene(c));
+      if (!permises.length) continue;
+      choix = permises[Math.floor(tirage * Math.min(5, permises.length))];
+    }
+    const { x0, y0 } = choix;
     const dedans = (x: number, y: number) => x >= x0 - M && x < x0 + W + M && y >= y0 - M && y < y0 + H + M;
     for (let k = objets.length - 1; k >= 0; k--) {
       const o = objets[k];
@@ -644,18 +667,6 @@ export function genererCarte(royaume: RoyaumeId, graine: number, etendu = false)
     const surChemin = (tx: number, ty: number, w: number) => { for (let x = tx - Math.floor(w / 2); x < tx - Math.floor(w / 2) + w; x++) if (dans(x, ty) && chemins![i(x, ty)]) return true; return false; };
     for (let k = objets.length - 1; k >= 0; k--) if (surChemin(objets[k].tx, objets[k].ty, objets[k].gisement.sprite.largeur)) objets.splice(k, 1);
     for (let k = decors.length - 1; k >= 0; k--) if (surChemin(decors[k].tx, decors[k].ty, decors[k].decor.sprite.largeur)) decors.splice(k, 1);
-  }
-
-  // 11. Bourg (v1.6) : sous le Port, le chemin jusqu'à la mer et la jetée du Lumen (sans hasard : rien d'autre ne bouge).
-  // Monde ne les trace qu'une fois la cale de radoub bâtie.
-  let quaiLumen: Carte['quaiLumen'];
-  const port = royaume === 'bourg' ? chantiers.find((c) => c.id === 'port') : undefined;
-  if (port) {
-    const x0 = port.tx, x1 = port.tx + 1;
-    let y = port.ty + 1;
-    while (y < h - 3 && (estTerre(x0, y) || estTerre(x1, y))) y++;
-    const y1 = Math.min(y + 2, h - 2);
-    quaiLumen = { x0, x1, y0: port.ty + 1, mer: y, y1, bx: x1, by: y1 + 3 };
   }
 
   return { l, h, terre, tuiles, objets, portails, chantiers, creatures, depart: { tx: cx, ty: cy + 4 }, esprit, decors, clairieres, maisons, chemins, maisonJoueur, etang, place, glace, lac, braseros, pierres, estran, pontonMer, quaiLumen };

@@ -165,8 +165,9 @@ export class PortFanal {
     return { ok: true, uid: c.uid };
   }
 
-  /** Un colis de la réserve revient dans le sac. */
+  /** Un colis de la réserve revient dans le sac (pas celui qu'un client tient en main). */
   rendreColis(uid: number) {
+    if (this.boutique().enMain.has(uid)) return false;
     const c = this.boutique().retirerColis(uid);
     if (c) { this.jeu.ajouter(c.id, c.n); this.jeu.changer(); }
     return !!c;
@@ -212,15 +213,27 @@ export class PortFanal {
   clientsJournee() { return Math.max(3, Math.round(this.boutique().clientsDuJour() * this.attraitBoutique())); }
   dureeJournee() { return JOURNEE.duree; }
 
-  /** La journée finie : on encaisse, on garde les records. */
+  /** Un client paie au comptoir : les sous vont tout de suite dans le sac (la vente est déjà comptée par Boutique.vendreColis). */
+  encaisser(total: number, pourboire: number) {
+    this.etat.boutique.stats.pourboires += pourboire;
+    if (total + pourboire > 0) this.jeu.ajouter('sou', total + pourboire, 'autre');
+    else this.jeu.changer();
+  }
+
+  /** Un chapardeur a passé la porte avec un colis : il est perdu. */
+  perdreColis(uid: number) {
+    if (!this.boutique().retirerColis(uid)) return false;
+    this.etat.boutique.stats.voleurs++;
+    this.jeu.changer();
+    return true;
+  }
+
+  /** La journée finie : les sous sont déjà encaissés, client par client ; on garde les records. */
   cloturerJournee(b: BilanJournee) {
     const s = this.etat.boutique.stats;
     s.journees++;
-    s.pourboires += b.pourboires;
-    s.voleurs += b.voleurs;
     const total = b.recette + b.pourboires;
     if (total > (s.recordJour ?? 0)) s.recordJour = total;
-    if (total > 0) this.jeu.ajouter('sou', total, 'autre');
     this.jeu.changer();
   }
 

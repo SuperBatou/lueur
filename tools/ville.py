@@ -490,6 +490,41 @@ PASSANTS = ['Villager 01', 'Villager 02a', 'Villager 04', 'Villager 05a', 'Villa
 TANUKI = 'Tanuki/TanukiGrey'
 
 
+# ─── La salle de vente de la Boutique (src/monde/Boutique.ts) ──────────────────────────────────
+MK1 = EXT + 'Marketplace/Mkt_Obj_01.png'
+IO1 = 'solaria-int/RPG_Maker_16px/Interiors/Int_Obj_01.png'
+IO2 = 'solaria-int/RPG_Maker_16px/Interiors/Int_Obj_02.png'
+IO3 = 'solaria-int/RPG_Maker_16px/Interiors/Int_Obj_03.png'
+
+
+def salle_boutique() -> dict[str, tuple[int, int, int, int]]:
+    """Comptoir, étals, réserve et décor de la salle : planche ville/boutique.png, rangée comme objets.png."""
+    m = {
+        'comptoir': coupe(MK1, 32, 224, 48, 16),
+        'etal_rouge': coupe(MK1, 128, 176, 16, 16),
+        'etal_bleu': coupe(MK1, 128, 208, 16, 16),
+        'etagere_vide': coupe(MK1, 144, 0, 32, 32),
+        'bocaux': coupe(MK1, 208, 0, 48, 32),
+        'glace': coupe(MK1, 128, 64, 64, 32),
+        'reserve': coupe(IO1, 80, 224, 32, 32),
+        'tiroirs': coupe(IO1, 16, 224, 32, 32),
+        'etagere_fioles': coupe(IO1, 176, 32, 32, 32),
+        'etagere_vaisselle': coupe(IO1, 224, 32, 32, 32),
+        'tonneau': coupe(IO1, 96, 128, 16, 16),
+        'tonneau_eau': coupe(IO1, 112, 144, 16, 16),
+        'horloge': coupe(IO2, 128, 32, 16, 32),
+        'tapis': coupe(IO3, 0, 176, 48, 32),
+    }
+    for k in range(4):
+        m[f'plante{k + 1}'] = coupe(IO2, 144 + 16 * k, 64, 16, 32)
+    pos, hauteur = ranger({n: im.size for n, im in m.items()}, 256)
+    planche = Image.new('RGBA', (256, hauteur))
+    for n, (x, y, _, _) in pos.items():
+        planche.paste(m[n], (x, y))
+    planche.save(SORTIE / 'boutique.png')
+    return pos
+
+
 def passants() -> list[str]:
     noms = PASSANTS + [TANUKI]
     planche = Image.new('RGBA', (64 * len(noms), 128))
@@ -595,6 +630,7 @@ def main() -> None:
     gens = passants()
     leo()
     ico = icones()
+    salle = salle_boutique()
     MODULE.write_text(
         '// Généré par tools/ville.py : ne pas modifier à la main.\n'
         '// Rectangles [x, y, l, h] des sprites de Port-Fanal dans public/assets/ville/objets.png.\n'
@@ -612,10 +648,13 @@ def main() -> None:
         ' * bas, droite, gauche, haut), côte à côte. Le dernier est le tanuki des toits. */\n'
         f"export const PASSANTS_VILLE = {gens!r} as const;\n".replace("'", "'")
         + '\n/** Icônes de public/assets/icones/ville.png (16 colonnes de 32 px). */\n'
-        + ts_dict('ICONE_VILLE', ico),
+        + ts_dict('ICONE_VILLE', ico)
+        + '\n/** Mobilier de la salle de vente : rectangles [x, y, l, h] dans public/assets/ville/boutique.png. */\n'
+        + ts_dict('SALLE_BOUTIQUE', {n: list(v) for n, v in sorted(salle.items())})
+        + 'export type NomSalle = keyof typeof SALLE_BOUTIQUE;\n',
         encoding='utf-8')
     print(f"objets.png : {len(pos)} sprites (512 × {hauteur}), sol : {len(sol)} tuiles, usine : {len(pieces)} cases, "
-          f"{len(gens)} passants, {len(ico)} icônes")
+          f"{len(gens)} passants, {len(ico)} icônes, {len(salle)} meubles de boutique")
 
 
 if __name__ == '__main__':

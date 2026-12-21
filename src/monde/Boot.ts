@@ -77,6 +77,7 @@ export class Boot extends Phaser.Scene {
     for (const s of ['poissons', 'petits', 'moyens']) this.load.spritesheet(`ocean_${s}`, `${A}ocean/${s}.png`, { frameWidth: 16, frameHeight: 16 });
     // Port-Fanal (v1.6) : planches dérivées par tools/ville.py (World of Solaria, Penzilla, Time Fantasy).
     this.load.image('ville_objets', A + 'ville/objets.png');
+    this.load.image('ville_boutique', A + 'ville/boutique.png');
     for (const s of ['sol', 'trottoir', 'herbe', 'atelier', 'eau', 'passants']) this.load.spritesheet(`ville_${s}`, `${A}ville/${s}.png`, { frameWidth: 16, frameHeight: 16 });
     this.load.spritesheet('ville_usine', A + 'ville/usine.png', { frameWidth: 16, frameHeight: 32 });
     // Les Songes : sol et Ombres du 16x16 DungeonTileset II de 0x72 (CC0).

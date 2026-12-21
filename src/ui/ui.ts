@@ -34,7 +34,8 @@ import { entrees } from '../entrees.ts';
 import { NavigationManette } from './navigation.ts';
 import { Tactile, pleinEcran, pleinEcranPossible, type PreferenceTactile } from './tactile.ts';
 import { adapterInvite, adapterTexte, geste, glyphe, nomBouton, touche } from './touches.ts';
-import { VilleUI, estPanneauVille, type PanneauVille } from './ville-ui.ts';
+import { VilleUI, estPanneauVille, type OngletBoutique, type PanneauVille } from './ville-ui.ts';
+import { OBJETS_VILLE } from '../data/ville-planche.ts';
 
 type Panneau = 'sac' | 'carnet' | 'quetes' | 'codex' | 'profil' | 'songes' | 'atelier' | 'runier' | 'abysse' | 'offrandes' | 'options' | 'echoppe' | 'maison' | 'pecheur' | 'mines' | 'moulin' | `chantier:${string}`
   | PanneauVille;
@@ -238,8 +239,9 @@ export class UI implements Interface {
   ouvrirEchoppe() { this.ouvrir('echoppe'); }
   ouvrirMoulin() { this.jeu.majAutomates(); this.ouvrir('moulin'); }
   /** Port-Fanal (v1.6) : le tableau des Ateliers, une machine ou une trémie (en cases du quartier), la Boutique, le Bazar. */
-  ouvrirVille(p: PanneauVille, o?: { x: number; y: number }) {
-    if (p === 'machine' || p === 'tremie') this.villeUI.piece = o ?? null;
+  ouvrirVille(p: PanneauVille, o?: { x: number; y: number } | { onglet: OngletBoutique; etal?: number }) {
+    if (p === 'machine' || p === 'tremie') this.villeUI.piece = o && 'x' in o ? o : null;
+    if (p === 'boutique' && o && 'onglet' in o) this.villeUI.ouvrirSur(o.onglet, o.etal);
     this.ouvrir(p);
   }
   /** La traversée du Lumen : l'écran s'assombrit, deux lignes passent, un petit bateau file sur les vagues. */
@@ -251,6 +253,10 @@ export class UI implements Interface {
     el.id = 'traversee';
     el.innerHTML = `<div class="mer"><div class="bateau"></div></div>${lignes.map((l, k) => `<p style="animation-delay:${0.25 + k * 1.1}s">${echapper(l)}</p>`).join('')}`;
     el.style.setProperty('--duree', `${duree}ms`);
+    // Le Lumen est pris dans la planche des objets de la ville, là où tools/ville.py l'a rangé.
+    const [lx, ly, ll, lh] = OBJETS_VILLE.lumen;
+    const bateau = el.querySelector<HTMLElement>('.bateau')!;
+    Object.assign(bateau.style, { backgroundPosition: `-${lx}px -${ly}px`, width: `${ll}px`, height: `${lh}px` });
     document.body.appendChild(el);
     this.son('flute_2', 0.5);
     await new Promise<void>((r) => setTimeout(r, duree));
@@ -411,18 +417,29 @@ export class UI implements Interface {
       const nom = x.id === 'inspiration' ? 'Inspiration (+50 % XP)' : RESSOURCE[x.id]?.nom ?? x.id;
       return `<span class="effet" title="${echapper(nom)}">${ic(x.id === 'inspiration' ? 'inspiration' : x.id)}${min} min</span>`;
     }).join('');
+    // À Port-Fanal, la jauge est celle de la ville (ses chantiers à elle) et les sous s'affichent.
+    const enVille = e.royaume === 'ville';
+    const jaugeLueur = enVille
+      ? `<div class="jauge" title="Chaque étape de chantier terminée à Port-Fanal rallume la ville">
+        <label>${ic('eclat')} Lueur de Port-Fanal <b>${pct(j.lueurVille())}</b></label>${barre(j.lueurVille(), 'or')}
+      </div>`
+      : `<div class="jauge" title="Chaque étape de chantier terminée rallume la Lueur du Bourg">
+        <label>${ic('eclat')} Lueur du Bourg <b>${pct(j.lueur())}</b></label>${barre(j.lueur(), 'or')}
+      </div>`;
     $('#hud-gauche').innerHTML = `
       <div class="royaume" style="--c:${roy.couleur}">${echapper(roy.nom)}</div>
-      <div class="jauge" title="Chaque étape de chantier terminée rallume la Lueur du Bourg">
-        <label>${ic('eclat')} Lueur du Bourg <b>${pct(j.lueur())}</b></label>${barre(j.lueur(), 'or')}
-      </div>
+      ${jaugeLueur}
       <div class="jauge" title="Le souffle sert à apaiser les créatures. Il se régénère tout seul.">
         <label>${ic('souffle')} Souffle <b>${Math.floor(e.souffle)} / ${j.souffleMax()}</b></label>${barre(e.souffle / j.souffleMax(), 'bleu')}
       </div>
-      <div class="ligne">${ic('eclat')} <b>${j.a('eclat')}</b> éclats ${effets}</div>`;
+      <div class="ligne">${ic('eclat')} <b>${j.a('eclat')}</b> éclats${enVille || j.a('sou') ? ` · ${ic('sou')} <b>${j.a('sou')}</b> sous` : ''} ${effets}</div>`;
 
     const q = j.principale();
     const p = j.progresPrincipale();
+    // Le fil de Port-Fanal, une seconde histoire, a sa propre carte (sous celle de Mira).
+    const qv = j.filVilleOuvert() && !j.filVilleFini() ? j.queteVille() : null;
+    const pv = j.progresVille();
+    const carteVille = qv ? `<div class="carte-hud ville"><h4>${ic('sou')} ${echapper(qv.titre)}</h4><p>${echapper(qv.objectif)}</p>${this.detailHabitant(qv.condition) || barre(pv.fait / pv.total, 'or')}</div>` : '';
     const quetes = e.journee.quetes.map((x) => `
       <li class="${x.reclamee ? 'fait' : x.progres >= x.cible ? 'pret' : ''}">
         <span>${x.reclamee ? '✓' : x.progres >= x.cible ? '!' : '•'}</span>${echapper(x.titre)} <b>${x.progres}/${x.cible}</b></li>`).join('');
@@ -443,7 +460,7 @@ export class UI implements Interface {
     }).join('');
     $('#hud-droite').innerHTML = `
       ${q ? `<div class="carte-hud"><h4>${ic('quete')} ${echapper(q.titre)}</h4><p>${echapper(q.objectif)}</p>${this.detailHabitant(q.condition) || barre(p.fait / p.total, 'vert')}</div>` : ''}
-      ${epinglees}${recettes}
+      ${carteVille}${epinglees}${recettes}
       <div class="carte-hud"><h4>${ic('serie')} Quêtes du jour <span class="flamme" title="Flamme du Foyer : jours d’affilée">${e.serie.jours} j</span></h4><ul>${quetes}</ul></div>`;
   }
 
@@ -805,6 +822,11 @@ export class UI implements Interface {
     const principale = q ? `<section class="principale"><h3>${ic('quete')} ${echapper(q.titre)}</h3><p class="mira">« ${adapterTexte(echapper(q.texte))} »</p>
       <p><b>${echapper(q.objectif)}</b></p>${this.detailHabitant(q.condition) || `${barre(p.fait / p.total, 'vert')}<small>${p.fait}/${p.total}</small>`}</section>`
       : '<section class="principale"><p>Tu as terminé toutes les quêtes de cette version !</p></section>';
+    const qv = j.filVilleOuvert() ? j.queteVille() : null;
+    const pv = j.progresVille();
+    const ville = qv ? `<section class="principale ville"><h3>${ic('sou')} Port-Fanal : ${echapper(qv.titre)}</h3><p class="mira">« ${adapterTexte(echapper(qv.texte))} »</p>
+      <p><b>${echapper(qv.objectif)}</b></p>${this.detailHabitant(qv.condition) || `${barre(pv.fait / pv.total, 'or')}<small>${pv.fait}/${pv.total}</small>`}</section>`
+      : j.filVilleOuvert() && j.filVilleFini() ? '<section class="principale ville"><p>Port-Fanal brille de nouveau : son histoire est finie, ses Ateliers et sa Boutique continuent.</p></section>' : '';
     // Récompense d'une quête du jour (le Collier des Cerisiers ajoute un éclat) ; le Dé du destin en relance une par jour.
     const gain = 3 + j.bonusRelique('quetes');
     const de = j.peutRelancer();
@@ -833,7 +855,7 @@ export class UI implements Interface {
       ${secondaires || '<p class="petit">Aucune quête en cours. Parle aux habitants du Bourg : une bulle « ! » au-dessus de leur tête veut dire qu’ils ont besoin de toi.</p>'}
       ${attendent.length ? `<p class="petit">${attendent.join(' et ')} ${attendent.length > 1 ? 'ont' : 'a'} quelque chose à te demander.</p>` : ''}
       <p class="petit">Les quêtes épinglées s’affichent à droite de l’écran (${EPINGLES_MAX} au plus).</p></section>`;
-    return `<h2>${ic('quete')} Quêtes</h2><div class="contenu">${principale}${blocSec}
+    return `<h2>${ic('quete')} Quêtes</h2><div class="contenu">${principale}${ville}${blocSec}
       <section><h3>${ic('serie')} Quêtes du jour <small>${jourLocal()}</small></h3>${jour}
       <p class="petit">${e.journee.bonusRecupere ? 'Coffre du jour récupéré ✓' : 'Termine les trois pour un coffre bonus de 5 éclats.'}</p></section>
       <section><h3>Flamme du Foyer : ${e.serie.jours} jour${e.serie.jours > 1 ? 's' : ''}</h3>

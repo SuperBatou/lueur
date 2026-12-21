@@ -63,6 +63,8 @@ export interface AnalyseReserve {
 
 export class Boutique {
   etat: EtatBoutique;
+  /** Colis qu'un client tient en ce moment (pendant une journée de vente) : ni à prendre dans la réserve, ni à montrer. Pas sauvegardé. */
+  enMain = new Set<number>();
   constructor(etat: EtatBoutique) { this.etat = etat; }
 
   dimensions() { return TAILLES_RESERVE[Math.min(this.etat.taille, TAILLES_RESERVE.length - 1)]; }
@@ -122,6 +124,7 @@ export class Boutique {
     if (k < 0) return null;
     const [c] = this.etat.colis.splice(k, 1);
     this.etat.etals = this.etat.etals.map((u) => (u === uid ? null : u));
+    this.enMain.delete(uid);
     return c;
   }
 
@@ -286,9 +289,14 @@ export class Boutique {
   /** Un client achète le colis d'un étal : renvoie le total payé (sans pourboire). Le colis quitte la réserve. */
   vendre(etal: number): { id: string; n: number; total: number } | null {
     const uid = this.etat.etals[etal];
-    const c = uid != null ? this.etat.colis.find((k) => k.uid === uid) : null;
+    return uid != null ? this.vendreColis(uid) : null;
+  }
+
+  /** Vend un colis (au prix à l'unité convenu avec le client, sinon au prix affiché) ; il quitte la réserve et son étal. */
+  vendreColis(uid: number, prixUnite?: number): { id: string; n: number; total: number } | null {
+    const c = this.etat.colis.find((k) => k.uid === uid);
     if (!c) return null;
-    const prix = this.prixDe(c.id);
+    const prix = Math.max(1, Math.round(prixUnite ?? this.prixDe(c.id)));
     const total = prix * c.n;
     this.retirerColis(c.uid);
     const s = this.etat.stats;
@@ -301,10 +309,10 @@ export class Boutique {
   prixDe(id: string) { return Math.max(1, Math.round(this.etat.prix[id] ?? valeurDe(id))); }
   fixerPrix(id: string, prix: number) { this.etat.prix[id] = Math.max(1, Math.min(99999, Math.round(prix))); }
 
-  /** Le prochain colis de la même matière à sortir de la réserve (le plus rapide à atteindre). */
-  prochainColis(id: string, analyse: AnalyseReserve): ColisPose | null {
+  /** Le prochain colis de la même matière à sortir de la réserve (le plus rapide à atteindre), hors colis déjà promis. */
+  prochainColis(id: string, analyse: AnalyseReserve, exclus?: ReadonlySet<number>): ColisPose | null {
     const montres = new Set(this.etat.etals.filter((u): u is number => u != null));
-    const candidats = this.etat.colis.filter((c) => c.id === id && !montres.has(c.uid));
+    const candidats = this.etat.colis.filter((c) => c.id === id && !montres.has(c.uid) && !this.enMain.has(c.uid) && !exclus?.has(c.uid));
     candidats.sort((a, b) => (analyse.colis.get(a.uid)?.temps ?? 99) - (analyse.colis.get(b.uid)?.temps ?? 99));
     return candidats[0] ?? null;
   }
@@ -321,7 +329,7 @@ export class Boutique {
 
   montrer(etal: number, uid: number | null) {
     if (etal < 0 || etal >= this.etat.etals.length) return false;
-    if (uid != null && !this.etat.colis.some((c) => c.uid === uid)) return false;
+    if (uid != null && (!this.etat.colis.some((c) => c.uid === uid) || this.enMain.has(uid))) return false;
     this.etat.etals = this.etat.etals.map((u, k) => (k === etal ? uid : u === uid ? null : u));
     return true;
   }
