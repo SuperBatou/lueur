@@ -2056,7 +2056,7 @@ export class Jeu {
         const total = Object.values(c.objets).reduce((s, n) => s + n, 0);
         // Une clé dont le portail est déjà ouvert compte comme possédée : ouvrir le portail la consomme,
         // et si on l'a fait avant que la quête ne soit active, la quête restait bloquée pour toujours.
-        const fait = Object.entries(c.objets).reduce((s, [id, n]) => s + Math.min(n, this.portailDejaOuvert(id) ? n : this.a(id)), 0);
+        const fait = Object.entries(c.objets).reduce((s, [id, n]) => s + Math.min(n, this.portailDejaOuvert(id) ? n : this.aEu(id)), 0);
         return { fait, total };
       }
       case 'chantier': return { fait: Math.min(c.etape, this.chantier(c.chantier).etape), total: c.etape };
@@ -2078,6 +2078,33 @@ export class Jeu {
       case 'secondaire': return { fait: this.etat.secondaires[c.quete]?.etat === 'rendue' ? 1 : 0, total: 1 };
       case 'victoire': return { fait: (this.etat.songes.parSonge[c.songe as SongeId]?.victoires ?? 0) > 0 ? 1 : 0, total: 1 };
     }
+  }
+
+  /**
+   * Ce qu'on a eu d'un objet : ce qu'il reste dans le sac, plus ce qui a déjà servi dans une fabrication
+   * ou un chantier. Une quête « posséder » ne reste donc pas bloquée si on a déjà utilisé les objets
+   * avant qu'elle soit active (charbon et cuivre donnés à la Forge, pioche fondue dans une meilleure…).
+   */
+  aEu(id: string): number {
+    let n = this.a(id);
+    for (const r of RECETTES) {
+      const fois = this.etat.stats.fabriques[r.id] ?? 0;
+      if (fois && r.entrees[id]) n += fois * r.entrees[id];
+    }
+    for (const c of CHANTIERS) {
+      const ch = this.etat.chantiers[c.id];
+      if (!ch) continue;
+      n += ch.depot[id] ?? 0;
+      for (const e of c.etapes.slice(0, ch.etape)) n += e.cout[id] ?? 0;
+    }
+    return n;
+  }
+
+  /** Revérifie la quête principale (au chargement d'une scène) : une quête déjà remplie se valide seule. */
+  verifierQuetes() {
+    const avant = this.etat.principale;
+    this.verifierPrincipale();
+    if (this.etat.principale !== avant) this.changer();
   }
 
   private verifEnCours = false;

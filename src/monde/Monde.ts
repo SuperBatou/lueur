@@ -338,6 +338,8 @@ export class Monde extends Phaser.Scene {
     jouerMusique(this, def.musique);
     if (this.interieur) this.time.delayedCall(400, () => ctx.ui.message('Chez toi. Pose tes meubles depuis le sac ; le paillasson ouvre les plans de la maison.'));
     ctx.ui.apparition();
+    // Une quête principale déjà remplie (par exemple avant une mise à jour) se valide dès le chargement.
+    this.time.delayedCall(600, () => ctx.jeu.verifierQuetes());
     // Le Grand Phare vient d'être rallumé : la fin de l'histoire, une seule fois.
     if (this.royaume === 'bourg' && !this.interieur && jeu.histoireFinie() && !jeu.etat.fin) this.jouerFinale();
     // Messages laissés par une mise à niveau de la sauvegarde.

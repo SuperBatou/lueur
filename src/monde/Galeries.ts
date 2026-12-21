@@ -183,6 +183,8 @@ export class Galeries extends Phaser.Scene {
     ecouterNiveaux(this, () => this.joueur);
     jouerMusique(this, def.musique);
     ctx.ui.apparition();
+    // Une quête principale déjà remplie (par exemple avant une mise à jour) se valide dès le chargement.
+    this.time.delayedCall(600, () => ctx.jeu.verifierQuetes());
   }
 
   // ─── Décor de roche ─────────────────────────────────────────────────
