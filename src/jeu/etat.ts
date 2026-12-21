@@ -42,11 +42,13 @@ export interface EtatSecondaire { etat: 'active' | 'rendue'; progres: number; /*
 
 /** Port-Fanal (v1.6) : ce qui n'est ni les Ateliers ni la Boutique. */
 export interface EtatVille {
+  fil: number;                                         // le fil de Port-Fanal : index dans QUETES_VILLE (src/data/quetes.ts)
+  annonce: boolean;                                    // Mira a déjà parlé du Lumen (sauvegardes d'avant la v1.6)
   kit: boolean;                                        // Margot a donné de quoi démarrer les Ateliers
   bazar: { jour: string; achats: Record<string, number> }; // achats du jour au Bazar du Marché couvert
   courrier: { tournees: number; record: number; jour: string; duJour: number; sous: number }; // tournées de Cocotte
 }
-export const villeVide = (): EtatVille => ({ kit: false, bazar: { jour: '', achats: {} }, courrier: { tournees: 0, record: 0, jour: '', duJour: 0, sous: 0 } });
+export const villeVide = (): EtatVille => ({ fil: 0, annonce: false, kit: false, bazar: { jour: '', achats: {} }, courrier: { tournees: 0, record: 0, jour: '', duJour: 0, sous: 0 } });
 
 export interface EtatSonges {
   equipe: Record<Emplacement, string | null>;

@@ -1,6 +1,7 @@
 // Ta maison, dans le Bourg : on l'agrandit niveau par niveau, puis on la décore (meubles, murs, sols).
 // Le Confort (somme du charme des meubles posés dedans, 3 exemplaires au plus par meuble) donne des bonus permanents.
 import type { Condition } from './types.ts';
+import { OBJETS_VILLE, type NomVille } from './ville-planche.ts';
 
 /** Bâtiment vu de dehors : planche Solaria et rectangle en pixels. */
 /** `pied` : pixels du bas de l'image (perron, marches) qui dépassent devant la ligne des murs. */
@@ -89,4 +90,6 @@ export const VUES_HABITANTS: VueMaison[] = [
   { cle: 'solaria_maisons1', px: [144, 137, 80, 103] },
   { cle: 'solaria_maisons6', px: [144, 144, 80, 86] },
   { cle: 'solaria_maisons2', px: [0, 135, 112, 105] },
+  // Port-Fanal (v1.6) : 10 maison bleue (Margot), 11 maison rouge (Hortense), 12 la Poste (Cocotte), 13 le Café (Léo).
+  ...(['maison_bleue', 'maison_rouge', 'poste', 'cafe'] as NomVille[]).map((n) => ({ cle: 'ville_objets', px: [...OBJETS_VILLE[n]] as [number, number, number, number] })),
 ];

@@ -18,10 +18,10 @@ import {
 } from '../data/songes.ts';
 import { ANNEAUX, ETOILE, VOISINS, coutEtoile, type Anneau, type EffetEtoile } from '../data/constellation.ts';
 import {
-  METIERS, MODELES_JOURNALIERS, NIVEAU_MAX, PALIERS_SERIE, QUETES_PRINCIPALES,
+  DEBUT_FIL_VILLE, METIERS, MODELES_JOURNALIERS, NIVEAU_MAX, PALIERS_SERIE, QUETES_PRINCIPALES, QUETES_VILLE,
   RECOMPENSE_QUETE, RECOMPENSE_TOUTES, xpPourNiveau,
 } from '../data/quetes.ts';
-import type { Chantier, Condition, Creature, Gisement, MetierId, ModeleQuete, Passage, Recette, Ressource, RoyaumeId } from '../data/types.ts';
+import type { Chantier, Condition, Creature, Gisement, MetierId, ModeleQuete, Passage, QuetePrincipale, Recette, Ressource, RoyaumeId } from '../data/types.ts';
 import { CLE_SAUVEGARDE, chargerEtat, etatInitial, sauverEtat, type Etat, type Offrande, type QueteJour } from './etat.ts';
 import { maitrise, type Maitrise } from '../data/maitrise.ts';
 import { DECORATION, NIVEAUX_MAISON, PALIERS_CONFORT } from '../data/maison.ts';
@@ -104,6 +104,12 @@ export class Jeu {
     const e = this.etat as Etat & { rendu?: number };
     if (e.rendu) this.aAnnoncer.push(`La Constellation a grandi : tes anciennes étoiles se sont éteintes et t’ont rendu ${e.rendu} poussières de songe. Pose une Lunette des songes pour allumer le nouveau ciel.`);
     delete e.rendu;
+    // v1.6 : une partie où les voiles d'Élise sont déjà arrivées découvre le fil de Port-Fanal au premier chargement.
+    if (this.filVilleOuvert() && !this.etat.ville.annonce) {
+      this.etat.ville.annonce = true;
+      const q = this.queteVille();
+      if (q && this.etat.ville.fil === 0) this.aAnnoncer.push(q.texte);
+    }
     this.preparerJournee();
   }
 
@@ -2098,8 +2104,20 @@ export class Jeu {
 
   progresPrincipale(): { fait: number; total: number } {
     const q = this.principale();
-    if (!q) return { fait: 1, total: 1 };
-    const c = q.condition;
+    return q ? this.progresCondition(q.condition) : { fait: 1, total: 1 };
+  }
+
+  // ─── Le fil de Port-Fanal (v1.6) : une seconde histoire, ouverte dès l'arrivée des voiles d'Élise ───
+  filVilleOuvert() { return this.principaleFaite(DEBUT_FIL_VILLE); }
+  queteVille(): QuetePrincipale | null { return this.filVilleOuvert() ? QUETES_VILLE[this.etat.ville.fil] ?? null : null; }
+  progresVille(): { fait: number; total: number } {
+    const q = this.queteVille();
+    return q ? this.progresCondition(q.condition) : { fait: 1, total: 1 };
+  }
+  /** Le fil de Port-Fanal est-il arrivé au bout ? */
+  filVilleFini() { return this.etat.ville.fil >= QUETES_VILLE.length; }
+
+  private progresCondition(c: QuetePrincipale['condition']): { fait: number; total: number } {
     switch (c.type) {
       case 'posseder': {
         const total = Object.values(c.objets).reduce((s, n) => s + n, 0);
@@ -2153,9 +2171,9 @@ export class Jeu {
 
   /** Revérifie la quête principale (au chargement d'une scène) : une quête déjà remplie se valide seule. */
   verifierQuetes() {
-    const avant = this.etat.principale;
+    const avant = this.etat.principale, fil = this.etat.ville.fil;
     this.verifierPrincipale();
-    if (this.etat.principale !== avant) this.changer();
+    if (this.etat.principale !== avant || this.etat.ville.fil !== fil) this.changer();
   }
 
   private verifEnCours = false;
@@ -2166,7 +2184,8 @@ export class Jeu {
       let q;
       while ((q = this.principale())) {
         const p = this.progresPrincipale();
-        if (p.fait < p.total) return;
+        if (p.fait < p.total) break;
+        const fil = this.queteVille();
         this.etat.principale++;
         this.bus.emit('toast', { texte: `Quête accomplie : ${q.titre}`, type: 'principale' });
         this.bus.emit('son', 'bing_1');
@@ -2175,6 +2194,24 @@ export class Jeu {
         this.bus.emit('dialogue', suivante
           ? { texte: suivante.texte, titre: suivante.titre }
           : { texte: 'La Lueur brille de nouveau sur tous les royaumes. L’histoire est finie, mais le monde continue : restaure ce qui reste, remplis le Codex, allume tout le ciel et garde ta Flamme allumée !', titre: 'Merci, Allumeur' });
+        // Les voiles d'Élise viennent d'arriver : le fil de Port-Fanal s'ouvre, Mira en parle aussitôt.
+        if (!fil && this.queteVille()) {
+          this.etat.ville.annonce = true;
+          this.bus.emit('dialogue', { titre: this.queteVille()!.titre, texte: this.queteVille()!.texte });
+        }
+      }
+      // Le fil de Port-Fanal avance de son côté.
+      while ((q = this.queteVille())) {
+        const p = this.progresVille();
+        if (p.fait < p.total) break;
+        this.etat.ville.fil++;
+        this.bus.emit('toast', { texte: `Port-Fanal : ${q.titre}`, type: 'principale' });
+        this.bus.emit('son', 'bing_1');
+        this.donner(q.recompense, 'quete');
+        const suivante = this.queteVille();
+        this.bus.emit('dialogue', suivante
+          ? { texte: suivante.texte, titre: suivante.titre }
+          : { texte: 'Port-Fanal brille de nouveau. Ses habitants reviennent, ses usines ronronnent, et le Lumen fait la navette chaque jour. La Lueur a traversé la mer, Allumeur.', titre: 'La ville rallumée' });
       }
     } finally {
       this.verifEnCours = false;

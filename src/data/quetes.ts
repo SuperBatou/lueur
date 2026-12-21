@@ -431,3 +431,76 @@ export const QUETES_PRINCIPALES: QuetePrincipale[] = [
     condition: { type: 'secondaire', quete: 'anselme_sommeil' }, recompense: { eclat: 40, fragment_runique: 3 },
   },
 ];
+
+// ─── Le fil de Port-Fanal (v1.6) : une seconde histoire, à côté de la principale ──
+// Elle s'ouvre dès que les voiles d'Élise sont arrivées (quête « voiles ») : pas besoin d'avoir fini l'histoire
+// du Bourg pour rebâtir le Port, renflouer le Lumen et rallumer la ville. Le HUD la montre sous la quête principale.
+export const DEBUT_FIL_VILLE = 'voiles';
+export const QUETES_VILLE: QuetePrincipale[] = [
+  {
+    id: 'cale_radoub', titre: 'Le Lumen',
+    texte: 'Le Capitaine Bigorneau a remonté le sentier jusqu’au Foyer, casquette à la main. Sur le sable du Rivage dort le Lumen, la vieille navette qui reliait le Bourg à Port-Fanal avant la longue nuit. Sa quille est saine, jure-t-il. Avec une cale de radoub au Port, on pourrait le remorquer à la grande marée… et le réparer.',
+    objectif: 'Bâtir la cale de radoub (chantier du Port, étape 3)',
+    condition: { type: 'chantier', chantier: 'port', etape: 3 }, recompense: { eclat: 20 },
+  },
+  {
+    id: 'lumen', titre: 'Le Lumen renfloué',
+    texte: 'L’épave est sur la cale, au bout de la jetée du Port ! Il lui faut des planches, de la toile pour la voile, du baume pour calfater et des lanternes pour la nuit. Une fois à flot, le Lumen fera la navette aussi souvent que tu voudras : un aller, un retour, et encore un aller.',
+    objectif: 'Renflouer le Lumen (chantier du Port, étape 4)',
+    condition: { type: 'chantier', chantier: 'port', etape: 4 }, recompense: { eclat: 25 },
+  },
+  {
+    id: 'port_fanal', titre: 'Cap sur Port-Fanal',
+    texte: 'Le Lumen t’attend au bout de la jetée, sous le Port. De l’autre côté de la mer, il y a Port-Fanal, la ville d’où venait la famille d’Élise : des rues pavées, des usines, des réverbères éteints depuis la longue nuit. Va voir. Et reviens quand tu veux : le Lumen ne s’échouera plus.',
+    objectif: 'Embarquer sur le Lumen, au bout de la jetée du Port',
+    condition: { type: 'visiter', royaume: 'ville' }, recompense: { eclat: 10, sou: 50 },
+  },
+  {
+    id: 'base_quai', titre: 'Une base sur le quai',
+    texte: 'Port-Fanal ! Des rues droites, des immeubles, et personne… à part les tanukis sur les toits. Sur le quai, à gauche de la jetée, un grand entrepôt de briques attend qu’on le déblaie : ce sera ta base ici. De la ferraille de la Casse, des planches et des pierres taillées du Bourg, et sa Fonderie se rallumera.',
+    objectif: 'Déblayer l’Entrepôt du quai',
+    condition: { type: 'chantier', chantier: 'entrepot', etape: 1 }, recompense: { eclat: 15, sou: 100 },
+  },
+  {
+    id: 'atelier_meca', titre: 'L’atelier mécanique',
+    texte: 'La Fonderie cuit l’argile des berges en briques, le calcaire des quais en chaux, et la ferraille en acier (avec un peu de charbon). Avec ça, l’Entrepôt peut accueillir un atelier mécanique : engrenages, câbles, moteurs… et toutes les pièces des Ateliers de la ville.',
+    objectif: 'Monter l’atelier mécanique de l’Entrepôt',
+    condition: { type: 'chantier', chantier: 'entrepot', etape: 2 }, recompense: { eclat: 20, sou: 150 },
+  },
+  {
+    id: 'ateliers_rouverts', titre: 'Le quartier des Ateliers',
+    texte: 'Margot, la mécanicienne de la maison bleue, n’en dort plus : derrière la grille du quartier des Ateliers, à l’est, des filons attendent des foreuses depuis la longue nuit. Rouvre le Bureau des Ateliers, et elle t’offrira de quoi monter ta première chaîne.',
+    objectif: 'Rouvrir le Bureau des Ateliers',
+    condition: { type: 'chantier', chantier: 'ateliers', etape: 1 }, recompense: { eclat: 25, sou: 200 },
+  },
+  {
+    id: 'premiere_chaine', titre: 'Une première chaîne',
+    texte: 'Une foreuse sur la glaisière, des tapis jusqu’au four, un tapis du four jusqu’à une caisse de quai… et laisse faire. Devant le Bureau, E ouvre le plan des Ateliers : choisis une pièce, tourne-la, pose-la. Tout tourne même quand tu es au Bourg.',
+    objectif: 'Faire arriver 20 briques dans une caisse des Ateliers',
+    condition: { type: 'usine', ressource: 'brique', n: 20 }, recompense: { eclat: 20, tapis_roulant: 6 },
+  },
+  {
+    id: 'boutique_ouverte', titre: 'La boutique de la Grand-Place',
+    texte: 'Sur la Grand-Place, la vieille boutique a gardé sa vitrine. Hortense, qui la tenait autrefois, rêve de la voir rouverte. Tout ce que tu fabriques ou trouves pourra s’y vendre contre des sous, et les sous font tourner la ville.',
+    objectif: 'Rouvrir la vitrine de la Boutique',
+    condition: { type: 'chantier', chantier: 'boutique', etape: 1 }, recompense: { eclat: 20, sou: 100 },
+  },
+  {
+    id: 'premieres_ventes', titre: 'Le sens du commerce',
+    texte: 'Range tes colis dans la réserve comme dans un sac bien fait : ce qui se touche se met en valeur. Garnis les étals, fixe tes prix, puis ouvre la porte. Et regarde bien les clients : ravis, tu vends trop bas ; fâchés, trop haut.',
+    objectif: 'Vendre 10 colis à la Boutique',
+    condition: { type: 'ventes', n: 10 }, recompense: { eclat: 20, sou: 150 },
+  },
+  {
+    id: 'marche_couvert', titre: 'Le Marché couvert',
+    texte: 'Les marchands n’attendent qu’un toit pour revenir. Une charpente de fer sur le Marché couvert, et le Bazar rouvrira : charbon, sable, minerais et curiosités, contre des sous. Et ses clients passeront par ta Boutique.',
+    objectif: 'Monter la charpente du Marché couvert',
+    condition: { type: 'chantier', chantier: 'marche', etape: 1 }, recompense: { eclat: 25, sou: 200 },
+  },
+  {
+    id: 'ville_rallumee', titre: 'Rallumer Port-Fanal',
+    texte: 'Il reste la Centrale, au nord-est. Des turbines, des kilomètres de câbles, des centaines d’ampoules : tout ce que tes Ateliers savent faire. Quand elle tournera, les réverbères de Port-Fanal se rallumeront, et la Lueur aura traversé la mer.',
+    objectif: 'Rallumer Port-Fanal (la Centrale, étape 3)',
+    condition: { type: 'chantier', chantier: 'centrale', etape: 3 }, recompense: { eclat: 80, fragment_runique: 3, sou: 1000 },
+  },
+];
