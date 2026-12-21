@@ -16,7 +16,7 @@ import { CielUI } from './ciel-ui.ts';
 import { METIERS, PALIERS_SERIE, QUETES_PRINCIPALES, xpPourNiveau } from '../data/quetes.ts';
 import { RECETTE, RECETTES, STATIONS } from '../data/recettes.ts';
 import { RESSOURCE, RESSOURCES } from '../data/ressources.ts';
-import type { Categorie, MetierId, StationId } from '../data/types.ts';
+import type { Categorie, MetierId, QuetePrincipale, StationId } from '../data/types.ts';
 import { NIVEAUX_ZOOM, type Offrande } from '../jeu/etat.ts';
 import { OBJETS_UNIQUES, OFFRANDES_RECOMPENSEES_PAR_JOUR, type Jeu } from '../jeu/jeu.ts';
 import { jourLocal } from '../jeu/outils.ts';
@@ -442,7 +442,7 @@ export class UI implements Interface {
       return `<div class="carte-hud recette-hud ${ok ? 'pret' : ''}"><h4>${ic(r.produit)} ${echapper(RESSOURCE[r.produit].nom)}${ok ? ' <small>prête !</small>' : ''}</h4><ul>${lignes}</ul></div>`;
     }).join('');
     $('#hud-droite').innerHTML = `
-      ${q ? `<div class="carte-hud"><h4>${ic('quete')} ${echapper(q.titre)}</h4><p>${echapper(q.objectif)}</p>${barre(p.fait / p.total, 'vert')}</div>` : ''}
+      ${q ? `<div class="carte-hud"><h4>${ic('quete')} ${echapper(q.titre)}</h4><p>${echapper(q.objectif)}</p>${this.detailHabitant(q.condition) || barre(p.fait / p.total, 'vert')}</div>` : ''}
       ${epinglees}${recettes}
       <div class="carte-hud"><h4>${ic('serie')} Quêtes du jour <span class="flamme" title="Flamme du Foyer : jours d’affilée">${e.serie.jours} j</span></h4><ul>${quetes}</ul></div>`;
   }
@@ -766,13 +766,44 @@ export class UI implements Interface {
       <p class="petit">Lueur du Bourg : ${pct(j.lueur())} (${j.etapesFaites()} étapes restaurées)</p></div>`;
   }
 
+  /**
+   * Quête principale qui passe par un habitant (« Aider Élise… ») : on montre ce qu'il demande,
+   * avec la même liste de matières que pour une recette épinglée, plutôt qu'une barre 0/1.
+   */
+  private detailHabitant(c: QuetePrincipale['condition']): string {
+    const h = this.detailHabitantBrut(c);
+    return h && `<div class="recette-hud detail-habitant">${h}</div>`;
+  }
+
+  private detailHabitantBrut(c: QuetePrincipale['condition']): string {
+    if (c.type !== 'secondaire') return '';
+    const j = this.jeu;
+    const e = j.etat;
+    const sq = QUETE_SECONDAIRE[c.quete];
+    if (!sq) return '';
+    const nom = echapper(PNJ[sq.pnj]?.nom ?? '');
+    const etat = e.secondaires[sq.id]?.etat;
+    if (etat !== 'active') return `<ul><li>${ic('carnet')}<span>Va parler à ${nom}</span></li></ul>`;
+    if (j.queteSecondaireFinie(sq)) return `<ul><li class="fait-ingr">${ic('carnet')}<span>C’est prêt : va voir ${nom} !</span></li></ul>`;
+    const o = sq.objectif;
+    if (o.type !== 'livrer') {
+      const pr = j.progresSecondaire(sq);
+      return `<p>${echapper(sq.rappel)}</p>${barre(pr.fait / pr.total, 'vert')}`;
+    }
+    const lignes = Object.entries(o.objets).map(([id, n]) => {
+      const a = j.a(id);
+      return `<li class="${a >= n ? 'fait-ingr' : ''}">${ic(id, e.decouvert[id] ? '' : 'ombre')}<span>${e.decouvert[id] ? echapper(RESSOURCE[id].nom) : '???'}</span><b>${Math.min(a, 9999)}/${n}</b></li>`;
+    }).join('');
+    return `<ul>${lignes}</ul>`;
+  }
+
   private panneauQuetes() {
     const j = this.jeu;
     const e = j.etat;
     const q = j.principale();
     const p = j.progresPrincipale();
     const principale = q ? `<section class="principale"><h3>${ic('quete')} ${echapper(q.titre)}</h3><p class="mira">« ${adapterTexte(echapper(q.texte))} »</p>
-      <p><b>${echapper(q.objectif)}</b></p>${barre(p.fait / p.total, 'vert')}<small>${p.fait}/${p.total}</small></section>`
+      <p><b>${echapper(q.objectif)}</b></p>${this.detailHabitant(q.condition) || `${barre(p.fait / p.total, 'vert')}<small>${p.fait}/${p.total}</small>`}</section>`
       : '<section class="principale"><p>Tu as terminé toutes les quêtes de cette version !</p></section>';
     // Récompense d'une quête du jour (le Collier des Cerisiers ajoute un éclat) ; le Dé du destin en relance une par jour.
     const gain = 3 + j.bonusRelique('quetes');
@@ -1511,6 +1542,9 @@ export class UI implements Interface {
       <label class="option">Sons <input type="range" min="0" max="1" step="0.05" value="${o.sons}" data-option="sons"></label>
       <label class="option">Distance de la caméra <input type="range" min="0" max="${NIVEAUX_ZOOM.length - 1}" step="1" value="${Math.max(0, NIVEAUX_ZOOM.findIndex((n) => n.valeur === (o.zoom ?? 1)))}" data-option="zoom"><b class="valeur-zoom">${NIVEAUX_ZOOM.find((n) => n.valeur === (o.zoom ?? 1))?.nom ?? 'Normale'}</b></label>
       <p class="petit">Éloigne ou rapproche la vue du jeu (dans le Bourg, les royaumes, les Mines et les Songes). L’interface garde sa taille.</p>
+      <h3>Aide</h3>
+      <div class="choix-tactile">Flèche vers l’habitant de la quête :${[true, false].map((x) => `<button data-action="fleche-quete" data-id="${x ? 'oui' : 'non'}" class="${(o.flecheQuete !== false) === x ? 'actif' : ''}">${x ? 'Affichée' : 'Masquée'}</button>`).join('')}</div>
+      <p class="petit">Quand ta quête te demande d’aller voir quelqu’un, une petite flèche au bord de l’écran montre où il se trouve.</p>
       <h3>Ton personnage</h3>
       <div class="choix-heros">${HEROS.map((h) => `<button data-action="heros" data-id="${h.id}" class="${o.heros === h.id ? 'actif' : ''}" title="${h.desc}"><img src="${h.portrait}" alt=""><span>${h.nom}</span></button>`).join('')}</div>
       <p class="petit">${HEROS_PAR_ID[o.heros ?? 'lapin'].desc} Le même héros t’accompagne partout : Bourg, royaumes, Mines et Songes.</p>
@@ -1559,6 +1593,7 @@ export class UI implements Interface {
       case 'basculer-automate': j.basculerAutomate(id); break;
       case 'ameliorer-peche': if (j.ameliorer(id as AmeliorationId)) this.toast('Papy Nénuphar règle ton matériel. Croâ !', 'canne_bois', 'info'); break;
       case 'reclamer-pecheur': { const mot = j.reclamerPecheur(this.eauPeche); if (mot) this.dialogue(EAUX[this.eauPeche].pecheur.nom, mot); break; }
+      case 'fleche-quete': j.etat.options.flecheQuete = id === 'oui'; j.sauvegarder(); this.son('bip_1', 0.4); this.rendrePanneau(); break;
       case 'heros': j.etat.options.heros = id as HerosId; j.sauvegarder(); j.bus.emit('heros'); this.son('bip_1', 0.4); this.rendrePanneau(); break;
       case 'boire': j.boire(id); break;
       case 'fabriquer': this.fabriquer(id, Number(b.dataset.n ?? 1)); break;

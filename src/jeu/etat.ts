@@ -157,7 +157,7 @@ export interface Etat {
   deplaces: Record<string, { tx: number; ty: number }>;
   /** « Bien reposé » (lit de la maison, confort 45) : une fois par jour. */
   repose: { jour: string; fin: number };
-  options: { musique: number; sons: number; zoom: number; heros: HerosId; vitesseSonge: VitesseSonge }; // zoom : multiplicateur de la vue du jeu (0,5 à 1,5) ; vitesseSonge : accéléré des Songes
+  options: { musique: number; sons: number; zoom: number; heros: HerosId; vitesseSonge: VitesseSonge; flecheQuete: boolean }; // flecheQuete : flèche vers l'habitant de la quête ; zoom : multiplicateur de la vue du jeu (0,5 à 1,5) ; vitesseSonge : accéléré des Songes
   /** Port-Fanal (v1.6) : la grille des Ateliers, la Boutique et sa réserve, le Bazar et le courrier. */
   usine: EtatUsine;
   boutique: EtatBoutique;
@@ -228,7 +228,7 @@ export function etatInitial(): Etat {
     fete: '',
     deplaces: {},
     repose: { jour: '', fin: 0 },
-    options: { musique: 0.4, sons: 0.7, zoom: 1, heros: 'lapin', vitesseSonge: 1 },
+    options: { musique: 0.4, sons: 0.7, zoom: 1, heros: 'lapin', vitesseSonge: 1, flecheQuete: true },
     usine: usineVide(),
     boutique: boutiqueVide(),
     ville: villeVide(),

@@ -34,10 +34,10 @@ HABITANTS = {
     }),
     # La runiste d'Outre-mer : cheveux violets, cape d'encre.
     "ysolde": ("zoe.png", dict(zip(ZOE["cheveux"], map(hexa, ["#b48cff", "#7d55d6", "#51359a", "#33245e"])))),
-    # La cartographe : cheveux bruns, veste verte de voyage.
-    "elise": ("charlie.png", {
-        **dict(zip(CHARLIE["cheveux"], map(hexa, ["#9a6a45", "#7a4e31", "#5a3622"]))),
-        **dict(zip(CHARLIE["habit"], map(hexa, ["#5fae6e", "#3f7f52", "#2c5a3b", "#d9b77a", "#7a4e31", "#3a2a20"]))),
+    # La cartographe (v1.6 : repeinte depuis Zoé, pour une vraie silhouette de femme) : cheveux châtains, tenue verte de voyage.
+    "elise": ("zoe.png", {
+        **dict(zip(ZOE["cheveux"], map(hexa, ["#b0703f", "#8a5230", "#62381f", "#3e2416"]))),
+        **dict(zip([(77, 155, 230), (77, 101, 180), (72, 74, 119)], map(hexa, ["#5fae6e", "#3f7f52", "#2c5a3b"]))),
     }),
     # Pipette (v1.6) : une petite fille aux cheveux de blé (montrée plus petite en jeu, échelle 0,75).
     "pipette": ("zoe.png", dict(zip(ZOE["cheveux"], map(hexa, ["#ffd166", "#e8a33d", "#b86b2a", "#6e4220"])))),
