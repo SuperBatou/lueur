@@ -16,7 +16,8 @@ import { SOL, type AdresseVille, type CarteVille } from './ville-carte.ts';
 const indexEau = (cle: number, image: number) => Math.floor(cle / 25) * 75 + image * 25 + (cle % 25);
 /** Colonnes de la planche des passants (16 px) : 4 par personnage. */
 const COLONNES_PASSANTS = PASSANTS_VILLE.length * 4;
-const SENS = ['bas', 'droite', 'gauche', 'haut'] as const;
+/** L'ordre des lignes des planches « Old » de World of Solaria : face, gauche, droite, dos (attente, puis les mêmes en marche). */
+const SENS = ['bas', 'gauche', 'droite', 'haut'] as const;
 
 /** Le cadre d'un sprite de la planche de la ville (créé une fois). */
 export function cadreVille(scene: Phaser.Scene, nom: NomVille): string {
@@ -35,7 +36,8 @@ export function creerAnimsVille(a: Phaser.Animations.AnimationManager) {
   }));
   const t = PASSANTS_VILLE.length - 1;
   a.create({ key: 'tanuki_repos', frames: a.generateFrameNumbers('ville_passants', { frames: [0, 1, 2, 3].map((c) => t * 4 + c) }), frameRate: 4, repeat: -1 });
-  a.create({ key: 'tanuki_marche', frames: a.generateFrameNumbers('ville_passants', { frames: [0, 1, 2, 3].map((c) => 6 * COLONNES_PASSANTS + t * 4 + c) }), frameRate: 9, repeat: -1 });
+  // La marche vers la gauche (ligne 5) : les créatures regardent à gauche, Monde les retourne quand elles vont à droite.
+  a.create({ key: 'tanuki_marche', frames: a.generateFrameNumbers('ville_passants', { frames: [0, 1, 2, 3].map((c) => 5 * COLONNES_PASSANTS + t * 4 + c) }), frameRate: 9, repeat: -1 });
 }
 
 // ─── Le sol ─────────────────────────────────────────────────────────────
