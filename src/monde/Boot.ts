@@ -54,6 +54,7 @@ export class Boot extends Phaser.Scene {
     // Meubles à poser dans le Bourg (Sprout Lands), cases de 32 px.
     this.load.spritesheet('meubles', A + 'sprout/meubles.png', { frameWidth: 48, frameHeight: 48 });
     this.load.spritesheet('etendu_meubles', A + 'etendu/meubles.png', { frameWidth: 48, frameHeight: 48 });
+    this.load.spritesheet('trophees', A + 'succes/trophees.png', { frameWidth: 48, frameHeight: 48 });
     // World of Solaria (Jamie Brownhill) : bâtiments, décors, sol du Bourg, intérieurs et animaux.
     for (const s of ['ext_obj1', 'ext_obj2', 'maisons1', 'maisons2', 'maisons3', 'maisons4', 'maisons5', 'maisons6', 'bibliotheque', 'forge',
       'plage1', 'plage3', 'marche1', 'marche2', 'artisanat1', 'artisanat2', 'arbres1', 'arbres2', 'moulin', 'ext_a5',

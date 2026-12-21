@@ -33,6 +33,10 @@ import { BAZAR, KIT_ATELIERS } from '../src/data/ville.ts';
 import { MEUBLES_RESERVE, TAILLES_RESERVE, CLIENTS, REACTIONS, formeDe, lotDe, vendable } from '../src/data/boutique.ts';
 import { casesForme } from '../src/jeu/boutique.ts';
 import { valeurDe } from '../src/data/valeurs.ts';
+import { CONTRATS, DEFIS_SEMAINE, DEFIS_PAR_SEMAINE, NB_PALIERS_SUCCES, RANGS_GLOIRE, RECOMPENSE_DEFI, RECOMPENSE_SEMAINE, SERIES, cibleContrat, recompenseContrat, recompensePalier } from '../src/data/succes.ts';
+import { Jeu } from '../src/jeu/jeu.ts';
+import { etatInitial } from '../src/jeu/etat.ts';
+import { TALENTS } from '../src/data/talents.ts';
 
 const erreurs = [];
 const avertissements = [];
@@ -464,6 +468,42 @@ for (let k = 1; k < TAILLES_RESERVE.length; k++) {
 if (CLIENTS.some((c) => c.poids <= 0 || c.tolerance <= 0)) err('Boutique : un client a un poids ou une tolérance nuls');
 if (REACTIONS.some((r, k) => k && r.jusqua <= REACTIONS[k - 1].jusqua)) err('Boutique : les réactions doivent aller du moins cher au plus cher');
 
+// Succès et défis (v1.7) : compteurs connus, paliers croissants et atteignables, récompenses et rangs valables.
+const compteurs = new Jeu(etatInitial()).succes;
+const idsSucces = new Set();
+for (const s of SERIES) {
+  if (idsSucces.has(s.id)) err(`succès en double : ${s.id}`);
+  idsSucces.add(s.id);
+  if (Number.isNaN(compteurs.mesurer(s.compteur))) err(`succès ${s.id} : compteur inconnu « ${s.compteur} »`);
+  if (s.paliers.some((p, k) => p <= (s.paliers[k - 1] ?? 0))) err(`succès ${s.id} : les paliers doivent grandir`);
+  for (let k = 1; k <= s.paliers.length; k++) {
+    const r = recompensePalier(s, k);
+    for (const [id, n] of Object.entries(r.objets)) { existe(id, `succès ${s.id}`); if (!(n > 0)) err(`succès ${s.id} : récompense ${id} vide`); }
+    if (!(r.gloire > 0)) err(`succès ${s.id} : palier ${k} sans Gloire`);
+  }
+}
+const plafonds = {
+  especes: new Set(Object.values(EAUX).flatMap((e) => e.poissons.map((p) => p.id))).size, reliques: RELIQUES.length, constellation: ETOILES.length, recettes: RECETTES.length,
+  runes: RUNES.length, rencontres: PNJS.filter((p) => p.actif).length, talents: TALENTS.reduce((n, t) => n + t.rangs, 0), secondaires: QUETES_SECONDAIRES.length, codex: RESSOURCES.length,
+  etapes: CHANTIERS.filter((c) => c.royaume !== 'ville').reduce((n, c) => n + c.etapes.length, 0), etapes_ville: CHANTIERS.filter((c) => c.royaume === 'ville').reduce((n, c) => n + c.etapes.length, 0),
+  contributions: CHANTIERS.reduce((n, c) => n + c.etapes.reduce((m, e) => m + Object.values(e.cout).reduce((a, b) => a + b, 0), 0), 0), niveaux: 300, harmonie: 100 * ROYAUMES.length, veilles: 50,
+};
+for (const s of SERIES) {
+  const max = plafonds[s.compteur === 'ex_poissons' ? 'especes' : s.compteur === 'ex_reliques' ? 'reliques' : s.compteur];
+  if (max !== undefined && s.paliers.at(-1) > max) err(`succès ${s.id} : le dernier palier (${s.paliers.at(-1)}) dépasse ce que le jeu permet (${max})`);
+}
+for (const d of [...DEFIS_SEMAINE, ...CONTRATS]) if (Number.isNaN(compteurs.mesurer(d.compteur))) err(`défi ${d.id} : compteur inconnu « ${d.compteur} »`);
+for (const r of [RECOMPENSE_DEFI, RECOMPENSE_SEMAINE, ...CONTRATS.flatMap((c) => [0, 4, 9].map((k) => recompenseContrat(c, k)))]) for (const id of Object.keys(r.objets)) existe(id, 'défi');
+for (const c of CONTRATS) for (let k = 1; k < 30; k++) if (cibleContrat(c, k) <= cibleContrat(c, k - 1)) err(`défi sans fin ${c.id} : le rang ${k} doit être plus grand que le précédent`);
+if (DEFIS_SEMAINE.filter((d) => !d.si).length < DEFIS_PAR_SEMAINE) err('défis de la semaine : pas assez de défis pour une partie neuve');
+const gloireTotale = SERIES.reduce((n, s) => n + s.paliers.reduce((m, _, k) => m + recompensePalier(s, k + 1).gloire, 0), 0);
+for (const [k, r] of RANGS_GLOIRE.entries()) {
+  if (k && r.seuil <= RANGS_GLOIRE[k - 1].seuil) err(`rang de Gloire ${r.nom} : seuil trop bas`);
+  if (r.trophee) { existe(r.trophee, `rang ${r.nom}`); ajoute(sources, r.trophee, `rang de Gloire ${r.nom}`); }
+}
+if (RANGS_GLOIRE.at(-1).seuil > gloireTotale) err(`dernier rang de Gloire hors d'atteinte sans les défis (${gloireTotale} points de succès)`);
+const eclatsSucces = SERIES.reduce((n, s) => n + s.paliers.reduce((m, _, k) => m + (recompensePalier(s, k + 1).objets.eclat ?? 0), 0), 0);
+
 const SANS_USAGE_OK = new Set(['tisane', 'relique', 'collection']);
 for (const r of RESSOURCES) {
   if (!sources.has(r.id)) err(`${r.id} (${r.nom}) : aucune source`);
@@ -533,6 +573,7 @@ while (change) {
     for (const r of RUNES) for (let k = 1; k < RANG_MAX; k++) { const id = idRang(r.id, k), c = coutFusion(id); if (c && dispo.has(id) && Object.keys(c).every((x) => dispo.has(x))) gagne(produitFusion(id)); }
   }
   for (const m of MEUBLES) if (m.usage?.type === 'production' && dispo.has(m.id)) gagne(m.usage.ressource);
+  for (const r of RANGS_GLOIRE) if (r.trophee) gagne(r.trophee);
   // Échoppe : la vitrine (étape 3) vend les meubles du catalogue ; les trocs (étape 2) échangent des matières connues.
   if (etapes.has('echoppe:3')) for (const v of VITRINE) if (v.type === 'meuble') gagne(v.id);
   if (etapes.has('echoppe:2')) for (const x of TROCS) if (Object.keys(x.donne).every((id) => dispo.has(id))) for (const id of Object.keys(x.recoit)) gagne(id);
@@ -616,6 +657,7 @@ console.log('Par catégorie :', Object.entries(parCat).map(([k, v]) => `${k} ${v
 console.log('Ordre de progression trouvé :', ordre.join(' → '));
 console.log(`Habitants : ${PNJS.filter((p) => p.actif).length} dans le jeu, ${PNJS.filter((p) => !p.actif).length} prévus ; ${QUETES_SECONDAIRES.length} quêtes secondaires`);
 console.log(`Songes : ${SONGES.length} songes (${SONGES.map((s) => OMBRE[s.boss].nom).join(', ')}), ${OMBRES.filter((o) => !o.boss).length} Ombres`);
+console.log(`Succès : ${SERIES.length} séries, ${NB_PALIERS_SUCCES} paliers, ${gloireTotale} points de Gloire et ${eclatsSucces} éclats en tout ; ${DEFIS_SEMAINE.length} défis de la semaine, ${CONTRATS.length} défis sans fin`);
 console.log(`Constellation : ${ETOILES.length} étoiles (${ETOILES.filter((e) => e.type === 'notable').length} notables, ${ETOILES.filter((e) => e.type === 'cle').length} clés), ${LIENS.length} liens, ${ANNEAUX.map((a, i) => `${a.nom} ${ETOILES.filter((e) => e.anneau === i).length}`).join(' · ')} ; tout allumer ≈ ${prixCiel} poussières`);
 if (infoSavoirs) console.log(infoSavoirs);
 for (const a of avertissements) console.log('⚠', a);
