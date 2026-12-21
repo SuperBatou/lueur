@@ -1630,6 +1630,8 @@ export class UI implements Interface {
       <h3>Ton personnage</h3>
       <div class="choix-heros">${HEROS.map((h) => `<button data-action="heros" data-id="${h.id}" class="${o.heros === h.id ? 'actif' : ''}" title="${h.desc}"><img src="${h.portrait}" alt=""><span>${h.nom}</span></button>`).join('')}</div>
       <p class="petit">${HEROS_PAR_ID[o.heros ?? 'lapin'].desc} Le même héros t’accompagne partout : Bourg, royaumes, Mines et Songes.</p>
+      ${this.jeu.pouvoir('fleurs') ? `<div class="choix-tactile">Pétales sous tes pas :${[true, false].map((x) => `<button data-action="petales" data-id="${x ? 'oui' : 'non'}" class="${(o.petales !== false) === x ? 'actif' : ''}">${x ? 'Affichés' : 'Masqués'}</button>`).join('')}</div>
+      <p class="petit">Le pouvoir « Le Chœur du Bois » les fait naître quand tu marches. Même masqués, tout ce qui se cueille repousse deux fois plus vite.</p>` : ''}
       <h3>Commandes</h3>
       <div class="commandes">
         <div><b>Clavier et souris</b><p class="petit">Se déplacer : ZQSD, WASD ou flèches · Agir : E ou Espace (garde la touche pour récolter en continu) · Ranger, déplacer : R · Après le phare, aménager l’île (vue du dessus) : M · Élan : Maj · Foyer : H · Sac I · Artisanat C · Quêtes J · Succès G · Codex K · Métiers P · Songes N · Bâton B · Offrandes O · Fermer Échap · Dans les Mines : Espace saute · Dans un songe : Tab ouvre l’atelier, V accélère (×1, ×2, ×5), Échap met en pause.</p></div>
@@ -1677,6 +1679,7 @@ export class UI implements Interface {
       case 'ameliorer-peche': if (j.ameliorer(id as AmeliorationId)) this.toast('Papy Nénuphar règle ton matériel. Croâ !', 'canne_bois', 'info'); break;
       case 'reclamer-pecheur': { const mot = j.reclamerPecheur(this.eauPeche); if (mot) this.dialogue(EAUX[this.eauPeche].pecheur.nom, mot); break; }
       case 'fleche-quete': j.etat.options.flecheQuete = id === 'oui'; j.sauvegarder(); this.son('bip_1', 0.4); this.rendrePanneau(); break;
+      case 'petales': j.etat.options.petales = id === 'oui'; j.sauvegarder(); this.son('bip_1', 0.4); this.rendrePanneau(); break;
       case 'heros': j.etat.options.heros = id as HerosId; j.sauvegarder(); j.bus.emit('heros'); this.son('bip_1', 0.4); this.rendrePanneau(); break;
       case 'boire': j.boire(id); break;
       case 'fabriquer': this.fabriquer(id, Number(b.dataset.n ?? 1)); break;
