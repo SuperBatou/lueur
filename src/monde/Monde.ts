@@ -16,6 +16,7 @@ import type { MeublePose } from '../jeu/etat.ts';
 import type { Gisement, RoyaumeId, SpriteDef } from '../data/types.ts';
 import { genererCarte, type Carte, type ClairiereCarte, type ObjetCarte } from './carte.ts';
 import { casesPonton, dessinerEtang, dessinerSolBourg } from './bourg.ts';
+import { Amenagement, type Mobile } from './amenagement.ts';
 import { carteInterieur, dessinerInterieur } from './interieur.ts';
 import { NIVEAUX_MAISON } from '../data/maison.ts';
 import { PECHEUR, DIALOGUES_PECHEUR } from '../data/peche.ts';
@@ -89,6 +90,9 @@ export class Monde extends Phaser.Scene {
     cle: string; largeur: number; fantome: Phaser.GameObjects.Image; cases: Phaser.GameObjects.Rectangle[];
     origine: Phaser.GameObjects.Image; liberees: number[]; tx: number; ty: number; ok: boolean; souris: boolean; doigt?: { x: number; y: number } | null;
   } | null = null;
+  /** Bourg étendu : ce qu'on peut déplacer, et la vue du dessus de l'île quand elle est ouverte. */
+  private mobiles: Mobile[] = [];
+  private amenagement: Amenagement | null = null;
 
   constructor() {
     super('Monde');
@@ -112,6 +116,8 @@ export class Monde extends Phaser.Scene {
     this.meublesVivants = new Map();
     this.placement = null;
     this.deplacement = null;
+    this.mobiles = [];
+    this.amenagement = null;
   }
 
   create() {
@@ -154,6 +160,7 @@ export class Monde extends Phaser.Scene {
     this.carte.decors.forEach((d, k) => {
       const x = d.tx * TUILE + TUILE / 2, y = (d.ty + 1) * TUILE;
       const img = this.add.image(x, y, d.decor.sprite.cle, nomCadre(d.decor.sprite)).setOrigin(0.5, 1).setDepth(y);
+      if (deplacable) this.mobiles.push({ cle: `d${k}`, image: img, pos: d, largeur: d.decor.sprite.largeur >= 2 ? 3 : 1 });
       if (deplacable) this.interactifs.push({
         x, y: y - 4, rayon: 10, libelle: () => 'R : déplacer', agir: () => {},
         ranger: () => this.commencerDeplacement(`d${k}`, d.decor.sprite, img, d.tx, d.ty),
@@ -245,17 +252,27 @@ export class Monde extends Phaser.Scene {
 
     this.preparerPouvoirs(largeur);
     const k = this.input.keyboard!;
-    this.touches = k.addKeys('Z,Q,S,D,W,A,UP,DOWN,LEFT,RIGHT,E,SPACE,R,H,SHIFT', false) as Record<string, Phaser.Input.Keyboard.Key>;
+    this.touches = k.addKeys('Z,Q,S,D,W,A,UP,DOWN,LEFT,RIGHT,E,SPACE,R,H,M,SHIFT', false) as Record<string, Phaser.Input.Keyboard.Key>;
     // Un appui très bref peut tomber entre deux images : on retient l'événement lui-même.
     const demander = () => { this.actionDemandee = true; };
     k.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'E', demander);
     k.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'SPACE', demander);
     const ranger = () => { this.rangerDemande = true; };
     k.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'R', ranger);
-    const annuler = () => { this.finirPlacement(); this.finirDeplacement(true); };
+    const annuler = () => {
+      if (this.amenagement) { if (!ctx.ui.panneauOuvert()) this.amenagement.retour(); return; }
+      this.finirPlacement(); this.finirDeplacement(true);
+    };
     k.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'ESC', annuler);
-    const versLeFoyer = () => this.retourAuFoyer();
+    const versLeFoyer = () => { if (!this.amenagement) this.retourAuFoyer(); };
     k.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'H', versLeFoyer);
+    // Après le phare : la vue du dessus de l'île, pour tout réaménager au glisser-déposer.
+    const amenageable = this.royaume === 'bourg' && !this.interieur && jeu.peutDeplacer();
+    const amenager = () => {
+      if (this.amenagement) { if (!ctx.ui.panneauOuvert()) this.amenagement.terminer(); }
+      else this.ouvrirAmenagement();
+    };
+    k.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'M', amenager);
     // La manette et le tactile (v1.4) : les mêmes gestes que le clavier.
     const enMain = () => !!(this.placement || this.deplacement);
     const retirer = [
@@ -265,14 +282,17 @@ export class Monde extends Phaser.Scene {
         { action: 'ranger', manette: ['Y'], tactile: { libelle: 'Autre', visible: () => !enMain() && !!this.cible?.ranger } },
         { action: 'elan', manette: ['RB', 'RT'], tactile: { libelle: 'Élan', visible: () => !enMain() && jeu.niveauAptitude('course') >= NIVEAU_ELAN } },
         { action: 'foyer', manette: ['SELECT'], tactile: { libelle: 'Foyer', icone: '⌂', haut: true, visible: () => jeu.pouvoir('retour') } },
+        ...(amenageable ? [{ action: 'amenager', manette: ['LB' as const], tactile: { libelle: 'Aménager l’île', icone: '✥', haut: true, visible: () => !enMain() } }] : []),
         { action: 'menu', manette: ['START'], tactile: { libelle: 'Menu', icone: '☰', haut: true } },
       ]),
       entrees.sur('agir', demander), entrees.sur('ranger', ranger), entrees.sur('annuler', annuler),
       entrees.sur('foyer', versLeFoyer), entrees.sur('menu', () => ctx.ui.menu()),
+      entrees.sur('amenager', amenager),
     ];
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       retirer.forEach((f) => f());
       k.off(Phaser.Input.Keyboard.Events.KEY_DOWN + 'H', versLeFoyer);
+      k.off(Phaser.Input.Keyboard.Events.KEY_DOWN + 'M', amenager);
       k.off(Phaser.Input.Keyboard.Events.KEY_DOWN + 'E', demander);
       k.off(Phaser.Input.Keyboard.Events.KEY_DOWN + 'SPACE', demander);
       k.off(Phaser.Input.Keyboard.Events.KEY_DOWN + 'R', ranger);
@@ -447,6 +467,7 @@ export class Monde extends Phaser.Scene {
     }
     if (g.id === 'ruche') this.ajouterAbeilles(bx, by - 18);
     const deplacable = this.royaume === 'bourg' && !this.interieur && jeu.peutDeplacer();
+    if (deplacable) this.mobiles.push({ cle: `g${o.index}`, image: sprite, pos: o, largeur: g.sprite.largeur >= 2 ? 3 : 1 });
     const it: Interactif = {
       x: bx, y: by - 4, rayon: 14 + g.sprite.largeur * 4, repeter: true, metier: g.metier,
       libelle: () => { const l = libelleGisement(g, cle); return deplacable ? `${l ?? g.nom} · R : déplacer` : l; },
@@ -1092,7 +1113,7 @@ export class Monde extends Phaser.Scene {
   private caseIndex(tx: number, ty: number) { return ty * this.carte.l + tx; }
 
   /** Cases réservées : bâtiments et leur seuil, portails, Mira, clairières, gisements et décors. */
-  private marquerOccupees() {
+  private marquerOccupees(sauf?: { tx: number; ty: number }) {
     const c = this.carte;
     const marquer = (x0: number, y0: number, x1: number, y1: number) => {
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) this.occupees.add(this.caseIndex(x, y));
@@ -1114,10 +1135,35 @@ export class Monde extends Phaser.Scene {
     if (c.etang) for (const k of casesPonton(c)) marquer(k.tx - 1, k.ty, k.tx + 2, k.ty + 2);
     for (const cl of c.clairieres) marquer(cl.x0 - 1, cl.y0 - 1, cl.x0 + cl.l, cl.y0 + cl.h + 1);
     for (const o of c.objets) {
+      if (o === sauf) continue;
       const large = o.gisement.sprite.largeur >= 2 ? 1 : 0;
       marquer(o.tx - large, o.ty, o.tx + large, o.ty);
     }
-    for (const d of c.decors) marquer(d.tx, d.ty, d.tx, d.ty);
+    for (const d of c.decors) if (d !== sauf) marquer(d.tx, d.ty, d.tx, d.ty);
+  }
+
+  // ─── Aménager l'île : la vue du dessus (src/monde/amenagement.ts) ───
+  private ouvrirAmenagement() {
+    const jeu = ctx.jeu;
+    if (this.amenagement || this.placement || this.deplacement || this.occupe || this.interieur) return;
+    if (this.royaume !== 'bourg' || !jeu.peutDeplacer() || !this.mobiles.length || ctx.ui.panneauOuvert()) return;
+    (this.joueur.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
+    this.elan.set(0, 0);
+    this.joueur.play(`repos_${this.dir}`, true);
+    this.cible = null;
+    this.amenagement = new Amenagement({
+      scene: this, carte: this.carte, mobiles: this.mobiles, touches: this.touches,
+      recalculer: (sauf) => { this.occupees = new Set(); this.marquerOccupees(sauf); },
+      caseLibre: (tx, ty) => this.caseLibre(tx, ty),
+      caseJoueur: () => ({ tx: Math.floor(this.joueur.x / TUILE), ty: Math.floor(this.joueur.y / TUILE) }),
+      fin: (bouge) => {
+        this.amenagement = null;
+        if (bouge) ctx.ui.message(bouge > 1 ? `${bouge} éléments ont changé de place.` : 'Un élément a changé de place.');
+        // On redessine le Bourg : collisions, cases prises, profondeurs et caméra repartent du nouveau plan.
+        jeu.memoriserPosition(this.joueur.x, this.joueur.y);
+        this.scene.restart({ depuis: null, interieur: false });
+      },
+    });
   }
 
   private caseLibre(tx: number, ty: number, sauf?: MeublePose): boolean {
@@ -1355,6 +1401,13 @@ export class Monde extends Phaser.Scene {
     const t = this.touches;
     const corps = this.joueur.body as Phaser.Physics.Arcade.Body;
     const bloque = ctx.ui.panneauOuvert();
+    if (this.amenagement) {
+      // La vue du dessus : le lapin attend, la caméra et le curseur sont à l'aménagement.
+      corps.setVelocity(0, 0);
+      this.actionDemandee = false; this.rangerDemande = false;
+      this.amenagement.maj(delta);
+      return;
+    }
     let vx = 0, vy = 0;
     if (!bloque && !this.occupe) {
       if (t.LEFT.isDown || t.Q.isDown || t.A.isDown) vx -= 1;
