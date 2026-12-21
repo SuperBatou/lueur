@@ -96,13 +96,31 @@ export function ajouterCadre(scene: Phaser.Scene, s: SpriteDef) {
 }
 
 // ─── Butin qui s'envole ───────────────────────────────────────────────
-export function envolerIcone(scene: Phaser.Scene, id: string, x: number, y: number, rang: number) {
-  const ic = scene.add.image(x, y, `icone:${id}`).setScale(0.5).setDepth(100000);
+/** L'icône d'un objet gagné s'élève puis s'efface ; à partir de deux, un petit chiffre dit combien (« +3 »). */
+export function envolerIcone(scene: Phaser.Scene, id: string, x: number, y: number, rang: number, n = 1) {
+  const ic = scene.add.image(0, 0, `icone:${id}`).setScale(0.5);
+  const envol = scene.add.container(x, y, [ic]).setDepth(100000);
+  if (n > 1) {
+    envol.add(scene.add.text(7, 1, `+${n}`, {
+      fontFamily: 'Pixelify Sans', fontSize: '9px', color: '#fff6dc', stroke: '#2a1f2e', strokeThickness: 3,
+    }).setOrigin(0, 0.5).setResolution(8));
+  }
+  // Chaque objet monte d'une ligne de plus que le précédent : les chiffres ne se chevauchent pas.
+  const delai = rang * 120;
+  scene.tweens.add({ targets: envol, y: y - 18 - rang * 13, delay: delai, duration: 900, ease: 'Cubic.easeOut' });
+  // Avec un chiffre, on laisse le temps de le lire avant de l'effacer.
   scene.tweens.add({
-    targets: ic, y: y - 18 - rang * 6, alpha: { from: 1, to: 0 }, delay: rang * 120, duration: 900, ease: 'Cubic.easeOut',
-    onComplete: () => ic.destroy(),
+    targets: envol, alpha: { from: 1, to: 0 }, delay: delai + (n > 1 ? 700 : 300), duration: 600,
+    onComplete: () => envol.destroy(),
   });
   ctx.son(RESSOURCE[id]?.categorie === 'relique' ? 'flute_1' : 'blup_1', 0.4);
+}
+
+/** Tout ce qu'une récolte ou un coffre vient de donner : une icône par objet, avec sa quantité. */
+export function envolerButin(scene: Phaser.Scene, butin: { id: string; n: number }[], x: number, y: number) {
+  const totaux = new Map<string, number>();
+  for (const b of butin) totaux.set(b.id, (totaux.get(b.id) ?? 0) + b.n);
+  [...totaux].forEach(([id, n], rang) => envolerIcone(scene, id, x, y, rang, n));
 }
 
 // ─── Musique (fondu enchaîné, même d'une scène à l'autre) ──────────────
@@ -220,7 +238,7 @@ export function creerCoffre(scene: Phaser.Scene, p: Passage, x: number, y: numbe
       scene.time.addEvent({ delay: 90, repeat: 3, callback: () => img.setFrame(++f) });
       scene.time.delayedCall(380, () => {
         ctx.son('handleCoins', 0.6);
-        butin.forEach((b, n) => envolerIcone(scene, b.id, x, y - 14, n));
+        envolerButin(scene, butin, x, y - 14);
         eclat?.destroy();
       });
     },

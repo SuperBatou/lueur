@@ -10,7 +10,7 @@ import { PALIERS_MINES, etagesDuPalier, palierRiche, type PalierMines } from '..
 import type { Gisement, RoyaumeId, SpriteDef } from '../data/types.ts';
 import { jourLocal } from '../jeu/outils.ts';
 import {
-  BULLE, TUILE, ajouterCadre, bloqueParOutil, creerCoffre, ecouterNiveaux, envolerIcone, jouerMusique, lueurDouce, libelleGisement, libellePassage,
+  BULLE, TUILE, ajouterCadre, bloqueParOutil, creerCoffre, ecouterNiveaux, envolerButin, envolerIcone, jouerMusique, lueurDouce, libelleGisement, libellePassage,
   majBulleCreature, nomCadre, sceneDuRoyaume, suivreZoom, unDe,
   type Interactif,
  animGeste } from './commun.ts';
@@ -427,7 +427,7 @@ export class Galeries extends Phaser.Scene {
         lifespan: 500, scale: { start: 0.35, end: 0.1 }, quantity: 4, emitting: false,
       }).setDepth(30).explode(4);
       if (res.termine) {
-        res.butin.forEach((b, n) => envolerIcone(this, b.id, o.bx, o.by - 14, n));
+        envolerButin(this, res.butin, o.bx, o.by - 14);
         o.epuise = true;
         o.eclat?.stop();
         if (g.epuise) o.sprite.setTexture(g.epuise.cle, nomCadre(g.epuise));
@@ -489,7 +489,7 @@ export class Galeries extends Phaser.Scene {
         const r = jeu.apaiser(cle, c);
         if (!r.ok) { ctx.ui.message(r.raison!); return; }
         ctx.son('flute_2', 0.6);
-        envolerIcone(this, c.essence, s.x, s.y - 8, 0);
+        envolerIcone(this, c.essence, s.x, s.y - 8, 0, c.quantite);
         this.tweens.add({ targets: s, scale: 1.25, duration: 140, yoyo: true, repeat: 1 });
       },
     };

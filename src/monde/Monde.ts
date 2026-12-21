@@ -25,7 +25,7 @@ import { cadreVille, creerVille, dessinerSolVille, poserEnseignePx, type VilleVi
 import { creerAteliers, type AteliersVivants } from './ateliers.ts';
 import { PECHEUR, DIALOGUES_PECHEUR } from '../data/peche.ts';
 import {
-  BULLE, TUILE, ajouterCadre, bloqueParOutil, couperMusique, creerCoffre, ecouterNiveaux, envolerIcone, jouerMusique, libelleGisement, libellePassage, lueurDouce,
+  BULLE, TUILE, ajouterCadre, bloqueParOutil, couperMusique, creerCoffre, ecouterNiveaux, envolerButin, envolerIcone, jouerMusique, libelleGisement, libellePassage, lueurDouce,
   bulleFugace, majBulleCreature, suivreZoom, nomCadre, refuserPassage, sceneDuRoyaume, textureHalo,
   type Interactif,
  animGeste } from './commun.ts';
@@ -628,7 +628,7 @@ export class Monde extends Phaser.Scene {
       ctx.son(g.metier === 'bucheronnage' ? 'chop' : g.metier === 'minage' ? 'metalLatch' : 'cloth1', 0.6);
       this.tweens.add({ targets: o.sprite, x: o.bx + 1.5, duration: 45, yoyo: true, repeat: 1, onComplete: () => o.sprite.setX(o.bx) });
       if (res.termine) {
-        res.butin.forEach((b, n) => envolerIcone(this, b.id, o.bx, o.by - 12, n));
+        envolerButin(this, res.butin, o.bx, o.by - 12);
         this.epuiser(o);
       }
       this.time.delayedCall(anim ? 140 : 80, () => { this.occupe = false; });
@@ -1264,7 +1264,7 @@ export class Monde extends Phaser.Scene {
         const r = jeu.apaiser(cle, c);
         if (!r.ok) { ctx.ui.message(r.raison!); return; }
         ctx.son('flute_2', 0.6);
-        envolerIcone(this, c.essence, s.x, s.y - 8, 0);
+        envolerIcone(this, c.essence, s.x, s.y - 8, 0, c.quantite);
         this.tweens.add({ targets: s, scaleY: 0.8, duration: 120, yoyo: true, repeat: 2 });
       },
     };
@@ -1406,7 +1406,7 @@ export class Monde extends Phaser.Scene {
           ctx.ui.ouvrirCiel();
         } else {
           const n = jeu.recolterMeuble(index());
-          if (n) for (let k = 0; k < n; k++) envolerIcone(this, u.ressource, x, y - 16, k);
+          if (n) envolerIcone(this, u.ressource, x, y - 16, 0, n);
         }
       },
       ranger: () => {
