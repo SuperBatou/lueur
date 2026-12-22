@@ -25,7 +25,7 @@ export interface Interface {
   menu(): void;                        // Start (manette) ou ☰ (tactile) : le menu des panneaux
   /** Port-Fanal (v1.6) : Ateliers, une machine ou une trémie (cases du quartier), la Boutique, le Bazar. */
   ouvrirVille(p: 'ateliers' | 'machine' | 'tremie' | 'boutique' | 'bazar', o?: { x: number; y: number } | { onglet: 'reserve' | 'etals' | 'gazette' | 'ameliorer'; etal?: number }): void;
-  traversee(lignes: readonly string[], duree: number): Promise<void>; // la traversée du Lumen (écran noir, quelques lignes)
+  traversee(lignes: readonly string[], duree: number, retour?: boolean): Promise<void>; // la traversée du Lumen (écran noir, quelques lignes ; vers la droite à l'aller, vers la gauche au retour)
 }
 
 export const ctx = {

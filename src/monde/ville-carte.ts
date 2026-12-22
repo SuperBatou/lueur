@@ -195,7 +195,7 @@ export function genererVille(graine: number): Carte {
   for (const [x, y] of [[55, 47], [62, 42], [71, 47]]) poser('tonneau', x, y);
   poser('canot', 66, 47);
   for (const x of [5, 12, 18, 27, 33, 43, 48, 57, 64, 70]) poser('bitte', x, 50);
-  poser('bouee', 36, 50); poser('jumelles', 73, 50);
+  poser('bouee', 36, 50); poser('cordage', 73, 50);
   poser('caisses', 3, 42); poser('poubelle_rue', 19, 41); poser('banniere_rouge', 41, 41);
   // Sur l'eau : une barque et un canot amarrés.
   poser('barque', 30, 53, false, { flotte: true });

@@ -14,7 +14,8 @@ Sorties (public/assets/) :
   ville/atelier.png      autotile du sol des Ateliers
   ville/eau.png          eau du port à quai de pierre, 3 images d'autotile côte à côte
   ville/usine.png        pièces des Ateliers : tapis (4 sens × 4 images), répartiteur, filons, machines, caisse
-  ville/passants.png     les passants et les clients (cases de 16 px, 4 × 8 cases par personne) et le tanuki
+  ville/passants.png     les passants et les clients (cases de 16 px, 4 × 8 cases par personne) et le tanuki ;
+                         lignes : face, gauche, droite, dos à l'arrêt, puis les mêmes en marche
   icones/ville.png       icônes des nouvelles matières (cases de 32 px, 16 colonnes)
   habitants/leo.png      Léo, le crieur de la Gazette (6 images de 48 × 48)
   habitants/margot.png, habitants/hortense.png : voir tools/habitants.py
@@ -60,6 +61,42 @@ def coupe(chemin: str | Image.Image, x: int, y: int, l: int, h: int, serre: bool
     src = lire(chemin) if isinstance(chemin, str) else chemin
     im = src.crop((x, y, x + l, y + h))
     return serrer(im) if serre else im
+
+
+def objet(chemin: str, x: int, y: int, l: int, h: int, graines: list[tuple[int, int]], bords_coupes: str = '') -> Image.Image:
+    """Un objet seul, dans une planche où ses voisins le touchent : dans le rectangle (x, y, l, h), ne garde que les
+    taches de pixels opaques (reliées en 8-connexité) qui contiennent les graines (coordonnées de la planche), puis serre.
+    Échoue si l'objet continue hors du rectangle, sauf du côté des bords_coupes voulus ('h', 'b', 'g', 'd')."""
+    src = lire(chemin)
+    alpha = src.getchannel('A').load()
+    W, H = src.size
+    dedans = lambda u, v: x <= u < x + l and y <= v < y + h
+    garde: set[tuple[int, int]] = set()
+    for g in graines:
+        assert dedans(*g) and alpha[g], f'{chemin} : graine {g} transparente ou hors du rectangle'
+        if g in garde:
+            continue
+        pile = [g]
+        garde.add(g)
+        while pile:
+            p, q = pile.pop()
+            for dp in (-1, 0, 1):
+                for dq in (-1, 0, 1):
+                    u, v = p + dp, q + dq
+                    if (u, v) in garde or not (0 <= u < W and 0 <= v < H) or not alpha[u, v]:
+                        continue
+                    if dedans(u, v):
+                        garde.add((u, v))
+                        pile.append((u, v))
+                    else:
+                        cote = 'g' if u < x else 'd' if u >= x + l else 'h' if v < y else 'b'
+                        if cote not in bords_coupes:
+                            raise ValueError(f'{chemin} ({x}, {y}, {l}, {h}) : l’objet déborde en ({u}, {v})')
+    out = Image.new('RGBA', (l, h))
+    po, ps = out.load(), src.load()
+    for p, q in garde:
+        po[p - x, q - y] = ps[p, q]
+    return serrer(out)
 
 
 def poser(l: int, h: int, morceaux: list[tuple[Image.Image, int, int]]) -> Image.Image:
@@ -167,7 +204,7 @@ BCH = EXT + 'Beach/'
 Enseigne = tuple[tuple[int, int, int, int], str, str, bool]
 BATIMENTS: dict[str, tuple[str, tuple[int, int, int, int], Enseigne | None]] = {
     'entrepot': (OW + 'OW_Building_05.png', (0, 13, 192, 131), ((44, 73, 100, 88), 'trous', 'ENTREPÔT', True)),
-    'boutique': (BCH + 'Bch_Bldg_02.png', (16, 21, 78, 91), ((25, 47, 86, 60), 'trous', 'BOUTIQUE', True)),
+    'boutique': (BCH + 'Bch_Bldg_02.png', (16, 21, 80, 91), ((25, 47, 86, 60), 'trous', 'BOUTIQUE', True)),
     'marche': (OW + 'OW_Building_06.png', (0, 16, 160, 80), None),
     'centrale': (OW + 'OW_Building_02.png', (16, 16, 112, 128), ((49, 49, 95, 59), 'plaque', 'CENTRALE', False)),
     'portail_ateliers': (OW + 'OW_Building_02.png', (144, 10, 80, 102), ((158, 48, 211, 56), 'plaque', 'ATELIERS', True)),
@@ -216,22 +253,26 @@ def decors(images: dict[str, Image.Image]) -> None:
     d['lampadaire'] = coupe(EO1, 64, 32, 16, 32)
     d['lampadaire_allume'] = poser(16, 32, [(coupe(EO1, 64, 48, 16, 16, False), 0, 16), (coupe(EO1, 80, 32, 16, 16, False), 0, 0)])
     d['banc'] = coupe(EO1, 0, 64, 32, 16)
-    d['poubelle_rue'] = coupe(EO1, 96, 48, 16, 16)
+    d['poubelle_rue'] = objet(EO1, 94, 40, 20, 24, [(104, 56)])  # avec son couvercle
     d['sac_poubelle'] = coupe(EO1, 80, 48, 16, 16)
     d['panneau'] = coupe(EO1, 32, 128, 16, 16)
     d['affiche'] = coupe(EO1, 128, 0, 32, 32)
     d['tonneau'] = coupe(EO1, 16, 144, 16, 16)
     d['fontaine'] = coupe(EO1, 224, 0, 32, 32)
-    d['caisses'] = coupe(OWO, 32, 72, 32, 24)
-    d['caisse'] = coupe(OWO, 0, 80, 16, 16)
-    d['chateau_eau'] = coupe(OWO, 128, 0, 40, 96)
-    d['eolienne'] = coupe(OWO, 164, 0, 44, 96)
-    d['pompe'] = coupe(OWO, 64, 160, 16, 32)
+    # La pile de caisses de l'Ouest est d'un seul tenant : la pyramide du milieu (trois caisses), et la pile de droite.
+    d['caisses'] = coupe(OWO, 16, 74, 32, 22)
+    d['caisse'] = coupe(OWO, 48, 74, 16, 22)
+    # Une pale de l'éolienne touche la cuve du château d'eau, et le toit d'un bâtiment touche leurs pieds :
+    # chacun sa colonne de 32 px, coupée au-dessus du toit.
+    d['chateau_eau'] = coupe(OWO, 128, 0, 32, 80)
+    d['eolienne'] = coupe(OWO, 160, 0, 32, 80)
+    d['pompe'] = objet(OWO, 64, 160, 32, 32, [(70, 180), (85, 183)])  # la pompe et son abreuvoir
     d['lanterne'] = coupe(OWO, 96, 136, 16, 16)
-    d['distributeur'] = coupe(BO1, 0, 128, 32, 48)
-    d['distributeur_vert'] = coupe(BO1, 32, 128, 32, 48)
-    d['bouee'] = coupe(BO1, 80, 116, 16, 36)
-    d['jumelles'] = coupe(BO1, 224, 104, 16, 56)
+    # Les distributeurs, sans les poubelles bleues posées juste dessous.
+    d['distributeur'] = coupe(BO1, 0, 128, 16, 32)
+    d['distributeur_vert'] = coupe(BO1, 21, 128, 22, 32)
+    d['bouee'] = objet(BO1, 78, 112, 20, 34, [(88, 130)])  # sans le bout de corde voisin
+    d['cordage'] = coupe(BO1, 192, 176, 16, 16)  # un rouleau de corde, au bout du quai
     d['barque'] = coupe(BO1, 128, 184, 32, 40)
     d['canot'] = coupe(BO1, 192, 192, 48, 32)
     d['poubelles_tri'] = coupe(BO1, 0, 160, 48, 16)
@@ -244,7 +285,7 @@ def decors(images: dict[str, Image.Image]) -> None:
     d['banniere_rouge'] = coupe(EO2, 16, 128, 16, 32)
     d['banniere_bleue'] = coupe(EO2, 96, 160, 16, 32)
     d['jardiniere'] = coupe(MK4, 16, 64, 48, 32)
-    d['etabli'] = coupe(CO1, 128, 64, 64, 16)
+    d['etabli'] = objet(CO1, 128, 48, 32, 32, [(140, 70)], 'b')  # l'établi entier, outils compris ; un autre meuble touche ses pieds
 
 
 # ─── Gisements de la ville (et leur apparence une fois récoltés) ──────────────────────────────
@@ -274,7 +315,7 @@ def gisements(images: dict[str, Image.Image]) -> None:
     d['bloc_calcaire'] = recolorer(coupe(EO2, 192, 160, 32, 16), calcaire)
     d['bloc_calcaire_vide'] = recolorer(coupe(EO2, 160, 160, 16, 16), calcaire)
     # Poubelle renversée : la poubelle et son sac ; vidée, il ne reste que la poubelle.
-    can, sac = coupe(EO1, 96, 48, 16, 16), coupe(EO1, 80, 48, 16, 16)
+    can, sac = objet(EO1, 94, 40, 20, 24, [(104, 56)]), coupe(EO1, 80, 48, 16, 16)
     d['poubelle'] = poser(can.width + sac.width, max(can.height, sac.height), [(can, 0, 0), (sac, can.width - 1, max(0, can.height - sac.height))])
     d['poubelle_vide'] = can
 
@@ -505,11 +546,10 @@ def salle_boutique() -> dict[str, tuple[int, int, int, int]]:
         'etal_bleu': coupe(MK1, 128, 208, 16, 16),
         'etagere_vide': coupe(MK1, 144, 0, 32, 32),
         'bocaux': coupe(MK1, 208, 0, 48, 32),
-        'glace': coupe(MK1, 128, 64, 64, 32),
         'reserve': coupe(IO1, 80, 224, 32, 32),
         'tiroirs': coupe(IO1, 16, 224, 32, 32),
-        'etagere_fioles': coupe(IO1, 176, 32, 32, 32),
-        'etagere_vaisselle': coupe(IO1, 224, 32, 32, 32),
+        'etagere_fioles': coupe(IO1, 176, 24, 32, 40),  # avec les fioles et les bols posés dessus
+        'etagere_vaisselle': coupe(IO1, 224, 24, 32, 40),
         'tonneau': coupe(IO1, 96, 128, 16, 16),
         'tonneau_eau': coupe(IO1, 112, 144, 16, 16),
         'horloge': coupe(IO2, 128, 32, 16, 32),
@@ -559,6 +599,8 @@ def icones() -> dict[str, int]:
     sol = lambda x, y: x2(coupe(cr, x, y, 16, 16, False))
     blanchir = lambda h, s, v: (h, s * 0.15, min(1, v * 1.15 + 0.12))
     griser = lambda h, s, v: (0.6, s * 0.12, v * 0.95)
+    # Les machines des Ateliers, entières et à leur taille (16 × 32 au plus) : en double, elles ne tiendraient pas.
+    machine = lambda nom: serrer(coupe(CO1, *MACHINES[nom], 16, 32, False))
     choix: dict[str, Image.Image] = {
         'ferraille': recolorer(penz('Metal/Metal_Pieces.png'), lambda h, s, v: (0.05, min(1, s * 0.5 + 0.28), min(1, v * 1.3 + 0.05))), 'argile': penz('MineralsGrass/Clay_Raw.png'),
         'calcaire': recolorer(penz('MineralsGrass/Stone_Raw.png'), lambda h, s, v: (0.11, 0.1, min(1, v * 1.12 + 0.08))),
@@ -569,13 +611,13 @@ def icones() -> dict[str, int]:
         'engrenage': tf(144, 64), 'ressort': sol(224, 528), 'cable': sol(208, 592), 'ampoule': sol(32, 864),
         'mecanisme': poser(32, 32, [(tf(128, 64), 0, 0), (coupe(TF, 144, 64, 16, 16, False), 16, 16)]),
         'moteur': sol(160, 752),
-        'foreuse': x2(serrer(coupe(CO1, 32, 160, 16, 32, False)).crop((0, 0, 16, 16))),
+        'foreuse': machine('foreuse'),
         'four_usine': penz('Metal/Metal_Furnace_Lit.png'),
-        'presse': x2(serrer(coupe(CO1, 16, 192, 16, 32, False)).crop((0, 0, 16, 16))),
-        'trefileuse': x2(serrer(coupe(CO1, 64, 224, 16, 32, False)).crop((0, 0, 16, 16))),
-        'assembleuse': x2(serrer(coupe(CO1, 96, 128, 16, 32, False)).crop((0, 0, 16, 16))),
-        'caisse_usine': x2(serrer(lire(CRAFT + 'Farming/Farm_Anim/!Shipping_Bin.png').crop((64, 0, 96, 32)))),
-        'tremie': x2(serrer(coupe(CO1, 112, 224, 16, 32, False)).crop((0, 0, 16, 16))),
+        'presse': machine('presse'),
+        'trefileuse': machine('trefileuse'),
+        'assembleuse': machine('assembleuse'),
+        'caisse_usine': serrer(lire(CRAFT + 'Farming/Farm_Anim/!Shipping_Bin.png').crop((64, 0, 96, 32))),  # 20 × 17 : trop large pour doubler
+        'tremie': machine('tremie'),
         # Le tapis et le répartiteur : les cases dessinées par usine() (le dessin occupe le bas de la case de 16 × 32).
         'tapis_roulant': x2(Image.open(SORTIE / 'usine.png').convert('RGBA').crop((0, 16, 16, 32))),
         'repartiteur': x2(Image.open(SORTIE / 'usine.png').convert('RGBA').crop((0, 48, 16, 64))),
@@ -584,9 +626,7 @@ def icones() -> dict[str, int]:
     planche = Image.new('RGBA', (16 * 32, 32 * ((len(noms) + 15) // 16)))
     for k, n in enumerate(noms):
         im = choix[n]
-        if im.width > 32 or im.height > 32:
-            im = serrer(im)
-            im = im.crop((0, 0, min(32, im.width), min(32, im.height)))
+        assert im.width <= 32 and im.height <= 32, f'icône {n} trop grande ({im.size}) : elle serait coupée'
         planche.alpha_composite(im, ((k % 16) * 32 + (32 - im.width) // 2, (k // 16) * 32 + (32 - im.height) // 2))
     planche.save(ASSETS / 'icones' / 'ville.png')
     return {n: k for k, n in enumerate(noms)}
