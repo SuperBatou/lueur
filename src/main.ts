@@ -16,10 +16,11 @@ import { SongeUI } from './ui/songe-ui.ts';
 import { pleinEcran, pleinEcranPossible } from './ui/tactile.ts';
 import { bruitages, catalogueBruitages, tamponsDe } from './son/sfx.ts';
 import { orchestre, preparerBatterie, rendreMusique } from './son/musique.ts';
+import { asset } from './assets.ts';
 
 async function demarrer() {
   await document.fonts.load('16px "Pixelify Sans"');
-  await preparerIcones('assets/icones/objets.png', 'assets/icones/retro.png', 'assets/icones/meubles.png', 'assets/ocean/poissons.png', 'assets/etendu/meubles_icones.png', 'assets/icones/ville.png', 'assets/succes/trophees_icones.png', 'assets/secrets/icones.png');
+  await preparerIcones(asset('assets/icones/objets.png'), asset('assets/icones/retro.png'), asset('assets/icones/meubles.png'), asset('assets/ocean/poissons.png'), asset('assets/etendu/meubles_icones.png'), asset('assets/icones/ville.png'), asset('assets/succes/trophees_icones.png'), asset('assets/secrets/icones.png'));
   const jeu = new Jeu();
   ctx.jeu = jeu;
 

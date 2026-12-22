@@ -38,6 +38,7 @@ import { adapterInvite, adapterTexte, geste, glyphe, nomBouton, touche } from '.
 import { SuccesUI } from './succes-ui.ts';
 import { VilleUI, estPanneauVille, type OngletBoutique, type PanneauVille } from './ville-ui.ts';
 import { OBJETS_VILLE } from '../data/ville-planche.ts';
+import { asset } from '../assets.ts';
 
 type Panneau = 'sac' | 'carnet' | 'quetes' | 'succes' | 'codex' | 'profil' | 'songes' | 'atelier' | 'runier' | 'abysse' | 'offrandes' | 'options' | 'echoppe' | 'maison' | 'pecheur' | 'mines' | 'moulin' | `chantier:${string}`
   | PanneauVille;
@@ -303,7 +304,7 @@ export class UI implements Interface {
       // `tete` : le carré du cadre où se tient le personnage (les héros humains ne remplissent pas leur case de 48 px).
       const [tx, ty, taille] = v.tete ?? [0, 0, Math.max(v.l, v.h)];
       const k = 64 / taille, cols = v.feuille[0] / v.l, f = v.repos[0];
-      style = ` style="background: #f6e7c8 url('assets/${v.chemin ?? `sprout/${v.cle}.png`}') ${-((f % cols) * v.l + tx) * k}px ${-(Math.floor(f / cols) * v.h + ty) * k}px / ${v.feuille[0] * k}px ${v.feuille[1] * k}px no-repeat"`;
+      style = ` style="background: #f6e7c8 url('${asset(`assets/${v.chemin ?? `sprout/${v.cle}.png`}`)}') ${-((f % cols) * v.l + tx) * k}px ${-(Math.floor(f / cols) * v.h + ty) * k}px / ${v.feuille[0] * k}px ${v.feuille[1] * k}px no-repeat"`;
     }
     $('#dialogue').innerHTML = `<div class="portrait${icone ? ' objet' : ''}"${style}>${icone ? ic(icone) : ''}</div><div><h3>${echapper(titre)}</h3><p>${adapterTexte(echapper(texte))}</p><small>${entrees.mode === 'manette' ? `${glyphe('A')} pour continuer` : entrees.mode === 'tactile' ? 'Touche pour continuer' : 'Clique ou appuie sur Entrée pour continuer'}</small></div>`;
     $('#dialogue').classList.remove('cache');
@@ -1135,7 +1136,7 @@ export class UI implements Interface {
     const [c, r] = d.tuile;
     const img = mur ? 'int_murs.png' : 'int_sols.png';
     const taille = mur ? '512px 480px' : '256px 512px';
-    return `<span class="apercu-deco" style="background-image:url(assets/solaria/${img});background-size:${taille};background-position:-${c * 32}px -${r * 32}px"></span>`;
+    return `<span class="apercu-deco" style="background-image:url(${asset(`assets/solaria/${img}`)});background-size:${taille};background-position:-${c * 32}px -${r * 32}px"></span>`;
   }
 
   // ─── Ta maison ──────────────────────────────────────────────────────
@@ -1630,7 +1631,7 @@ export class UI implements Interface {
       <div class="choix-tactile">Flèche vers l’habitant de la quête :${[true, false].map((x) => `<button data-action="fleche-quete" data-id="${x ? 'oui' : 'non'}" class="${(o.flecheQuete !== false) === x ? 'actif' : ''}">${x ? 'Affichée' : 'Masquée'}</button>`).join('')}</div>
       <p class="petit">Quand ta quête te demande d’aller voir quelqu’un, une petite flèche au bord de l’écran montre où il se trouve.</p>
       <h3>Ton personnage</h3>
-      <div class="choix-heros">${HEROS.map((h) => `<button data-action="heros" data-id="${h.id}" class="${o.heros === h.id ? 'actif' : ''}" title="${h.desc}"><img src="${h.portrait}" alt=""><span>${h.nom}</span></button>`).join('')}</div>
+      <div class="choix-heros">${HEROS.map((h) => `<button data-action="heros" data-id="${h.id}" class="${o.heros === h.id ? 'actif' : ''}" title="${h.desc}"><img src="${asset(h.portrait)}" alt=""><span>${h.nom}</span></button>`).join('')}</div>
       <p class="petit">${HEROS_PAR_ID[o.heros ?? 'lapin'].desc} Le même héros t’accompagne partout : Bourg, royaumes, Mines et Songes.</p>
       ${this.jeu.pouvoir('fleurs') ? `<div class="choix-tactile">Pétales sous tes pas :${[true, false].map((x) => `<button data-action="petales" data-id="${x ? 'oui' : 'non'}" class="${(o.petales !== false) === x ? 'actif' : ''}">${x ? 'Affichés' : 'Masqués'}</button>`).join('')}</div>
       <p class="petit">Le pouvoir « Le Chœur du Bois » les fait naître quand tu marches. Même masqués, tout ce qui se cueille repousse deux fois plus vite.</p>` : ''}
