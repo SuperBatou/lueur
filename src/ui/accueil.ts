@@ -1,16 +1,16 @@
-// La page d'accueil : le héros traverse les huit royaumes endormis, sa lanterne à la main. Devant lui, la nuit ;
-// derrière lui, la Lueur revient. Tout est dessiné dans un petit canvas à la taille des pixels du jeu, agrandi par le CSS,
-// avec les planches du jeu (elles resservent ensuite telles quelles). Aucun Phaser ici : la partie n'est pas encore lancée.
+// La page d'accueil : le héros traverse les royaumes endormis, sa lanterne à la main. Devant lui, la nuit ;
+// derrière lui, la Lueur revient. Tout est dessiné dans un petit canvas à la taille des pixels du jeu, agrandi par le CSS.
+// On n'y voit que ce que la partie connaît déjà (royaumes visités, bâtiments relevés, habitants arrivés) ; le reste
+// se devine dans une lande de nuit. Dessin fait avec les planches du jeu (elles resservent ensuite telles quelles). Aucun Phaser ici : la partie n'est pas encore lancée.
 import { asset } from '../assets.ts';
 import { COLONNES_HEROS, LARGEUR_HEROS, type HerosId } from '../data/heros.ts';
-import { GISEMENT, ROYAUMES } from '../data/monde.ts';
+import { GISEMENT, ROYAUME, ROYAUMES } from '../data/monde.ts';
 import type { RoyaumeId, SpriteDef } from '../data/types.ts';
 import { ENSEIGNES_VILLE, OBJETS_VILLE, PASSANTS_VILLE, type NomVille } from '../data/ville-planche.ts';
 import { AUTOTILE_PLEIN, cleAutotile } from '../monde/autotile.ts';
 
 const T = 16;
 const LARGEUR = 448;            // largeur d'un royaume dans le décor
-const TOUR = LARGEUR * ROYAUMES.length;
 const SOL = 112;                // hauteur de la bande de sol
 const HAUT = 250;               // place au-dessus du sol pour les bâtiments (le phare)
 const PIED = 66;                // les pieds du héros, depuis le haut du sol
@@ -20,9 +20,21 @@ const IMAGE_MS = 1000 / 30;
 
 type Rect = readonly [number, number, number, number];
 /** Un décor posé : planche, rectangle, milieu (depuis le bord gauche du royaume) et pied (depuis le haut du sol). */
-interface Pose { cle: string; r: Rect; x: number; y: number }
+interface Pose { cle: string; r: Rect; x: number; y: number; chantier?: string; ombre?: boolean }
 interface Anime extends Pose { cadres: Rect[]; ips: number; flotte?: number; miroir?: boolean }
 interface Lampe { x: number; y: number; r: number; c: string }
+/** Un royaume visité, ou la lande de nuit qui cache tous les autres. */
+type Pays = RoyaumeId | 'nuit';
+/** Ce que la page a le droit de montrer. */
+export interface Vue {
+  heros: HerosId;
+  connus: readonly RoyaumeId[];
+  etendu: boolean;                      // les royaumes étendus, après la fin de l'histoire
+  villeAllumee: boolean;                // les réverbères de Port-Fanal
+  releve(chantier: string): number;     // 0 : en ruine, 1 : debout
+  etape(chantier: string): number;
+  present(pnj: string): boolean;
+}
 interface Scene { fixes: Pose[]; animes: Anime[]; lampes: Lampe[] }
 
 /** Adresse d'une planche d'après sa clé Phaser (voir Boot.ts). */
@@ -64,23 +76,27 @@ const feu = (x: number, y: number) => anime('feu', suite(16, 16, 0, 16), 12, x, 
 const semer = (cle: string, rects: readonly Rect[], places: readonly (readonly [number, number])[]): Pose[] =>
   places.map(([x, y], k) => fixe(cle, rects[k % rects.length], x, y));
 
-const SCENES: Record<RoyaumeId, Scene> = {
+const si = <X>(condition: boolean, ...choses: X[]): X[] => (condition ? choses : []);
+const batiment = (chantier: string, cle: string, r: Rect, x: number, y: number): Pose => ({ ...fixe(cle, r, x, y), chantier });
+const ombre = (p: Pose): Pose => ({ ...p, ombre: true });
+
+const scenesDe = (v: Vue): Record<Pays, Scene> => ({
   bourg: {
     fixes: [
       gis('chene', 16, 24), gis('pommier', 150, 22), gis('chene', 184, 18), gis('chene', 306, 20), gis('pommier', 336, 24), gis('chene', 432, 20),
-      fixe('solaria_forge', [0, 18, 128, 110], 86, 40), fixe('solaria_maisons1', [16, 21, 80, 97], 236, 40), fixe('solaria_maisons4', [144, 5, 96, 113], 382, 40),
+      batiment('forge', 'solaria_forge', [0, 18, 128, 110], 86, 40), batiment('foyer', 'solaria_maisons1', [16, 21, 80, 97], 236, 40), batiment('echoppe', 'solaria_maisons4', [144, 5, 96, 113], 382, 40),
       fixe('solaria_ext_obj1', LAMPADAIRE, 180, 48), fixe('solaria_ext_obj1', LAMPADAIRE, 298, 48),
       fixe('solaria_ext_obj1', O1(6, 11), 158, 46), fixe('solaria_ext_obj1', O1(6, 7), 322, 46),
       ...semer('solaria_ext_obj2', FLEURS, [[30, 100], [44, 104], [130, 98], [212, 102], [226, 98], [300, 104], [352, 98], [366, 102], [430, 100]]),
       gis('rocher', 170, 104), gis('fraisier', 266, 104),
     ],
     animes: [
-      feu(284, 46), habitant('anselme', 128, 48),
+      ...si(v.etape('foyer') >= 2, feu(284, 46)), ...si(v.present('anselme'), habitant('anselme', 128, 48)),
       anime('solaria/animaux/poule_blanche', suite(48, 48, 1, 4), 5, 330, 118), anime('solaria/animaux/coq', suite(48, 48, 1, 4), 4, 76, 122),
     ],
     lampes: [
-      { x: 180, y: 22, r: 26, c: '#ffd27a' }, { x: 298, y: 22, r: 26, c: '#ffd27a' }, { x: 284, y: 36, r: 30, c: '#ff9b4a' },
-      { x: 236, y: 26, r: 34, c: '#ffc46a' }, { x: 120, y: 26, r: 22, c: '#ff8a3a' }, { x: 382, y: 24, r: 34, c: '#ffc46a' },
+      { x: 180, y: 22, r: 26, c: '#ffd27a' }, { x: 298, y: 22, r: 26, c: '#ffd27a' }, ...si(v.etape('foyer') >= 2, { x: 284, y: 36, r: 30, c: '#ff9b4a' }),
+      ...si(v.releve('foyer') >= 1, { x: 236, y: 26, r: 34, c: '#ffc46a' }), ...si(v.releve('forge') >= 1, { x: 120, y: 26, r: 22, c: '#ff8a3a' }), ...si(v.releve('echoppe') >= 1, { x: 382, y: 24, r: 34, c: '#ffc46a' }),
     ],
   },
   cerisiers: {
@@ -127,7 +143,7 @@ const SCENES: Record<RoyaumeId, Scene> = {
   givre: {
     fixes: [
       gis('pin_enneige', 30, 22), fixe('toundra_hiver', [48, 0, 48, 48], 76, 32), gis('pin_enneige', 126, 20), fixe('toundra_hiver', [144, 0, 48, 48], 172, 28),
-      gis('pin_aurore', 224, 38), gis('pin_enneige', 276, 22), fixe('toundra_hiver', [48, 0, 48, 48], 322, 34), gis('pin_enneige', 370, 20), fixe('toundra_hiver', [144, 0, 48, 48], 416, 30),
+      gis(v.etendu ? 'pin_aurore' : 'pin_enneige', 224, 38), gis('pin_enneige', 276, 22), fixe('toundra_hiver', [48, 0, 48, 48], 322, 34), gis('pin_enneige', 370, 20), fixe('toundra_hiver', [144, 0, 48, 48], 416, 30),
       fixe('toundra_hiver', [112, 64, 16, 32], 104, 48), fixe('toundra_hiver', [96, 48, 16, 16], 200, 50), fixe('toundra_hiver', [144, 48, 16, 16], 348, 50),
       gis('bloc_glace', 150, 48), gis('cristaux_givre', 296, 48), gis('cristaux_givre', 60, 104), gis('buisson_givre', 190, 104), gis('bloc_glace', 322, 104), gis('buisson_givre', 392, 100),
     ],
@@ -135,7 +151,7 @@ const SCENES: Record<RoyaumeId, Scene> = {
       feu(252, 50), anime('has/elementaire_glace', suite(16, 16, 0, 4), 5, 134, 50), anime('has/elementaire_glace', suite(16, 16, 0, 4), 5, 390, 48),
       anime('solaria/animaux/lapin_blanc', suite(48, 48, 1, 4), 5, 272, 120),
     ],
-    lampes: [{ x: 252, y: 42, r: 32, c: '#ff9b4a' }, { x: 224, y: 14, r: 30, c: '#8ff5d2' }, { x: 296, y: 40, r: 24, c: '#8fd0ff' }, { x: 60, y: 96, r: 24, c: '#8fd0ff' }],
+    lampes: [{ x: 252, y: 42, r: 32, c: '#ff9b4a' }, ...si(v.etendu, { x: 224, y: 14, r: 30, c: '#8ff5d2' }), { x: 296, y: 40, r: 24, c: '#8fd0ff' }, { x: 60, y: 96, r: 24, c: '#8fd0ff' }],
   },
   rivage: {
     fixes: [
@@ -145,7 +161,7 @@ const SCENES: Record<RoyaumeId, Scene> = {
     ],
     animes: [
       anime('ocean/poissons', [[128, 0, 16, 16]], 1, 180, 50), anime('ocean/poissons', [[128, 0, 16, 16]], 1, 262, 102), anime('has/elementaire_eau', suite(16, 16, 0, 4), 5, 304, 48),
-      habitant('pipette', 110, 46),
+      ...si(v.present('pipette'), habitant('pipette', 110, 46)),
     ],
     lampes: [{ x: 304, y: 40, r: 26, c: '#5fe0c8' }, { x: 146, y: 36, r: 24, c: '#ffd27a' }],
   },
@@ -153,29 +169,40 @@ const SCENES: Record<RoyaumeId, Scene> = {
     fixes: [
       fixe('astral_decors', [0, 0, 48, 48], 28, 22), fixe('astral_decors', [48, 0, 48, 48], 80, 32), fixe('astral_decors', [144, 0, 48, 48], 132, 20), fixe('astral_decors', [196, 8, 40, 56], 196, 40),
       fixe('astral_decors', [48, 0, 48, 48], 250, 22), fixe('astral_decors', [0, 0, 48, 48], 302, 34), fixe('astral_decors', [144, 0, 48, 48], 354, 20), fixe('astral_decors', [16, 48, 32, 32], 408, 34),
-      gis('amas_quartz', 56, 48), gis('meteorite', 166, 48), gis('champignons_astraux', 226, 48), gis('amas_quartz', 330, 48), gis('grand_meteore', 382, 50),
-      gis('champignons_astraux', 110, 104), gis('amas_quartz', 214, 104), gis('nebuleuse', 280, 100), gis('meteorite', 350, 104),
+      gis('amas_quartz', 56, 48), gis('meteorite', 166, 48), gis('champignons_astraux', 226, 48), gis('amas_quartz', 330, 48), gis(v.etendu ? 'grand_meteore' : 'meteorite', 382, 50),
+      gis('champignons_astraux', 110, 104), gis('amas_quartz', 214, 104), gis(v.etendu ? 'nebuleuse' : 'champignons_astraux', 280, 100), gis('meteorite', 350, 104),
     ],
     animes: [anime('astral_feu_follet', suite(16, 16, 0, 4), 7, 108, 40, { flotte: 6 }), anime('astral_feu_follet', suite(16, 16, 0, 4), 7, 274, 26, { flotte: 8 }), anime('astral_feu_follet', suite(16, 16, 0, 4), 7, 420, 44, { flotte: 5 })],
     lampes: [{ x: 196, y: -10, r: 34, c: '#ffe9a8' }, { x: 108, y: 30, r: 26, c: '#c79bff' }, { x: 274, y: 16, r: 26, c: '#c79bff' }, { x: 420, y: 34, r: 26, c: '#c79bff' }, { x: 56, y: 40, r: 22, c: '#9fc4ff' }, { x: 330, y: 40, r: 22, c: '#9fc4ff' }],
   },
   ville: {
     fixes: [
-      ville('platane', 14, 26), ville('maison_bleue', 58, 34), ville('boutique', 138, 34), ville('immeuble_orange', 232, 34), ville('platane', 292, 26), ville('phare', 368, 38),
-      ville('lampadaire_allume', 94, 46), ville('jardiniere', 138, 48), ville('lampadaire_allume', 184, 46), ville('banc', 262, 46), ville('lampadaire_allume', 304, 46), ville('caisses', 432, 46), ville('tonneau', 414, 48),
+      ville('platane', 14, 26), ville('maison_bleue', 58, 34), { ...ville('boutique', 138, 34), chantier: 'boutique' }, ville('immeuble_orange', 232, 34), ville('platane', 292, 26), ville('phare', 368, 38),
+      ville(v.villeAllumee ? 'lampadaire_allume' : 'lampadaire', 94, 46), ville('jardiniere', 138, 48), ville(v.villeAllumee ? 'lampadaire_allume' : 'lampadaire', 184, 46), ville('banc', 262, 46), ville(v.villeAllumee ? 'lampadaire_allume' : 'lampadaire', 304, 46), ville('caisses', 432, 46), ville('tonneau', 414, 48),
       ville('jardiniere', 60, 108), ville('caisse', 166, 108), ville('bouee', 316, 110), ville('cordage', 344, 106), ville('banc', 230, 108),
     ],
     animes: [
-      anime('ville_passants', suite(16, 16, 0, 4), 4, 112, 48), anime('ville_passants', suite(16, 16, 0, 4, 8), 4, 210, 48), habitant('margot', 326, 46),
+      anime('ville_passants', suite(16, 16, 0, 4), 4, 112, 48), anime('ville_passants', suite(16, 16, 0, 4, 8), 4, 210, 48), ...si(v.present('margot'), habitant('margot', 326, 46)),
       anime('ville_passants', suite(16, 16, 0, 4, (PASSANTS_VILLE.length - 1) * 4), 4, 282, 104),
     ],
-    lampes: [{ x: 94, y: 22, r: 28, c: '#ffc46a' }, { x: 184, y: 22, r: 28, c: '#ffc46a' }, { x: 304, y: 22, r: 28, c: '#ffc46a' }, { x: 138, y: 18, r: 30, c: '#ffc46a' }, { x: 368, y: -160, r: 60, c: '#ffe9a8' }],
+    lampes: si(v.villeAllumee, { x: 94, y: 22, r: 28, c: '#ffc46a' }, { x: 184, y: 22, r: 28, c: '#ffc46a' }, { x: 304, y: 22, r: 28, c: '#ffc46a' }, { x: 138, y: 18, r: 30, c: '#ffc46a' }, { x: 368, y: -160, r: 60, c: '#ffe9a8' }),
   },
-};
+  // La lande de nuit : des silhouettes et des portails éteints. Rien n'y dit ce qu'il y a derrière.
+  nuit: {
+    fixes: [
+      ...([[24, 22], [66, 30], [150, 20], [190, 32], [262, 20], [300, 28], [388, 22], [428, 30]] as const).map(([x, y]) => ombre(gis('chene', x, y))),
+      fixe('arche', [1, 3, 30, 20], 108, 44), fixe('arche', [1, 3, 30, 20], 228, 46), fixe('arche', [1, 3, 30, 20], 346, 44),
+      ...([[50, 48], [168, 104], [284, 48], [402, 102]] as const).map(([x, y]) => ombre(gis('rocher', x, y))),
+    ],
+    animes: [],
+    lampes: [108, 228, 346].map((x) => ({ x, y: 36, r: 26, c: '#9d7bff' })),
+  },
+});
 
-const SOLS: Record<RoyaumeId, { plein: string; bord: string }> = {
+const SOLS: Record<Pays, { plein: string; bord: string }> = {
   bourg: { plein: '#1ebc73', bord: '#14805a' }, cerisiers: { plein: '#c0e09a', bord: '#86b583' }, brumes: { plein: '#d9a066', bord: '#a56f50' }, mines: { plein: '#4a4560', bord: '#2a2738' },
   givre: { plein: '#f2f3e8', bord: '#a9d8c4' }, rivage: { plein: '#fcb955', bord: '#d98d45' }, astral: { plein: '#463c84', bord: '#2f2a63' }, ville: { plein: '#9babb2', bord: '#625565' },
+  nuit: { plein: '#4b4770', bord: '#2c2950' },
 };
 
 const hasard = (n: number) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
@@ -184,13 +211,13 @@ const toile = (l: number, h: number) => { const c = document.createElement('canv
 const crayon = (c: HTMLCanvasElement) => { const g = c.getContext('2d')!; g.imageSmoothingEnabled = false; return g; };
 
 /** Le sol d'un royaume, avec un peu de marge à gauche et à droite pour fondre les bords. */
-function dessinerSol(id: RoyaumeId): HTMLCanvasElement {
+function dessinerSol(id: Pays): HTMLCanvasElement {
   const c = toile(LARGEUR + 32, SOL);
   const g = crayon(c);
   g.fillStyle = SOLS[id].plein;
   g.fillRect(0, 0, c.width, SOL);
   const tuile = (cle: string, sx: number, sy: number, x: number, y: number) => g.drawImage(planches.get(cle)!, sx, sy, T, T, x, y, T, T);
-  const sprout = ({ cerisiers: 'sol_cerisiers', brumes: 'sol_brumes', givre: 'sol_givre', astral: 'astral_sol' } as Partial<Record<RoyaumeId, string>>)[id];
+  const sprout = ({ cerisiers: 'sol_cerisiers', brumes: 'sol_brumes', givre: 'sol_givre', astral: 'astral_sol' } as Partial<Record<Pays, string>>)[id];
   for (let ty = 0; ty < SOL / T; ty++) for (let tx = 0; tx < c.width / T; tx++) {
     const v = hasard(tx * 13 + ty * 71 + id.length * 997), x = tx * T, y = ty * T;
     if (id === 'bourg') tuile('solaria_herbe', v < 0.16 ? 16 : v < 0.28 ? 32 : 0, 0, x, y);
@@ -206,8 +233,8 @@ function dessinerSol(id: RoyaumeId): HTMLCanvasElement {
     }
   }
   if (id === 'ville') for (let x = 0; x < c.width; x += T * 2) tuile('ville_sol', 32, 0, x, 56);
-  if (id === 'mines') for (let k = 0; k < 150; k++) {
-    g.fillStyle = k % 3 ? '#3b374f' : '#625b7d';
+  if (id === 'mines' || id === 'nuit') for (let k = 0; k < 150; k++) {
+    g.fillStyle = id === 'nuit' ? (k % 3 ? '#423e64' : '#5a5583') : k % 3 ? '#3b374f' : '#625b7d';
     g.fillRect(Math.floor(hasard(k) * c.width), Math.floor(hasard(k + 500) * SOL), 2 + (k % 4), 1 + (k % 2));
   }
   return c;
@@ -236,17 +263,42 @@ function dessinerMontagne(g: CanvasRenderingContext2D, x0: number) {
   g.fillStyle = '#c98a55'; g.fillRect(x0 + 135, HAUT - 18, 50, 2); g.fillRect(x0 + 139, HAUT - 12, 2, 42); g.fillRect(x0 + 176, HAUT - 12, 2, 42);
 }
 
+/** Le sprite d'un décor, noyé dans la nuit. */
+function silhouette(p: Pose): HTMLCanvasElement {
+  const [sx, sy, l, h] = p.r, c = toile(l, h), g = crayon(c);
+  g.drawImage(planches.get(p.cle)!, sx, sy, l, h, 0, 0, l, h);
+  g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 0.86; g.fillStyle = '#37335c';
+  g.fillRect(0, 0, l, h);
+  return c;
+}
+
+/** Un bâtiment pas fini, comme dans le Bourg (Monde.creerChantier) : le bas des murs, grisé, et des gravats devant. */
+function dessinerRuine(c: CanvasRenderingContext2D, p: Pose, x: number, y: number, debout: number) {
+  const [sx, sy, l, h] = p.r, coupe = Math.round(h * 0.58 * (1 - debout));
+  const t = toile(l, h), g = crayon(t);
+  g.drawImage(planches.get(p.cle)!, sx, sy + coupe, l, h - coupe, 0, coupe, l, h - coupe);
+  g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 0.4 * (1 - debout); g.fillStyle = '#4a4658';
+  g.fillRect(0, 0, l, h);
+  c.drawImage(t, x, y);
+  const debris: [string, Rect][] = [['solaria_ext_obj1', O1(7, 3)], ['solaria_ext_obj1', O1(7, 4)], ['solaria_ext_obj2', O1(10, 10)]];
+  (debout ? [-30, 26] : [-26, -8, 10, 28]).forEach((dx, n) => {
+    const [cle, r] = debris[n % 3];
+    c.drawImage(planches.get(cle)!, r[0], r[1], T, T, Math.round(x + l / 2 + dx - 8), y + h - 13 - (n % 2) * 3, T, T);
+  });
+}
+
 /** Tout le tour des royaumes, une fois pour toutes : ce qui passe derrière le héros, et ce qui passe devant. */
-function dessinerMonde() {
+function dessinerMonde(pays: readonly Pays[], scenes: Record<Pays, Scene>, vue: Vue) {
+  const TOUR = LARGEUR * pays.length;
   const fond = toile(TOUR, HAUT + SOL), devant = toile(TOUR, SOL);
   const g = crayon(fond), d = crayon(devant);
-  const sols = ROYAUMES.map((r) => dessinerSol(r.id));
+  const sols = pays.map(dessinerSol);
   // La frontière entre deux royaumes ondule, et le haut du sol est un peu irrégulier.
   const onde = (y: number, n: number) => Math.round(Math.sin(y / 9 + n * 2) * 6 + Math.sin(y / 3.7 + n) * 2);
-  ROYAUMES.forEach((r, n) => {
+  pays.forEach((id, n) => {
     const x0 = n * LARGEUR;
     for (let y = 0; y < SOL; y++) {
-      const a = onde(y, n), b = LARGEUR + onde(y, (n + 1) % ROYAUMES.length);
+      const a = onde(y, n), b = LARGEUR + onde(y, (n + 1) % pays.length);
       g.drawImage(sols[n], a + T, y, b - a, 1, x0 + a, HAUT + y, b - a, 1);
       // Le premier royaume déborde sur la fin du tour, et inversement : le défilement boucle sans couture.
       if (n === 0 && a < 0) g.drawImage(sols[0], a + T, y, -a, 1, TOUR + a, HAUT + y, -a, 1);
@@ -254,19 +306,22 @@ function dessinerMonde() {
   });
   // Le dernier royaume peut aussi mordre sur le début du tour.
   for (let y = 0; y < SOL; y++) { const a = onde(y, 0); if (a > 0) g.drawImage(sols[sols.length - 1], T, y, a, 1, 0, HAUT + y, a, 1); }
-  ROYAUMES.forEach((r, n) => {
+  pays.forEach((id, n) => {
     const x0 = n * LARGEUR;
     for (let x = 0; x < LARGEUR; x++) {
       const creux = Math.floor(hasard(Math.floor((x0 + x) / 3)) * 3);
       if (creux) g.clearRect(x0 + x, HAUT, 1, creux);
-      g.fillStyle = SOLS[r.id].bord; g.fillRect(x0 + x, HAUT + creux, 1, 2);
+      g.fillStyle = SOLS[id].bord; g.fillRect(x0 + x, HAUT + creux, 1, 2);
     }
-    if (r.id === 'mines') dessinerMontagne(g, x0);
-    for (const p of [...SCENES[r.id].fixes].sort((a, b) => a.y - b.y)) {
+    if (id === 'mines') dessinerMontagne(g, x0);
+    for (const p of [...scenes[id].fixes].sort((a, b) => a.y - b.y)) {
       const [sx, sy, l, h] = p.r, avant = p.y > PIED;
       const c = avant ? d : g, y = (avant ? 0 : HAUT) + p.y - h, x = Math.round(x0 + p.x - l / 2);
-      c.drawImage(planches.get(p.cle)!, sx, sy, l, h, x, y, l, h);
-      if (p.cle === 'ville_objets' && p.r === OBJETS_VILLE.boutique) {
+      const im = p.ombre ? silhouette(p) : planches.get(p.cle)!, [ox, oy] = p.ombre ? [0, 0] : [sx, sy];
+      const debout = p.chantier ? vue.releve(p.chantier) : 1;
+      if (debout < 1) { dessinerRuine(c, p, x, y, debout); continue; }
+      c.drawImage(im, ox, oy, l, h, x, y, l, h);
+      if (p.chantier === 'boutique') {
         const e = ENSEIGNES_VILLE.boutique!;
         c.font = '10px "Pixelify Sans"'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = e.clair ? '#fff6dc' : '#3b2a24';
         c.fillText(e.mot, x + e.x, y + e.y, e.l - 6);
@@ -312,16 +367,24 @@ function halo(couleur: string, r: number): HTMLCanvasElement {
 }
 
 /** Ce qui flotte dans l'air de chaque royaume. */
-const AIR: Partial<Record<RoyaumeId, { couleurs: string[]; genre: 'tombe' | 'luciole'; n: number }>> = {
+const AIR: Partial<Record<Pays, { couleurs: string[]; genre: 'tombe' | 'luciole'; n: number }>> = {
   bourg: { couleurs: ['#ffe9a8'], genre: 'luciole', n: 14 }, cerisiers: { couleurs: ['#ffc4dc', '#ff9fc8', '#fff0f6'], genre: 'tombe', n: 34 },
   brumes: { couleurs: ['#dccbff', '#ffcf7a'], genre: 'luciole', n: 22 }, mines: { couleurs: ['#ffc46a'], genre: 'luciole', n: 10 },
+  nuit: { couleurs: ['#9d7bff', '#dccbff'], genre: 'luciole', n: 18 },
   givre: { couleurs: ['#ffffff', '#d8ecff'], genre: 'tombe', n: 46 }, astral: { couleurs: ['#ffe9a8', '#e8f4ff', '#c79bff'], genre: 'luciole', n: 30 },
 };
+
+const INCONNU = { nom: '???', desc: 'D’autres royaumes dorment encore, quelque part dans la nuit.', couleur: '#c9b6ff' };
 
 export interface Accueil { arreter(): void }
 
 /** Lance la scène de l'accueil. Si une planche manque, la page garde son fond de nuit et le jeu se lance quand même. */
-export function lancerAccueil(racine: HTMLElement, heros: HerosId): Accueil {
+export function lancerAccueil(racine: HTMLElement, vue: Vue): Accueil {
+  const heros = vue.heros;
+  const pays: Pays[] = ROYAUMES.map((r) => r.id).filter((id) => vue.connus.includes(id));
+  if (pays.length < ROYAUMES.length) pays.push('nuit');
+  const TOUR = LARGEUR * pays.length;
+  const scenes = scenesDe(vue);
   const canvas = racine.querySelector<HTMLCanvasElement>('canvas')!;
   const legende = racine.querySelector<HTMLElement>('.royaume')!;
   const g = canvas.getContext('2d')!;
@@ -401,7 +464,7 @@ export function lancerAccueil(racine: HTMLElement, heros: HerosId): Accueil {
     defiler(monde.fond, cam, ySol - HAUT);
 
     const lampes: [number, number, Lampe][] = [];
-    const heros = () => {
+    const marcher = () => {
       const c = pasHeros[Math.floor(t * (pasHeros.length > 2 ? 10 : 7)) % pasHeros.length];
       const y = ySol + PIED;
       g.fillStyle = 'rgba(30,24,50,.3)'; g.fillRect(xHeros - 6, y - 1, 12, 3);
@@ -415,8 +478,8 @@ export function lancerAccueil(racine: HTMLElement, heros: HerosId): Accueil {
       const m = Math.floor(t * 6) % 10;
       g.drawImage(planches.get('fantome')!, m * 16, 0, 16, 16, xHeros - 34, y - 26 + Math.round(Math.sin(t * 2) * 3), 16, 16);
     };
-    const animer = (avant: boolean) => ROYAUMES.forEach((r, n) => {
-      for (const a of SCENES[r.id].animes) {
+    const animer = (avant: boolean) => pays.forEach((id, n) => {
+      for (const a of scenes[id].animes) {
         if (a.y > PIED !== avant) continue;
         const [sx, sy, cl, ch] = a.cadres[Math.floor(t * a.ips + a.x) % a.cadres.length];
         const dy = a.flotte ? Math.round(Math.sin(t * 1.7 + a.x) * a.flotte) : 0;
@@ -427,7 +490,7 @@ export function lancerAccueil(racine: HTMLElement, heros: HerosId): Accueil {
       }
     });
     animer(false);
-    heros();
+    marcher();
     defiler(monde.devant, cam, ySol);
     animer(true);
 
@@ -435,8 +498,8 @@ export function lancerAccueil(racine: HTMLElement, heros: HerosId): Accueil {
     g.globalCompositeOperation = 'multiply';
     g.drawImage(nuit, 0, 0);
     g.globalCompositeOperation = 'lighter';
-    ROYAUMES.forEach((r, n) => {
-      for (const p of SCENES[r.id].lampes) for (const x of aLEcran(n * LARGEUR + p.x, cam, p.r)) lampes.push([x, ySol + p.y, p]);
+    pays.forEach((id, n) => {
+      for (const p of scenes[id].lampes) for (const x of aLEcran(n * LARGEUR + p.x, cam, p.r)) lampes.push([x, ySol + p.y, p]);
     });
     // Les lampes s'allument quand il passe devant.
     for (const [x, y, p] of lampes) {
@@ -449,13 +512,13 @@ export function lancerAccueil(racine: HTMLElement, heros: HerosId): Accueil {
     g.drawImage(halo('#ffc46a', 74), xHeros + 10 - 74, ySol + PIED - 9 - 74);
 
     g.globalCompositeOperation = 'source-over';
-    ROYAUMES.forEach((r, n) => {
-      const air = AIR[r.id];
+    pays.forEach((id, n) => {
+      const air = AIR[id];
       if (!air) return;
       for (let k = 0; k < air.n; k++) {
         const s = k + n * 100, haut = 150 + SOL;
         const chute = air.genre === 'tombe'; // dans la Toundra Givrée, la neige tombe à l'envers
-        const y = chute ? modulo(hasard(s) * haut + t * (12 + hasard(s + 7) * 12) * (r.id === 'givre' ? -1 : 1), haut) - 150 : hasard(s) * 130 - 50 + Math.sin(t * 0.8 + s) * 8;
+        const y = chute ? modulo(hasard(s) * haut + t * (12 + hasard(s + 7) * 12) * (id === 'givre' ? -1 : 1), haut) - 150 : hasard(s) * 130 - 50 + Math.sin(t * 0.8 + s) * 8;
         const bx = hasard(s + 50) * LARGEUR + Math.sin(t * (chute ? 1.1 : 0.5) + s) * (chute ? 9 : 14);
         for (const x of aLEcran(n * LARGEUR + bx, cam, 4)) {
           const eclaire = x < xHeros + 40;
@@ -468,14 +531,15 @@ export function lancerAccueil(racine: HTMLElement, heros: HerosId): Accueil {
     });
     g.globalAlpha = 1;
 
-    const ici = ROYAUMES[Math.floor(modulo(cam + xHeros, TOUR) / LARGEUR)];
-    if (ici.id !== affiche) {
-      affiche = ici.id;
+    const ici = pays[Math.floor(modulo(cam + xHeros, TOUR) / LARGEUR)];
+    if (ici !== affiche) {
+      affiche = ici;
       legende.classList.remove('visible');
       setTimeout(() => {
-        legende.querySelector('b')!.textContent = ici.nom;
-        legende.querySelector('span')!.textContent = /^.*?\.(?= |$)/.exec(ici.desc)?.[0] ?? ici.desc;
-        legende.style.setProperty('--c', ici.couleur);
+        const { nom, desc, couleur } = ici === 'nuit' ? INCONNU : ROYAUME[ici];
+        legende.querySelector('b')!.textContent = nom;
+        legende.querySelector('span')!.textContent = /^.*?\.(?= |$)/.exec(desc)?.[0] ?? desc;
+        legende.style.setProperty('--c', couleur);
         legende.classList.add('visible');
       }, 350);
     }
@@ -501,11 +565,11 @@ export function lancerAccueil(racine: HTMLElement, heros: HerosId): Accueil {
   window.addEventListener('resize', auRedimensionnement);
   calme.addEventListener('change', relancer);
 
-  const cles = Object.values(SCENES).flatMap((s) => [...s.fixes, ...s.animes].map((p) => p.cle));
-  charger([...cles, cleHeros, 'fantome', 'solaria_herbe', 'solaria_chemin', 'solaria_sable', 'sol_cerisiers', 'sol_brumes', 'sol_givre', 'astral_sol', 'ville_sol', 'ville_trottoir']).then(() => {
+  const cles = pays.map((id) => scenes[id]).flatMap((s) => [...s.fixes, ...s.animes].map((p) => p.cle));
+  charger([...cles, cleHeros, 'solaria_ext_obj1', 'solaria_ext_obj2', 'fantome', 'solaria_herbe', 'solaria_chemin', 'solaria_sable', 'sol_cerisiers', 'sol_brumes', 'sol_givre', 'astral_sol', 'ville_sol', 'ville_trottoir']).then(() => {
     if (arrete) return;
     cadrer();
-    monde = dessinerMonde();
+    monde = dessinerMonde(pays, scenes, vue);
     relancer();
     canvas.classList.add('pret');
   }).catch((e) => console.warn('Accueil : décor indisponible', e));

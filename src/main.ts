@@ -19,15 +19,17 @@ import { orchestre, preparerBatterie, rendreMusique } from './son/musique.ts';
 import { asset } from './assets.ts';
 import { lancerAccueil } from './ui/accueil.ts';
 import { ROYAUMES } from './data/monde.ts';
+import { CHANTIER } from './data/chantiers.ts';
 
-/** Ce qu'on fait dans Lueur, en cinq cartes sur la page d'accueil. */
+/** Ce qu'on fait dans Lueur, sur la page d'accueil. Rien qui dévoile la suite : Port-Fanal n'y vient qu'une fois visité. */
 const PROMESSES: [string, string, string][] = [
-  ['portail', 'Explore', 'huit royaumes endormis'],
+  ['portail', 'Explore', 'des royaumes endormis'],
   ['chantier', 'Restaure', 'un bourg en ruines'],
   ['metier:minage', 'Récolte', 'et fabrique tes outils'],
   ['songes', 'Rêve', 'et compose tes sorts'],
-  ['sou', 'Commerce', 'à Port-Fanal'],
 ];
+const PROMESSE_VILLE: [string, string, string] = ['sou', 'Commerce', 'à Port-Fanal'];
+const PROMESSE_BOURG: [string, string, string] = ['coeur', 'Rencontre', 'des voisins à aider'];
 
 async function demarrer() {
   await document.fonts.load('16px "Pixelify Sans"');
@@ -54,12 +56,20 @@ async function demarrer() {
 
   const nouvelle = !localStorage.getItem('lueur.sauvegarde');
   const racine = document.getElementById('accueil')!;
-  const accueil = lancerAccueil(racine, jeu.etat.options.heros);
-  racine.querySelector('.promesses')!.innerHTML = PROMESSES.map(([icone, verbe, suite]) =>
+  const accueil = lancerAccueil(racine, {
+    heros: jeu.etat.options.heros,
+    connus: jeu.etat.royaumesVisites,
+    etendu: jeu.etendu(),
+    villeAllumee: jeu.etat.bonus.includes('ville_allumee'),
+    etape: (id) => jeu.chantier(id).etape,
+    releve: (id) => { const c = CHANTIER[id]; return Math.min(1, jeu.chantier(id).etape / (c.acheve ?? c.etapes.length)); },
+    present: (id) => jeu.pnjPresent(id),
+  });
+  racine.querySelector('.promesses')!.innerHTML = [...PROMESSES, jeu.etat.royaumesVisites.includes('ville') ? PROMESSE_VILLE : PROMESSE_BOURG].map(([icone, verbe, suite]) =>
     `<li><img src="${urlIcone(icone)}" alt=""><b>${verbe}</b><span>${suite}</span></li>`).join('');
   if (!nouvelle) {
-    const ouverts = ROYAUMES.filter((r) => jeu.etat.royaumesOuverts.includes(r.id)).length;
-    racine.querySelector('.partie')!.textContent = `Lueur du Bourg : ${Math.round(jeu.lueur() * 100)} % · ${ouverts} royaume${ouverts > 1 ? 's' : ''} sur ${ROYAUMES.length}`;
+    const vus = ROYAUMES.filter((r) => jeu.etat.royaumesVisites.includes(r.id)).length;
+    racine.querySelector('.partie')!.textContent = `Lueur du Bourg : ${Math.round(jeu.lueur() * 100)} % · ${vus} royaume${vus > 1 ? 's' : ''} exploré${vus > 1 ? 's' : ''}`;
   }
   const bouton = document.querySelector('#accueil button') as HTMLButtonElement;
   bouton.textContent = nouvelle ? 'Commencer' : 'Continuer';
