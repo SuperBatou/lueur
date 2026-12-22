@@ -10,13 +10,24 @@ import { rafraichirHeros } from './monde/commun.ts';
 import { Songe } from './monde/Songe.ts';
 import { Peche } from './monde/Peche.ts';
 import { Boutique } from './monde/Boutique.ts';
-import { preparerIcones } from './ui/icones.ts';
+import { preparerIcones, urlIcone } from './ui/icones.ts';
 import { UI } from './ui/ui.ts';
 import { SongeUI } from './ui/songe-ui.ts';
 import { pleinEcran, pleinEcranPossible } from './ui/tactile.ts';
 import { bruitages, catalogueBruitages, tamponsDe } from './son/sfx.ts';
 import { orchestre, preparerBatterie, rendreMusique } from './son/musique.ts';
 import { asset } from './assets.ts';
+import { lancerAccueil } from './ui/accueil.ts';
+import { ROYAUMES } from './data/monde.ts';
+
+/** Ce qu'on fait dans Lueur, en cinq cartes sur la page d'accueil. */
+const PROMESSES: [string, string, string][] = [
+  ['portail', 'Explore', 'huit royaumes endormis'],
+  ['chantier', 'Restaure', 'un bourg en ruines'],
+  ['metier:minage', 'Récolte', 'et fabrique tes outils'],
+  ['songes', 'Rêve', 'et compose tes sorts'],
+  ['sou', 'Commerce', 'à Port-Fanal'],
+];
 
 async function demarrer() {
   await document.fonts.load('16px "Pixelify Sans"');
@@ -42,6 +53,14 @@ async function demarrer() {
   };
 
   const nouvelle = !localStorage.getItem('lueur.sauvegarde');
+  const racine = document.getElementById('accueil')!;
+  const accueil = lancerAccueil(racine, jeu.etat.options.heros);
+  racine.querySelector('.promesses')!.innerHTML = PROMESSES.map(([icone, verbe, suite]) =>
+    `<li><img src="${urlIcone(icone)}" alt=""><b>${verbe}</b><span>${suite}</span></li>`).join('');
+  if (!nouvelle) {
+    const ouverts = ROYAUMES.filter((r) => jeu.etat.royaumesOuverts.includes(r.id)).length;
+    racine.querySelector('.partie')!.textContent = `Lueur du Bourg : ${Math.round(jeu.lueur() * 100)} % · ${ouverts} royaume${ouverts > 1 ? 's' : ''} sur ${ROYAUMES.length}`;
+  }
   const bouton = document.querySelector('#accueil button') as HTMLButtonElement;
   bouton.textContent = nouvelle ? 'Commencer' : 'Continuer';
   bouton.disabled = false;
@@ -53,7 +72,8 @@ async function demarrer() {
   }
   bouton.addEventListener('click', () => {
     if (ui.tactile.actif()) pleinEcran();
-    document.querySelector('#accueil')!.classList.add('cache');
+    racine.classList.add('cache');
+    accueil.arreter();
     game = new Phaser.Game({
       type: Phaser.AUTO,
       parent: 'jeu',

@@ -25,13 +25,16 @@
     <div id="dialogue" class="cache"></div>
     <div id="fondu"></div>
     <div id="accueil">
+      <canvas aria-hidden="true"></canvas>
       <div class="titre">
         <h1>Lueur</h1>
         <p>Les royaumes à rallumer</p>
         <button disabled>Chargement…</button>
-        <small>Explore, récolte, fabrique et restaure le Bourg d’Aube, un royaume après l’autre.</small>
+        <small class="partie"></small>
         <small class="astuce-mobile"></small>
       </div>
+      <ul class="promesses"></ul>
+      <div class="royaume"><b></b><span></span></div>
     </div>
   </div>
   <script type="module" src="/src/main.ts"></script>

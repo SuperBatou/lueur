@@ -208,12 +208,29 @@ label.fichier input { display: none; }
 #fondu.noir { opacity: 1; }
 
 /* Accueil */
-#accueil { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 40%, #ffe9b0 0%, #f2b8c6 40%, #6f6aa8 100%); }
-#accueil .titre { text-align: center; color: #3b2a24; display: flex; flex-direction: column; align-items: center; gap: 10px; }
-#accueil h1 { font-size: 110px; margin: 0; letter-spacing: 6px; color: #fff6dc; text-shadow: 0 6px 0 #7a5541, 0 0 40px #ffd27a; }
-#accueil p { font-size: 24px; margin: 0 0 18px; }
-#accueil button { font-size: 26px; padding: 10px 40px; background: var(--or); }
-#accueil small { max-width: 420px; opacity: 0.8; }
+#accueil { position: absolute; inset: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; background: linear-gradient(#0f1030, #28275c 45%, #544a86); color: #fff6dc; font-variant-ligatures: none; }
+#accueil canvas { position: absolute; left: 0; top: 0; image-rendering: pixelated; opacity: 0; transition: opacity 0.6s; }
+#accueil canvas.pret { opacity: 1; }
+#accueil > :not(canvas) { position: relative; }
+#accueil .titre { margin-top: 7vh; text-align: center; display: flex; flex-direction: column; align-items: center; }
+#accueil h1 { font-size: min(150px, 21vh); line-height: 0.95; margin: 0; letter-spacing: 6px; color: #fff6dc; text-shadow: 0 0.05em 0 #7a5541, 0 0.09em 0 #3b2a24, 0 0 0.5em rgba(255, 196, 92, 0.75); }
+#accueil p { font-size: 26px; margin: 10px 0 20px; }
+#accueil p { text-shadow: 0 2px 0 #2a2140, 2px 0 0 #2a2140, -2px 0 0 #2a2140, 0 -2px 0 #2a2140; }
+#accueil button { font-size: 28px; padding: 10px 48px; background: var(--or); border-width: 3px; box-shadow: 0 4px 0 var(--brun-fonce), 0 0 34px rgba(255, 210, 122, 0.55); }
+#accueil button:hover:not(:disabled) { background: #ffd977; }
+#accueil button:active:not(:disabled) { box-shadow: 0 0 34px rgba(255, 210, 122, 0.55); }
+#accueil button:disabled { opacity: 1; color: rgba(59, 42, 36, 0.6); }
+#accueil small { font-size: 16px; margin-top: 12px; padding: 1px 12px 3px; background: rgba(28, 23, 54, 0.82); border-radius: 8px; }
+#accueil small:empty { display: none; }
+#accueil .promesses { list-style: none; display: flex; justify-content: center; gap: 10px; margin: 22px 12px 0; padding: 0; }
+#accueil .promesses li { width: 148px; padding: 8px 8px 10px; display: flex; flex-direction: column; align-items: center; text-align: center; background: rgba(28, 23, 54, 0.9); border: 2px solid #8a78b8; border-radius: 8px; }
+#accueil .promesses img { width: 32px; height: 32px; image-rendering: pixelated; }
+#accueil .promesses b { font-size: 18px; color: #ffd98a; }
+#accueil .promesses span { font-size: 14px; line-height: 1.15; }
+#accueil .royaume { position: absolute; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); padding: 4px 18px 6px; background: rgba(28, 23, 54, 0.82); border-radius: 8px; display: flex; flex-direction: column; align-items: center; text-align: center; opacity: 0; transition: opacity 0.35s; }
+#accueil .royaume.visible { opacity: 1; }
+#accueil .royaume b { font-size: 22px; color: var(--c, #ffd98a); }
+#accueil .royaume span { font-size: 15px; }
 
 /* ─── Sac ─────────────────────────────────────────────────────────── */
 .entete-sac { margin-left: auto; margin-right: 40px; display: inline-flex; align-items: center; gap: 4px; font-size: 16px; font-weight: 400; }
@@ -962,15 +979,22 @@ body.tactile #hud-peche .jauge-peche { top: 46%; }
   #tourner p { margin: 0; font-size: 16px; }
   #tourner button { font-size: 16px; padding: 6px 16px; }
 }
-#accueil .astuce-mobile { font-size: 13px; }
-#accueil .astuce-mobile:empty { display: none; }
 
 /* ─── Les petits écrans (téléphone à l'horizontale, petite fenêtre) ─── */
 @media (max-height: 560px), (max-width: 760px) {
+  #accueil .titre { margin-top: 3vh; }
   #accueil h1 { font-size: min(110px, 22vh, 16vw); letter-spacing: 3px; }
-  #accueil p { font-size: 18px; margin: 0 0 8px; }
-  #accueil button { font-size: 22px; padding: 8px 32px; }
-  #accueil small { font-size: 13px; }
+  #accueil p { font-size: 18px; margin: 2px 0 8px; }
+  #accueil button { font-size: 22px; padding: 6px 32px; }
+  #accueil small { font-size: 13px; margin-top: 8px; }
+  #accueil .promesses { gap: 6px; margin: 8px 6px 0; flex-wrap: wrap; }
+  #accueil .promesses li { width: auto; flex-direction: row; gap: 4px; padding: 2px 8px 2px 4px; }
+  #accueil .promesses img { width: 24px; height: 24px; }
+  #accueil .promesses b { font-size: 14px; }
+  #accueil .promesses span { display: none; }
+  #accueil .royaume { padding: 1px 12px 3px; bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
+  #accueil .royaume b { font-size: 16px; }
+  #accueil .royaume span { font-size: 12px; }
   .hud { top: 6px; gap: 5px; }
   #hud-gauche { left: calc(6px + env(safe-area-inset-left, 0px)); width: 186px; }
   #hud-droite { right: calc(6px + env(safe-area-inset-right, 0px)); width: 206px; max-height: calc(100% - 190px); overflow: hidden; }
