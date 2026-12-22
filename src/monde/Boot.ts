@@ -7,6 +7,7 @@ import { OMBRES } from '../data/songes.ts';
 import { PNJS } from '../data/pnj.ts';
 import { chargerFx } from './fx.ts';
 import { creerAnimsVille } from './ville.ts';
+import { versionnerChargeur } from '../assets.ts';
 
 const ANIMAUX_BOURG: [string, number][] = [
   ['poule_blanche', 48], ['poule_rousse', 48], ['coq', 48], ['lapin_blanc', 48], ['lapin_brun', 48], ['cochon', 64], ['vache', 64],
@@ -26,6 +27,7 @@ export class Boot extends Phaser.Scene {
   }
 
   preload() {
+    versionnerChargeur(this.load);
     const A = 'assets/';
     this.load.spritesheet('joueur', A + 'sprout/joueur.png', { frameWidth: 48, frameHeight: 48 });
     chargerFx(this.load, A);
