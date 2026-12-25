@@ -251,6 +251,8 @@ class Batisseur {
   /** Cases de l'allée du Jardin : un chemin de pierres plates qu'on garde libre d'obstacles. */
   private readonly allee = new Set<number>();
   private readonly teinteNuit: number;
+  /** Combien de fois la salle est plus grande que celles d'avant (44 × 30) : les décors suivent. */
+  private readonly ampleur: number;
 
   constructor(private readonly h: HoteSalle, private readonly salle: SalleId) {
     this.sc = h.scene;
@@ -259,7 +261,9 @@ class Batisseur {
     this.GW = h.W + 2 * MARGE; this.GH = h.H + 2 * MARGE;
     this.grille = new Uint8Array(this.GW * this.GH);
     this.teinteNuit = assombrir(this.r.teinte, h.nuit);
+    this.ampleur = Math.max(1, h.W * h.H / 1400);
   }
+  private fois(n: number) { return Math.round(n * this.ampleur); }
 
   private i(x: number, y: number) { return (y + MARGE) * this.GW + (x + MARGE); }
   private dans(x: number, y: number) { return x >= -MARGE && y >= -MARGE && x < this.W + MARGE && y < this.H + MARGE; }
@@ -484,7 +488,7 @@ class Batisseur {
           const y = this.ondeAllee(x), avant = this.ondeAllee(x - 1);
           for (let yy = Math.min(y, avant) - 1; yy <= Math.max(y, avant) + 1; yy++) if (this.dans(x, yy)) this.allee.add(this.i(x, yy));
         }
-        const n = this.h.alea.between(2, 3);
+        const n = this.fois(this.h.alea.between(2, 3));
         for (let k = 0; k < n; k++) this.creuser(this.entre(2.6, 4.2), this.entre(1.8, 2.8), true);
         break;
       }
@@ -495,7 +499,7 @@ class Batisseur {
         break;
       }
       case 'cristal': {
-        const n = this.h.alea.between(2, 4);
+        const n = this.fois(this.h.alea.between(2, 4));
         for (let k = 0; k < n; k++) this.creuser(this.entre(2.2, 3.6), this.entre(1.8, 2.6), true);
         break;
       }
@@ -506,11 +510,11 @@ class Batisseur {
         break;
       }
       case 'puits': {
-        const n = this.h.alea.between(5, 8);
+        const n = this.fois(this.h.alea.between(5, 8));
         for (let k = 0; k < n; k++) this.creuser(this.entre(1.6, 3.4), this.entre(1.5, 2.6), false, 30);
         // Des restes de dallage, ici et là.
         const dalles = ['floor_1', 'floor_1', 'floor_1', 'floor_2', 'floor_3', 'floor_4', 'floor_5', 'floor_6', 'floor_7', 'floor_8'];
-        for (let k = 0; k < 6; k++) {
+        for (let k = 0; k < this.fois(6); k++) {
           const px = this.entre(4, W - 4), py = this.entre(4, H - 4), rx = this.entre(2, 4.5), ry = this.entre(1.5, 3);
           const cases: [number, number][] = [];
           for (let y = Math.floor(py - ry); y <= py + ry; y++) for (let x = Math.floor(px - rx); x <= px + rx; x++) {
@@ -554,10 +558,10 @@ class Batisseur {
         }
         // Le vieux puits au bout d'un petit chemin, les grands arbres, des massifs de fleurs.
         this.essayer('puits_vieux', this.entre(6, W - 6) * T, this.parmi([this.entre(4, cy - 5), this.entre(cy + 6, H - 3)]) * T, 30);
-        for (let k = 0; k < 3; k++) this.essayer('grand_arbre', this.entre(5, W - 5) * T, this.entre(4, H - 3) * T, 30);
-        this.essayer('cerisier_geant', this.entre(5, W - 5) * T, this.entre(4, H - 3) * T, 30);
-        for (let k = 0; k < 3; k++) this.massif(this.entre(5, W - 5) * T, this.entre(4, H - 4) * T);
-        for (let k = 0; k < 5; k++) this.essayer('lampe_courbe', this.entre(3, W - 3) * T, this.entre(3, H - 3) * T, 20);
+        for (let k = 0; k < this.fois(3); k++) this.essayer('grand_arbre', this.entre(5, W - 5) * T, this.entre(4, H - 3) * T, 30);
+        for (let k = 0; k < this.fois(1); k++) this.essayer('cerisier_geant', this.entre(5, W - 5) * T, this.entre(4, H - 3) * T, 30);
+        for (let k = 0; k < this.fois(3); k++) this.massif(this.entre(5, W - 5) * T, this.entre(4, H - 4) * T);
+        for (let k = 0; k < this.fois(5); k++) this.essayer('lampe_courbe', this.entre(3, W - 3) * T, this.entre(3, H - 3) * T, 20);
         break;
       }
       case 'crypte': {
@@ -581,8 +585,8 @@ class Batisseur {
             if (this.hasard() < 0.25) this.essayer(this.parmi(['tertre', 'tertre_fleuri', 'trou_tombe', 'bougie_2']), (x + 0.5) * T, (y + 1) * T, 2);
           }
         }
-        for (let k = 0; k < 4; k++) this.essayer('citrouille', this.entre(3, W - 3) * T, this.entre(3, H - 2) * T, 16);
-        for (let k = 0; k < 3; k++) this.fantome();
+        for (let k = 0; k < this.fois(4); k++) this.essayer('citrouille', this.entre(3, W - 3) * T, this.entre(3, H - 2) * T, 16);
+        for (let k = 0; k < this.fois(3); k++) this.fantome();
         break;
       }
       case 'cristal': {
@@ -608,12 +612,12 @@ class Batisseur {
             this.essayer(this.parmi(['pendule', 'crane', 'caillou', 'os']), (t.cx + Math.cos(a) * (t.rx + 0.8)) * T, (t.cy + Math.sin(a) * (t.ry + 0.8)) * T, 4);
           }
         }
-        for (let k = 0; k < 4; k++) this.essayer('horloge', this.entre(4, W - 4) * T, this.entre(4, H - 3) * T, 26, { echelle: 2 });
-        for (let k = 0; k < 7; k++) {
+        for (let k = 0; k < this.fois(4); k++) this.essayer('horloge', this.entre(4, W - 4) * T, this.entre(4, H - 3) * T, 26, { echelle: 2 });
+        for (let k = 0; k < this.fois(7); k++) {
           const x = this.entre(4, W - 4) * T, y = this.entre(4, H - 3) * T;
           if (this.placeLibre(x, y, 24) && this.surSol(x, y) && this.loinDuDepart(x, y, 8)) this.colonne(x, y, 0x8a7fb0, 0x5e4f86, true);
         }
-        for (let k = 0; k < 4; k++) this.essayer('chandelier', this.entre(4, W - 4) * T, this.entre(4, H - 3) * T, 20);
+        for (let k = 0; k < this.fois(4); k++) this.essayer('chandelier', this.entre(4, W - 4) * T, this.entre(4, H - 3) * T, 20);
         this.horlogesFlottantes();
         break;
       }
@@ -658,7 +662,9 @@ class Batisseur {
     const nuit = assombrir(0xffffff, this.h.nuit);
     this.sc.add.tileSprite(x0, y0, x1 - x0, haut, 'tapis_etoile').setOrigin(0).setDepth(-190).setTint(nuit);
     for (const y of [y0 - 2, y0 + haut - 2]) this.sc.add.tileSprite(x0, y, x1 - x0, 4, 'tapis_bord').setOrigin(0).setDepth(-189).setTint(nuit);
-    for (const ry of [cy - 6, cy + 6]) {
+    // Dans une grande nef, d'autres colonnades au loin, de chaque côté.
+    for (const ry of [cy - 18, cy - 6, cy + 6, cy + 18]) {
+      if (ry < 5 || ry > H - 4) continue;
       for (let x = 5; x <= W - 5; x += 5) {
         this.colonne(x * T + 8, ry * T + 14, 0xf4ecd8, 0xe0b04a);
         if (x + 5 <= W - 5) this.brasero((x + 2.5) * T + 8, ry * T + 12);
@@ -670,7 +676,7 @@ class Batisseur {
       this.sc.tweens.add({ targets: halo, alpha: 0.25, duration: 1800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     }
     // Des étoiles tombées sur les dalles, loin de l'allée.
-    for (let k = 0; k < 16; k++) this.essayer(this.parmi(['cristal_astral', 'roche_etoilee', 'lampe_courbe', 'champi_lueur']), this.entre(3, W - 3) * T, this.parmi([this.entre(3, cy - 8), this.entre(cy + 8, H - 2)]) * T, 14);
+    for (let k = 0; k < this.fois(16); k++) this.essayer(this.parmi(['cristal_astral', 'roche_etoilee', 'lampe_courbe', 'champi_lueur']), this.entre(3, W - 3) * T, this.parmi([this.entre(3, cy - 8), this.entre(cy + 8, H - 2)]) * T, 14);
   }
 
   /** Une colonne de marbre (texture dessinée), obstacle. */
@@ -874,7 +880,7 @@ class Batisseur {
     const { W, H } = this;
     // Des lucioles qui dérivent au ras du sol, et s'allument puis s'éteignent.
     this.sc.add.particles(0, 0, 'halo_doux', {
-      x: { min: 0, max: W * T }, y: { min: 0, max: H * T }, lifespan: { min: 3000, max: 6000 }, frequency: 150,
+      x: { min: 0, max: W * T }, y: { min: 0, max: H * T }, lifespan: { min: 3000, max: 6000 }, frequency: 150 / this.ampleur,
       scale: { start: 0.035, end: 0.012 }, speedY: { min: -8, max: 8 }, speedX: { min: -10, max: 10 },
       alpha: { onEmit: () => 0, onUpdate: (_p: unknown, _k: string, t: number) => Math.sin(t * Math.PI) * 0.9 },
       tint: this.r.lucioles, blendMode: Phaser.BlendModes.ADD,
@@ -882,7 +888,7 @@ class Batisseur {
     // Les Grottes : une poussière de cristal qui tombe lentement.
     if (this.salle === 'cristal') {
       this.sc.add.particles(0, 0, 'halo_doux', {
-        x: { min: 0, max: W * T }, y: { min: -40, max: H * T }, lifespan: 5000, frequency: 90,
+        x: { min: 0, max: W * T }, y: { min: -40, max: H * T }, lifespan: 5000, frequency: 90 / this.ampleur,
         scale: { start: 0.02, end: 0.005 }, speedY: { min: 6, max: 16 }, speedX: { min: -3, max: 3 },
         alpha: { onEmit: () => 0, onUpdate: (_p: unknown, _k: string, t: number) => Math.sin(t * Math.PI) * 0.8 },
         tint: CRISTAUX, blendMode: Phaser.BlendModes.ADD,

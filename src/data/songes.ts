@@ -126,7 +126,7 @@ export const OMBRE: Record<string, Ombre> = Object.fromEntries(OMBRES.map((o) =>
 /** Planche d'une Ombre (les boss teintés reprennent celle d'une autre). */
 export const plancheOmbre = (o: Ombre) => o.planche ?? o.id;
 
-/** Une vague : de `de` à `a` secondes, un lot d'Ombres toutes les `cadence` ms. Les PV montent avec le temps (×(1 + t/300)). */
+/** Une vague : de `de` à `a` secondes, un lot d'Ombres toutes les `cadence` ms. Les PV montent avec le temps (×(1 + t/300 + (t/400)²)). */
 export interface Vague { de: number; a: number; ombres: string[]; cadence: number; lot: number }
 
 /** Le décor d'une salle de songe : une île de rêve, bâtie par src/monde/salles.ts. */
@@ -159,7 +159,7 @@ export interface Songe {
 export const SONGES: Songe[] = [
   {
     id: 'jardin', nom: 'Le Jardin endormi', accroche: 'Le premier songe : une salle tranquille où dorment les plus vieilles peurs du Bourg.',
-    pierre: 'pierre_songes', difficulte: 1, taille: { l: 44, h: 30 },
+    pierre: 'pierre_songes', difficulte: 1, taille: { l: 80, h: 54 },
     pv: 1, degats: 1, vitesse: 1, densite: 1, butin: 1,
     vagues: [
       { de: 0, a: 30, ombres: ['cauchemar', 'lutin'], cadence: 1500, lot: 1 },
@@ -181,7 +181,7 @@ export const SONGES: Songe[] = [
   },
   {
     id: 'brumes', nom: 'La Crypte des brumes', accroche: 'Une crypte noyée de brume pâle. Les morts y rêvent debout, et le Dormeur appelle ses rôdeurs.',
-    pierre: 'pierre_brumes', difficulte: 2, taille: { l: 46, h: 32 },
+    pierre: 'pierre_brumes', difficulte: 2, taille: { l: 84, h: 56 },
     pv: 1.7, degats: 1.3, vitesse: 1.05, densite: 1.15, butin: 1.6,
     vagues: [
       { de: 0, a: 40, ombres: ['rodeur', 'cauchemar'], cadence: 1300, lot: 2 },
@@ -201,7 +201,7 @@ export const SONGES: Songe[] = [
   },
   {
     id: 'abime', nom: 'Les Grottes de cristal', accroche: 'Sous la montagne rêvée, des cristaux chantent. Le Gardien n’aime pas qu’on les écoute.',
-    pierre: 'pierre_abime', difficulte: 3, taille: { l: 48, h: 34 },
+    pierre: 'pierre_abime', difficulte: 3, taille: { l: 86, h: 58 },
     pv: 2.5, degats: 1.6, vitesse: 1.1, densite: 1.3, butin: 2.3,
     vagues: [
       { de: 0, a: 40, ombres: ['limace', 'lutin', 'grinche'], cadence: 1200, lot: 2 },
@@ -221,7 +221,7 @@ export const SONGES: Songe[] = [
   },
   {
     id: 'etoiles', nom: 'La Nef des étoiles', accroche: 'Le songe le plus haut : une nef ouverte sur le ciel, où règne la Reine des Ombres.',
-    pierre: 'pierre_etoiles', difficulte: 4, taille: { l: 50, h: 34 },
+    pierre: 'pierre_etoiles', difficulte: 4, taille: { l: 90, h: 60 },
     pv: 3.6, degats: 2, vitesse: 1.15, densite: 1.45, butin: 3.2,
     vagues: [
       { de: 0, a: 40, ombres: ['diablotin', 'grinche', 'lutin'], cadence: 1100, lot: 3 },
@@ -241,7 +241,7 @@ export const SONGES: Songe[] = [
   },
   {
     id: 'insomnie', nom: 'Le Puits de l’insomnie', accroche: 'Le songe de ceux qui ne dorment plus. Rien n’y est doux : il faut un bâton runique pensé jusqu’au bout.',
-    pierre: 'pierre_insomnie', difficulte: 5, taille: { l: 52, h: 36 },
+    pierre: 'pierre_insomnie', difficulte: 5, taille: { l: 94, h: 62 },
     pv: 5, degats: 2.4, vitesse: 1.2, densite: 1.6, butin: 4.5,
     vagues: [
       { de: 0, a: 40, ombres: ['grinche', 'cornu', 'masque'], cadence: 1000, lot: 3 },
@@ -262,7 +262,7 @@ export const SONGES: Songe[] = [
   {
     // Le Songe sans fond : ce gabarit sert à la carte du panneau ; chaque profondeur est générée (src/data/abysse.ts).
     id: 'sans_fond', nom: 'Le Songe sans fond', accroche: 'Sous le Puits, le rêve continue de descendre. Chaque profondeur est neuve, et toujours plus dure. Jusqu’où iras-tu ?',
-    pierre: 'pierre_sans_fond', difficulte: 6, taille: { l: 48, h: 32 },
+    pierre: 'pierre_sans_fond', difficulte: 6, taille: { l: 66, h: 44 },
     pv: 3, degats: 1.8, vitesse: 1, densite: 1.2, butin: 3,
     vagues: [
       { de: 0, a: 40, ombres: ['grinche', 'lutin', 'diablotin'], cadence: 1100, lot: 2 },

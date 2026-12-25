@@ -28,6 +28,9 @@ import {
   ALTERATION, PV_GARDIEN, SONGE_SANS_FOND, coutManaRune, echosProfondeur, fmt, forceRune, genererProfondeur, type Profondeur,
 } from '../data/abysse.ts';
 
+import { VieSonge, bonusCloche, heureCloche, type EtatVie } from './vie-songe.ts';
+import type { ChampionId } from '../data/nuit.ts';
+
 const T = 16;
 const VITESSE_BASE = 92;
 const AIMANT_BASE = 40;
@@ -35,7 +38,7 @@ const MAX_OMBRES = 230;
 /** Hauteurs (demi-tons) des éclats ramassés d'affilée : une gamme pentatonique qui monte. */
 const GAMME_XP = [0, 2, 4, 7, 9, 12, 14, 16];
 
-interface Ennemi {
+export interface Ennemi {
   s: Phaser.GameObjects.Sprite;
   def: Ombre;
   pv: number;
@@ -56,6 +59,10 @@ interface Ennemi {
   gel?: number;        // pris dans la glace jusqu'à (réaction Gel)
   fragile?: number;    // armure ignorée jusqu'à (réaction Supraconduction)
   petit?: boolean;     // né d'une scission (Songe sans fond) : ne se scinde plus
+  champion?: ChampionId; // une Ombre ordinaire avec un trait (src/data/nuit.ts)
+  voleur?: boolean;    // le voleur de rêves : il fuit et ne blesse pas
+  defi?: boolean;      // fait partie du défi d'une stèle
+  chasse?: boolean;    // recherché par l'événement « Avis de recherche »
 }
 
 /** Ce qu'une descente emporte d'une profondeur à la suivante du Songe sans fond. */
@@ -64,8 +71,8 @@ export interface DescenteSansFond {
   report?: {
     niveau: number; xp: number; niveauxEnAttente: number; passifs: [PassifId, number][]; sacoche: string[]; nuit: { mana: number; cadence: number };
     pv: number; pvMax: number; suite: (string | null)[]; emplacementsSonge: number; butin: Record<string, number>;
-    ombres: number; majeures: number; relances: number; secondeChance: boolean; egide: boolean;
-    sortsMax: number; intactMax: number; degats: number; tirs: number; reactions: Record<string, number>;
+    ombres: number; majeures: number; relances: number; secondeChance: boolean; secondesChances: number; egide: boolean;
+    sortsMax: number; intactMax: number; degats: number; tirs: number; reactions: Record<string, number>; vie: EtatVie;
   };
 }
 
@@ -74,7 +81,7 @@ interface Eclat { img: Phaser.GameObjects.Image; vx: number; vy: number; vie: nu
 
 interface Ramassable {
   img: Phaser.GameObjects.Image;
-  type: 'xp' | 'objet' | 'soin';
+  type: 'xp' | 'objet' | 'soin' | 'lune';
   valeur: number;
   id?: string;
   attire: boolean;
@@ -90,6 +97,10 @@ export class Songe extends Phaser.Scene {
   private joueur!: Phaser.GameObjects.Sprite;
   private zone = new Phaser.Geom.Rectangle();
   private obstacles: Obstacle[] = [];
+  /** Les obstacles rangés par case de 32 px : dans une grande salle, on ne regarde que les plus proches. */
+  private grille = new Map<number, Obstacle[]>();
+  /** Lieux, événements, coffres et objets de nuit (src/monde/vie-songe.ts). */
+  private vie!: VieSonge;
   private touches!: Record<string, Phaser.Input.Keyboard.Key>;
   private particules!: Phaser.GameObjects.Particles.ParticleEmitter;
   private fumee!: Phaser.GameObjects.Particles.ParticleEmitter;
@@ -120,6 +131,7 @@ export class Songe extends Phaser.Scene {
   private egide = 0;                    // bouclier prêt à partir de cet instant (0 = pas de bouclier)
   private egideImg: Phaser.GameObjects.Image | null = null;
   private secondeChance = false;
+  private secondesChances = 0;          // peluches trouvées dans les coffres
   private relances = 0;
   private dernierCoup = 0;
   private intactMax = 0;
@@ -163,9 +175,11 @@ export class Songe extends Phaser.Scene {
     this.tms = 0; this.niveau = 1; this.xp = 0; this.niveauxEnAttente = 0;
     this.passifs = new Map(); this.sacoche = []; this.nuit = { mana: 0, cadence: 0 };
     this.ennemis = []; this.eclats = []; this.ramassables = []; this.obstacles = [];
+    this.vie = undefined!; // créée dans create(), une fois la salle et le lapin en place
     this.prochaineVague = 0; this.majeuresLancees = 0; this.boss = null; this.motifs = []; this.charge = null;
     this.invulnerable = 0; this.egide = 0; this.egideImg = null; this.dernierCoup = 0; this.intactMax = 0; this.sortsMax = 0;
     this.ombresDissipees = 0; this.majeuresDissipees = 0; this.butin = {};
+    this.secondesChances = this.descente?.report?.secondesChances ?? 0;
     this.enPause = false; this.fini = false; this.victoire = false; this.prochainHud = 0; this.emplacementsSonge = 0; this.degatsEncaisses = 0; this.elan = { pret: 0, fin: 0, vx: 0, vy: 0 };
     this.dir.set(1, 0);
   }
@@ -219,8 +233,7 @@ export class Songe extends Phaser.Scene {
     const { l: W, h: H } = this.songe.taille;
     this.joueur = this.add.sprite(W * T / 2, H * T / 2 + 2 * T, 'joueur', 0).setOrigin(0.5, 0.65).play('repos_bas');
     if (this.profil.egide) {
-      this.egideImg = this.add.image(0, 0, 'halo_doux').setTint(0x9fe8ff).setDisplaySize(34, 34).setAlpha(0.4)
-        .setBlendMode(Phaser.BlendModes.ADD).setDepth(69000);
+      this.egideImg = this.imageEgide();
     }
     const cam = this.cameras.main;
     cam.setBounds(-10 * T, -12 * T, (W + 20) * T, (H + 24) * T);
@@ -229,7 +242,7 @@ export class Songe extends Phaser.Scene {
 
     // Lumières de rêve qui montent du sol de la salle.
     this.add.particles(0, 0, 'halo_doux', {
-      x: { min: 0, max: W * T }, y: { min: 0, max: H * T }, lifespan: 5200, frequency: 70,
+      x: { min: 0, max: W * T }, y: { min: 0, max: H * T }, lifespan: 5200, frequency: Math.max(16, 92400 / (W * H)),
       scale: { start: 0.05, end: 0 }, alpha: { start: 0.6, end: 0 }, speedY: { min: -12, max: -3 }, speedX: { min: -5, max: 5 },
       tint: th.lumieres, blendMode: Phaser.BlendModes.ADD,
     }).setDepth(50000);
@@ -288,9 +301,12 @@ export class Songe extends Phaser.Scene {
       ctx.songeUi.surAtelier = null;
       document.body.classList.remove('en-songe');
       ctx.songeUi.cacher();
+      ctx.nuitUi.cacher();
       this.baguette.detruire();
       orchestre.arreter(1.2);
     });
+
+    this.creerVie();
 
     document.body.classList.add('en-songe');
     ctx.songeUi.montrer();
@@ -303,6 +319,53 @@ export class Songe extends Phaser.Scene {
       const duBoss = OMBRE[this.songe.boss].nom.replace(/^Le /, 'du ').replace(/^La /, 'de la ');
       ctx.songeUi.annonce(`${this.songe.nom}… Tiens jusqu’au lever ${duBoss}.`);
     }
+    this.majHud(true);
+  }
+
+  /** Branche les lieux, les événements et les objets de nuit sur la scène. */
+  private creerVie() {
+    this.vie = new VieSonge({
+      scene: this, songe: this.songe, sansFond: !!this.prof, profil: this.profil, zone: this.zone, obstacles: this.obstacles,
+      tms: () => this.tms,
+      vitesse: () => this.accelere,
+      joueur: () => this.joueur,
+      ennemis: () => this.ennemis,
+      pv: () => ({ pv: this.pv, max: this.pvMax }),
+      soigner: (pv) => { this.pv = Math.min(this.pvMax, this.pv + pv); },
+      changerPvMax: (ecart) => { this.pvMax = Math.max(10, this.pvMax + ecart); this.pv = Math.max(1, Math.min(this.pvMax, this.pv + Math.max(0, ecart))); },
+      donnerEgide: () => {
+        this.profil.egide = true;
+        if (!this.egide) this.egide = 1;
+        this.egideImg ??= this.imageEgide();
+      },
+      donnerSecondeChance: () => { this.secondesChances++; },
+      chance: () => this.chance(),
+      bonusDegats: () => this.bonusDegats(),
+      naitre: (id, ou) => this.creerEnnemi(OMBRE[id], this.tms / 1000, ou ? { ...ou, cache: false } : undefined),
+      bord: () => this.pointApparition(),
+      frapper: (e, degats, recul) => this.blesser(e, degats, recul ?? 0, true, { element: 'lumiere', zone: true }),
+      escamoter: (e) => { e.mort = true; this.ennemis = this.ennemis.filter((x) => x !== e); this.fumee.explode(10, e.s.x, e.s.y - 6); e.s.destroy(); },
+      blesserJoueur: (degats) => { if (this.tms >= this.invulnerable) this.subirCoup(degats); },
+      attirerTout: () => { for (const r of this.ramassables) if (!r.attire) { r.attire = true; this.tweens.killTweensOf(r.img); } },
+      lacherLunes: (x, y, n) => { for (let k = 0; k < n; k++) this.lacher('lune', x + (n > 1 ? (Math.random() - 0.5) * 30 : 0), y + (n > 1 ? (Math.random() - 0.5) * 22 : 0), 1); },
+      suspendre: (f) => { void this.suspendre(f); },
+      peutAppelerBoss: () => !this.prof && !this.boss && this.tms / 1000 >= heureCloche(this.songe.tempsBoss) && this.tms / 1000 < this.songe.tempsBoss,
+      bruit: (id, x, y) => this.bruit(id, x, y),
+    }, this.descente?.report?.vie);
+  }
+
+  private imageEgide() {
+    return this.add.image(0, 0, 'halo_doux').setTint(0x9fe8ff).setDisplaySize(34, 34).setAlpha(0.4).setBlendMode(Phaser.BlendModes.ADD).setDepth(69000);
+  }
+
+  /** La nuit attend pendant une fenêtre (coffre, autel, pacte, marchand). */
+  private async suspendre(f: () => Promise<void>) {
+    this.enPause = true;
+    orchestre.etouffer(true);
+    await f();
+    orchestre.etouffer(false);
+    this.enPause = false;
+    this.finModale = performance.now();
     this.majHud(true);
   }
 
@@ -353,6 +416,7 @@ export class Songe extends Phaser.Scene {
       scene: this, W, H, alea, obstacles: this.obstacles, lumieres: th.lumieres, nuit,
       depart: { x: W * T / 2, y: H * T / 2 + 2 * T },
     }, th.salle);
+    this.rangerObstacles();
 
     // Nappes de brume qui dérivent lentement, sous et au-dessus des personnages.
     const nappes = Math.round(5 + 9 * th.densiteBrume);
@@ -365,9 +429,21 @@ export class Songe extends Phaser.Scene {
     }
   }
 
+  private caseDe(x: number, y: number) { return (Math.floor(x / 32) + 50) * 1000 + Math.floor(y / 32) + 50; }
+  private rangerObstacles() {
+    this.grille.clear();
+    for (const o of this.obstacles) {
+      const r = o.r + 14; // le plus grand rayon demandé à contenir(), avec un peu de marge
+      for (let x = Math.floor((o.x - r) / 32); x <= Math.floor((o.x + r) / 32); x++) for (let y = Math.floor((o.y - r) / 32); y <= Math.floor((o.y + r) / 32); y++) {
+        const k = this.caseDe(x * 32, y * 32), liste = this.grille.get(k);
+        if (liste) liste.push(o); else this.grille.set(k, [o]);
+      }
+    }
+  }
+
   /** Repousse un point hors des colonnes et le garde dans la salle. */
   private contenir(o: { x: number; y: number }, rayon: number) {
-    for (const ob of this.obstacles) {
+    for (const ob of this.grille.get(this.caseDe(o.x, o.y)) ?? []) {
       const dx = o.x - ob.x, dy = o.y - ob.y;
       const d = Math.hypot(dx, dy);
       const min = ob.r + rayon;
@@ -390,13 +466,14 @@ export class Songe extends Phaser.Scene {
   // ─── Réglages issus du profil et des passifs ────────────────────────
   private bonusDegats(element?: Element) {
     return Math.max(0.1, 1 + (this.profil.degats + (this.passifs.get('prisme') ?? 0) * 10 + (element ? this.profil.elements[element] ?? 0 : 0)) / 100)
-      * (this.descente ? this.bonusAb.degats : 1);
+      * (this.descente ? this.bonusAb.degats : 1) * (this.vie?.facteurDegats() ?? 1);
   }
   private facteurZone() { return Math.max(0.5, 1 + this.profil.zone / 100); }
   private vitesse() { return VITESSE_BASE * Math.max(0.4, 1 + (this.profil.vitesse + this.profil.course * 1.5 + (this.passifs.get('bottes') ?? 0) * 10) / 100); }
   private aimant() { return AIMANT_BASE * Math.max(0.3, 1 + (this.profil.aimant + (this.passifs.get('aimant') ?? 0) * 35) / 100); }
   private chance() { return 1 + (this.passifs.get('trefle') ?? 0) * 0.15 + this.profil.chance / 100; }
-  private xpPourNiveau(n: number) { return 4 + 6 * (n - 1); }
+  /** Les niveaux ralentissent au fil de la nuit (les coffres prennent le relais) ; le Songe sans fond garde sa courbe droite. */
+  private xpPourNiveau(n: number) { return Math.round(4 + 6 * (n - 1) + (this.descente ? 0 : 0.4 * (n - 1) ** 2)); }
 
   // ─── Boucle ─────────────────────────────────────────────────────────
   update(_temps: number, delta: number) {
@@ -480,6 +557,9 @@ export class Songe extends Phaser.Scene {
     this.deplacerEclats(dt);
     this.ramasser(dt);
     this.toucherJoueur();
+    if (this.fini) return;
+    this.vie.maj(dt);
+    if (this.fini) return;
 
     if (this.breche && !this.descendu && Math.hypot(this.joueur.x - this.breche.x, this.joueur.y - this.breche.y) < 14) { this.descendre(); return; }
     if (this.profil.regen > 0 && this.pv < this.pvMax && !this.sansRepit) this.pv = Math.min(this.pvMax, this.pv + this.profil.regen * dt / 1000);
@@ -538,7 +618,7 @@ export class Songe extends Phaser.Scene {
     const vague = this.songe.vagues.find((v) => sec >= v.de && sec < v.a);
     if (vague && this.tms >= this.prochaineVague) {
       this.prochaineVague = this.tms + vague.cadence;
-      const lot = Math.max(1, Math.round(vague.lot * this.songe.densite * (1 + this.veille * 0.06)));
+      const lot = Math.max(1, Math.round(vague.lot * this.songe.densite * (1 + this.veille * 0.06) * this.vie.densite()));
       const vivants = this.ennemis.length;
       for (let n = 0; n < lot && vivants + n < MAX_OMBRES; n++) this.creerEnnemi(OMBRE[Phaser.Utils.Array.GetRandom(vague.ombres)], sec);
     }
@@ -549,7 +629,7 @@ export class Songe extends Phaser.Scene {
       ctx.songeUi.annonce('Une Ombre majeure s’éveille…');
       this.bruit('majeure');
     }
-    if (sec >= this.songe.tempsBoss) {
+    if (sec >= (this.vie.bossAppele ?? this.songe.tempsBoss)) {
       if (this.prof && !this.prof.gardien) { if (!this.breche) this.ouvrirBreche(); }
       else if (!this.boss) this.leverBoss(sec);
     }
@@ -559,6 +639,13 @@ export class Songe extends Phaser.Scene {
   private pointApparition(): Point {
     const v = this.cameras.main.worldView, z = this.zone;
     const visible = (x: number, y: number) => x > v.x - 14 && x < v.right + 14 && y > v.y - 20 && y < v.bottom + 14;
+    // Juste hors de l'écran, là où la salle continue : dans une grande carte, les Ombres ne viennent pas du bout du monde.
+    for (let k = 0; k < 14; k++) {
+      const cote = Phaser.Math.Between(0, 3), marge = Phaser.Math.Between(18, 46);
+      const x = cote < 2 ? Phaser.Math.FloatBetween(v.x - 30, v.right + 30) : cote === 2 ? v.x - marge : v.right + marge;
+      const y = cote >= 2 ? Phaser.Math.FloatBetween(v.y - 20, v.bottom + 20) : cote === 0 ? v.y - marge : v.bottom + marge;
+      if (z.contains(x, y) && !(this.grille.get(this.caseDe(x, y)) ?? []).some((o) => Math.hypot(o.x - x, o.y - y) < o.r + 4)) return { x, y, cache: true };
+    }
     for (let k = 0; k < 10; k++) {
       const cote = Phaser.Math.Between(0, 3);
       const x = cote < 2 ? Phaser.Math.FloatBetween(z.x, z.right) : cote === 2 ? z.x + 2 : z.right - 2;
@@ -577,13 +664,13 @@ export class Songe extends Phaser.Scene {
     const cle = `ombre_${plancheOmbre(def)}`;
     const s = this.add.sprite(p.x, p.y, cle, 0).setOrigin(0.5, 0.85).play(cle);
     s.anims.setProgress(Math.random());
-    const pvMax = Math.round((def.boss ? def.pv : def.pv * (1 + sec / 300)) * this.songe.pv * (1 + this.veille * 0.25));
+    const pvMax = Math.round((def.boss ? def.pv * (this.prof ? 1 : 1.6) : def.pv * (1 + sec / 300 + (this.prof ? 0 : (sec / 400) ** 2))) * this.songe.pv * (1 + this.veille * 0.25));
     const teinte = def.teinte ?? (def.majeure ? 0xd9c7ff : null);
     if (teinte !== null) s.setTint(teinte);
     if (def.echelle) s.setScale(def.echelle);
     const e: Ennemi = {
       s, def, pv: pvMax, pvMax, rayon: def.boss ? 10 * (def.echelle ?? 1.6) : def.majeure ? 11 : Math.max(5, def.l / 3),
-      vitesse: def.vitesse * this.songe.vitesse * (1 + this.veille * 0.02) * (0.9 + Math.random() * 0.2), degats: def.degats * this.songe.degats * (1 + this.veille * 0.15),
+      vitesse: def.vitesse * this.songe.vitesse * (1 + this.veille * 0.02) * (0.9 + Math.random() * 0.2), degats: def.degats * this.songe.degats * (1 + this.veille * 0.15) * (this.prof || def.boss ? 1 : 1 + sec / 480),
       armure: (def.armure ?? 0) + (def.armure ? Math.floor(this.veille / 2) : 0), bouclier: Math.round((def.bouclier ?? 0) * (1 + this.veille * 0.2)),
       biais: (Math.random() - 0.5) * 0.6, teinte, lent: 0, flash: 0, mort: false,
       tir: this.tms + (def.tireur ? def.tireur.toutes * (0.5 + Math.random()) : 0),
@@ -594,6 +681,7 @@ export class Songe extends Phaser.Scene {
       this.fumee.explode(def.boss ? 30 : 8, p.x, p.y - 6);
     }
     if (this.prof) this.alterer(e);
+    this.vie.surNaissance(e);
     this.ennemis.push(e);
     return e;
   }
@@ -661,6 +749,7 @@ export class Songe extends Phaser.Scene {
   /** Le gardien d'une profondeur tombe : la salle se calme et la brèche s'ouvre là où il était. */
   private gardienVaincu(x: number, y: number) {
     this.descente!.gardiens++;
+    this.vie.terminer();
     this.charge = null;
     this.bruit('gardien');
     this.cameras.main.flash(500, 255, 240, 200);
@@ -683,9 +772,9 @@ export class Songe extends Phaser.Scene {
         niveau: this.niveau, xp: this.xp, niveauxEnAttente: this.niveauxEnAttente,
         passifs: [...this.passifs.entries()], sacoche: [...this.sacoche], nuit: { ...this.nuit },
         pv: this.pv, pvMax: this.pvMax, suite: [...this.baguette.suite], emplacementsSonge: this.emplacementsSonge, butin: { ...this.butin },
-        ombres: this.ombresDissipees, majeures: this.majeuresDissipees, relances: this.relances, secondeChance: this.secondeChance,
+        ombres: this.ombresDissipees, majeures: this.majeuresDissipees, relances: this.relances, secondeChance: this.secondeChance, secondesChances: this.secondesChances,
         egide: this.egide > 0, sortsMax: this.sortsMax, intactMax: this.intactMax, degats: this.degatsEncaisses,
-        tirs: this.baguette.tirs, reactions: { ...this.baguette.reactions },
+        tirs: this.baguette.tirs, reactions: { ...this.baguette.reactions }, vie: this.vie.etat(),
       },
     };
     ctx.songeUi.annonce(`+${fmt(gain * this.bonusAb.echos)} Échos · tu descends vers la profondeur ${pr.p + 1}…`);
@@ -703,14 +792,14 @@ export class Songe extends Phaser.Scene {
       const d = Math.hypot(dx, dy) || 1;
       if (e === this.boss && this.charge) {
         if (this.charge.phase === 'fonce') { e.s.x += this.charge.vx * dt / 1000; e.s.y += this.charge.vy * dt / 1000; }
-      } else {
+      } else if (!e.voleur) {
         const v = (e.gel ?? 0) > this.tms ? 0 : e.vitesse * (e.lent > this.tms ? 0.55 : 1) * dt / 1000;
         const c = Math.cos(e.biais), s = Math.sin(e.biais);
         const ux = dx / d, uy = dy / d;
         e.s.x += (ux * c - uy * s) * v;
         e.s.y += (ux * s + uy * c) * v;
       }
-      e.s.setFlipX(dx < 0);
+      if (!e.voleur) e.s.setFlipX(dx < 0);
       this.contenir(e.s, Math.min(8, e.rayon * 0.6));
       if (e.def.tireur && this.tms >= e.tir && d < 260 && e.s.alpha > 0.9 && !((e.gel ?? 0) > this.tms)) {
         e.tir = this.tms + e.def.tireur.toutes * (0.8 + Math.random() * 0.4);
@@ -746,8 +835,10 @@ export class Songe extends Phaser.Scene {
   // ─── Le boss du songe ───────────────────────────────────────────────
   private leverBoss(sec: number) {
     const def = this.prof ? { ...OMBRE[this.songe.boss], pv: PV_GARDIEN } : OMBRE[this.songe.boss];
-    const { l: W } = this.songe.taille;
-    this.boss = this.creerEnnemi(def, sec, { x: W * T / 2, y: 3 * T, cache: false });
+    const ou = { x: this.joueur.x, y: this.joueur.y - 130 };
+    if (ou.y < this.zone.y + 30) ou.y = this.joueur.y + 130;
+    this.contenir(ou, 12);
+    this.boss = this.creerEnnemi(def, sec, { ...ou, cache: false });
     this.motifs = (def.motifs ?? []).map((m, i) => ({ m, prochain: this.tms + 3500 + i * 1800 }));
     ctx.songeUi.annonce(`${def.nom} se lève ! Dissipe-${def.nom.startsWith('La ') ? 'la' : 'le'} pour rallumer le songe.`);
     this.cameras.main.shake(400, 0.006);
@@ -846,14 +937,14 @@ export class Songe extends Phaser.Scene {
       else if (e.def.faible?.includes(element)) degats *= 1.6;
       if (e.armure > 0 && !coup?.brulure && !((e.fragile ?? 0) > this.tms)) degats = Math.max(degats * 0.2, degats - e.armure);
     }
-    if (duLapin) degats *= this.talents.force(e);
+    if (duLapin) degats *= this.talents.force(e) * this.vie.facteurCible(e);
     const critique = duLapin && Math.random() * 100 < this.profil.critique + (coup?.critique ?? 0);
     if (critique) this.bruit('critique', e.s.x, e.s.y);
     e.pv -= critique ? degats * this.talents.multCritique() : degats;
     if (duLapin) this.talents.frappe(e, degats, coup);
     e.flash = this.tms + 90;
     e.s.setTint(critique ? 0xffe08a : coup?.brulure ? 0xffb070 : 0xff9a9a);
-    if (recul && !e.def.boss && !e.def.majeure) {
+    if (recul && !e.def.boss && !e.def.majeure && !e.voleur) {
       const dx = e.s.x - this.joueur.x, dy = e.s.y - this.joueur.y;
       const d = Math.hypot(dx, dy) || 1;
       e.s.x += dx / d * recul; e.s.y += dy / d * recul;
@@ -865,6 +956,7 @@ export class Songe extends Phaser.Scene {
     e.mort = true;
     this.ombresDissipees++;
     this.baguette.ombreDissipee();
+    this.vie.surDissipe(e);
     if (!this.victoire) this.talents.dissipee(e);
     this.particules.explode(e.def.boss ? 40 : e.def.majeure ? 16 : 6, e.s.x, e.s.y - 6);
     const s = e.s;
@@ -890,7 +982,7 @@ export class Songe extends Phaser.Scene {
       }
     }
     if (e.def.boss) {
-      Object.entries(this.songe.recompense).forEach(([id, n], k) => this.lacher('objet', x + k * 8, y, id === 'eclat_runique' ? n + Math.floor(this.veille / 2) : n, id));
+      Object.entries(this.songe.recompense).forEach(([id, n], k) => this.lacher('objet', x + k * 8, y, bonusCloche(this.vie, id === 'eclat_runique' ? n + Math.floor(this.veille / 2) : n), id));
       for (let n = 0; n < 6; n++) this.lacher('objet', x + (Math.random() - 0.5) * 40, y + (Math.random() - 0.5) * 30, 3 * poussiere, 'poussiere_songe');
       this.gagner();
       return;
@@ -914,8 +1006,15 @@ export class Songe extends Phaser.Scene {
   }
 
   private lacher(type: Ramassable['type'], x: number, y: number, valeur: number, id?: string) {
+    // Trop d'éclats laissés par terre dans la grande carte : le nouveau grossit un ancien.
+    if (type === 'xp' && this.ramassables.length > 450) {
+      const ancien = this.ramassables.find((r) => r.type === 'xp' && !r.attire);
+      if (ancien) { ancien.valeur += valeur; ancien.img.setTint(0xffd36b); return; }
+    }
     let img: Phaser.GameObjects.Image;
-    if (type === 'xp') {
+    if (type === 'lune') {
+      img = this.add.image(x, y, 'donjon', 'coin_anim_f0').setTint(0xbcd4ff).setScale(1.1);
+    } else if (type === 'xp') {
       img = this.add.image(x, y, 'fragment_songe').setTint(valeur >= 10 ? 0xffd36b : valeur >= 3 ? 0xc9a6ff : 0x8fd3ff);
     } else if (type === 'soin') {
       img = this.add.image(x, y, 'icone:coeur').setScale(0.35);
@@ -950,17 +1049,21 @@ export class Songe extends Phaser.Scene {
 
   private prendre(r: Ramassable) {
     if (r.type === 'xp') {
-      this.xp += r.valeur * (1 + this.profil.xp / 100);
+      this.xp += r.valeur * (1 + this.profil.xp / 100) * this.vie.facteurXp();
       while (this.xp >= this.xpPourNiveau(this.niveau)) {
         this.xp -= this.xpPourNiveau(this.niveau);
         this.niveau++;
         this.niveauxEnAttente++;
+        this.vie.surNiveau();
       }
       // Les éclats ramassés d'affilée montent la gamme, comme un arpège.
       const maintenant = performance.now();
       this.comboXp = maintenant - this.dernierXp < 400 ? Math.min(this.comboXp + 1, GAMME_XP.length - 1) : 0;
       this.dernierXp = maintenant;
       bruitages.jouer('xp', { hauteur: GAMME_XP[this.comboXp] });
+    } else if (r.type === 'lune') {
+      this.vie.gagnerLunes(r.valeur);
+      this.bruit('butin');
     } else if (r.type === 'soin') {
       this.pv = Math.min(this.pvMax, this.pv + r.valeur);
       this.bruit('soin');
@@ -974,7 +1077,7 @@ export class Songe extends Phaser.Scene {
     if (this.tms < this.invulnerable) return;
     const jx = this.joueur.x, jy = this.joueur.y;
     for (const e of this.ennemis) {
-      if (e.s.alpha < 0.7) continue; // encore en train d'apparaître
+      if (e.voleur || e.s.alpha < 0.7) continue; // encore en train d'apparaître
       const d = Math.hypot(e.s.x - jx, e.s.y - 3 - jy);
       if (d > e.rayon + 5) continue;
       if (this.profil.epines > 0) this.blesser(e, this.profil.epines * this.bonusDegats(), 8, false);
@@ -1009,9 +1112,10 @@ export class Songe extends Phaser.Scene {
     this.time.delayedCall(140, () => this.joueur.clearTint());
     this.cameras.main.shake(90, 0.003);
     this.bruit('aie');
+    this.vie.surTouche();
     if (this.pv <= 0) {
-      if (this.secondeChance) {
-        this.secondeChance = false;
+      if (this.secondeChance || this.secondesChances > 0) {
+        if (this.secondeChance) this.secondeChance = false; else this.secondesChances--;
         this.pv = this.pvMax / 2;
         this.invulnerable = this.tms + 2000;
         // Une onde de lumière repousse les Ombres autour du lapin.
@@ -1182,6 +1286,7 @@ export class Songe extends Phaser.Scene {
     if (this.prof) { const b = this.boss; this.gardienVaincu(b?.s.x ?? this.joueur.x, b?.s.y ?? this.joueur.y); return; }
     if (this.victoire) return;
     this.victoire = true;
+    this.vie.terminer();
     this.charge = null;
     for (const e of this.eclats) e.img.destroy();
     this.eclats = [];
@@ -1224,7 +1329,7 @@ export class Songe extends Phaser.Scene {
       passifs: [...this.passifs.entries()].map(([id, n]) => ({ id, niveau: n })),
       boss: this.boss && !this.boss.mort ? this.boss.pv / this.boss.pvMax : null,
       egide: this.egide > 0 ? this.tms >= this.egide : null,
-      nomBoss: this.prof ? (this.prof.gardien ? OMBRE[this.prof.gardien].nom : 'La brèche') : OMBRE[this.songe.boss].nom, tempsBoss: this.songe.tempsBoss,
+      nomBoss: this.prof ? (this.prof.gardien ? OMBRE[this.prof.gardien].nom : 'La brèche') : OMBRE[this.songe.boss].nom, tempsBoss: this.vie?.bossAppele ?? this.songe.tempsBoss,
       profondeur: this.prof?.p, alterations: this.prof?.alterations.map((id) => ALTERATION[id].nom), breche: !!this.breche,
       baton: { suite: this.baguette.suite, index: this.baguette.index, mana: this.baguette.mana, manaMax: this.baguette.manaMax(), alerte: this.baguette.alerte, sang: !!this.baguette.stats.sang },
       veille: this.veille, vitesse: this.accelere,

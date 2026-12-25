@@ -2,6 +2,7 @@
 import type { SongeId } from './data/songes.ts';
 import type { Jeu } from './jeu/jeu.ts';
 import type { SongeUI } from './ui/songe-ui.ts';
+import type { NuitUI } from './ui/nuit-ui.ts';
 
 export interface Interface {
   invite(texte: string | null): void;
@@ -32,5 +33,6 @@ export const ctx = {
   jeu: null as unknown as Jeu,
   ui: null as unknown as Interface,
   songeUi: null as unknown as SongeUI,
+  nuitUi: null as unknown as NuitUI,
   son: (_cle: string, _volume = 1) => {},
 };
