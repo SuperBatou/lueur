@@ -1,7 +1,7 @@
 // Le cœur du jeu, sans Phaser : inventaire, métiers, chantiers, quêtes, série, offrandes.
 // Le monde (Phaser) et l'interface (DOM) appellent ces méthodes et écoutent le bus.
 import { RESSOURCE, RESSOURCES } from '../data/ressources.ts';
-import { APTITUDE, PRIX_OUBLI, SEUILS_PALIER, TALENT, TALENTS, pratiquePourNiveau, type AptitudeId } from '../data/talents.ts';
+import { APTITUDE, NIVEAU_ELAN, PRIX_OUBLI, SEUILS_PALIER, TALENT, TALENTS, pratiquePourNiveau, type AptitudeId } from '../data/talents.ts';
 import { BATONS, BATON_DE_BASE, RANG_MAX, RUNE, RUNES, baseRune, idRang, rangRune, runeDe, tousLesIdsRunes, type Element, type StatsBaton } from '../data/runes.ts';
 import { AMELIORATION_BATON, COUT_PAGE, NIVEAUX_POUR_EVEIL, PAGES_MAX, batonAmeliore, niveauxTravailles, runeEcrite, type AmeliorationBaton } from '../data/batons.ts';
 import { PNJ_RUNIER, RARETES, REMISE_ETAL, RUNES_PAR_FUSION, coutFusion, etalDuJour, prixRune, produitFusion, rachatRune } from '../data/runier.ts';
@@ -17,7 +17,7 @@ import {
   EMPLACEMENTS, EQUIPEMENTS, OMBRES_PAR_XP_ARCANES, PASSIFS_MAX, POUSSIERE_PAR_MINUTE, POUSSIERE_VICTOIRE, SAVOIR, SAVOIRS, SONGE, SONGES,
   type Emplacement, type Equipement, type SongeId,
 } from '../data/songes.ts';
-import { ANNEAUX, ETOILE, VOISINS, coutEtoile, type Anneau, type EffetEtoile } from '../data/constellation.ts';
+import { ANNEAUX, ETOILE, VOIES, VOISINS, coutEtoile, effetAuRang, rangMax, type Anneau, type EffetEtoile, type PouvoirId } from '../data/constellation.ts';
 import {
   DEBUT_FIL_VILLE, METIERS, MODELES_JOURNALIERS, NIVEAU_MAX, PALIERS_SERIE, QUETES_PRINCIPALES, QUETES_VILLE,
   RECOMPENSE_QUETE, RECOMPENSE_TOUTES, xpPourNiveau,
@@ -74,18 +74,22 @@ export interface ProfilSonge {
   egide: boolean; secondeChance: boolean;
   /** Bâton runique : % de mana et de régénération, % de délai en moins, chance qu'un tir parte deux fois. Élan (ruée) : niveau de Course. */
   mana: number; rythme: number; resonance: number; course: number;
+  /** Pouvoirs des étoiles (v1.8), joués par src/monde/talents-songe.ts. */
+  pouvoirs: Partial<Record<PouvoirId, number>>;
 }
 /** Effets chiffrés des étoiles qui s'additionnent tels quels au profil. */
 const EFFETS_CHIFFRES = [
   'pv', 'pvPct', 'regen', 'protection', 'vitesse', 'esquive', 'degats', 'recharge', 'critique', 'zone', 'perce', 'projectiles', 'epines',
-  'aimant', 'xp', 'poussiere', 'chance', 'soin', 'choix', 'relances', 'emplacements', 'passifsMax', 'niveauDepart',
+  'aimant', 'xp', 'poussiere', 'chance', 'soin', 'choix', 'relances', 'emplacements', 'passifsMax', 'niveauDepart', 'mana', 'rythme',
 ] as const satisfies readonly (keyof EffetEtoile & keyof ProfilSonge)[];
 /** Effets chiffrés de l'équipement qui s'additionnent tels quels au profil (v1.3 : toute la garde-robe). */
 const EFFETS_EQUIPEMENT = [
   'pv', 'vitesse', 'degats', 'recharge', 'regen', 'protection', 'projectiles', 'mana', 'zone', 'critique', 'esquive', 'epines',
   'aimant', 'xp', 'poussiere', 'chance', 'soin', 'choix', 'relances',
 ] as const satisfies readonly (keyof Equipement & keyof ProfilSonge)[];
-export type EtatEtoile = 'allumee' | 'possible' | 'trop_cher' | 'loin' | 'cache';
+export type EtatEtoile = 'allumee' | 'possible' | 'trop_cher' | 'loin' | 'cache' | 'verrou';
+/** Victoires (sur des songes différents) qui ouvrent la deuxième et la troisième Voie ; le premier Éveil ouvre la quatrième. */
+export const SONGES_POUR_VOIE = [4, 5];
 export const TYPES_OFFRANDE = ['tache', 'focus', 'habitude', 'sommeil', 'sport', 'agenda', 'autre'] as const;
 export const OFFRANDES_RECOMPENSEES_PAR_JOUR = 8;
 
@@ -1647,8 +1651,20 @@ export class Jeu {
   /** L'Observatoire restauré aide à lire le ciel : les étoiles coûtent 15 % de poussière en moins. */
   remiseCiel() { return Math.min(0.5, (this.chantier('observatoire').etape >= 1 ? 0.15 : 0) + this.bonusRelique('ciel')); }
 
+  /** Rang d'une étoile : 0 éteinte, 1 allumée, 2 ou 3 renforcée. */
+  rangEtoile(id: string) { return this.etoileAllumee(id) ? this.etat.songes.rangs[id] ?? 1 : 0; }
+  /** Les Voies suivies en ce moment. */
+  voiesSuivies() { return VOIES.filter((v) => this.etat.songes.constellation.some((id) => ETOILE[id]?.voie === v.id)); }
+  songesVaincus() { return SONGES.filter((s) => s.id !== ABYSSE.SONGE_SANS_FOND && (this.etat.songes.parSonge[s.id]?.victoires ?? 0) > 0).length; }
+  /** Combien de Voies on peut suivre à la fois. */
+  placesVoie() { return 1 + SONGES_POUR_VOIE.filter((n) => this.songesVaincus() >= n).length + (this.etat.abysse.eveils > 0 ? 1 : 0); }
+
+  /** Prix du prochain rang d'une étoile (l'allumer, puis la renforcer). */
   prixEtoile(id: string): Record<string, number> {
-    const c = coutEtoile(ETOILE[id], this.etat.songes.constellation.length);
+    const s = this.etat.songes, rang = this.rangEtoile(id) + 1;
+    // Une étoile d'avant la v1.8 a déjà été payée : elle se rallume pour rien.
+    if (rang === 1 && s.acquises.includes(id)) return {};
+    const c = coutEtoile(ETOILE[id], Math.min(rang, rangMax(ETOILE[id])));
     if (c.poussiere_songe) c.poussiere_songe = Math.max(1, Math.round(c.poussiere_songe * (1 - this.remiseCiel())));
     return c;
   }
@@ -1659,16 +1675,58 @@ export class Jeu {
     if (this.etoileAllumee(id)) return 'allumee';
     if (!this.anneauVisible(e.anneau)) return 'cache';
     if (!VOISINS[id]?.some((v) => this.etoileAllumee(v))) return 'loin';
+    if (e.voie) {
+      const suivies = this.voiesSuivies();
+      if (!suivies.some((v) => v.id === e.voie) && suivies.length >= this.placesVoie()) return 'verrou';
+    }
     return this.possede(this.prixEtoile(id)) ? 'possible' : 'trop_cher';
+  }
+
+  /** Une étoile allumée peut-elle encore être renforcée ? null au rang le plus haut (ou si elle est éteinte). */
+  etatRenfort(id: string): 'possible' | 'trop_cher' | null {
+    const e = ETOILE[id];
+    if (!e || e.type === 'origine' || !this.etoileAllumee(id) || this.rangEtoile(id) >= rangMax(e)) return null;
+    return this.possede(this.prixEtoile(id)) ? 'possible' : 'trop_cher';
+  }
+
+  private payerEtoile(id: string) {
+    const s = this.etat.songes, voie = ETOILE[id].voie;
+    for (const [r, n] of Object.entries(this.prixEtoile(id))) {
+      this.retirer(r, n);
+      s.depense[r] = (s.depense[r] ?? 0) + n;
+      if (voie) { const d = s.depenseVoies[voie] ??= {}; d[r] = (d[r] ?? 0) + n; }
+    }
+  }
+
+  renforcerEtoile(id: string): boolean {
+    if (this.etatRenfort(id) !== 'possible') return false;
+    this.payerEtoile(id);
+    this.etat.songes.rangs[id] = this.rangEtoile(id) + 1;
+    this.bus.emit('son', 'bing_1');
+    this.changer();
+    return true;
+  }
+
+  /** Quitte une Voie : ses étoiles s'éteignent et tout ce qu'elles ont coûté est rendu. */
+  quitterVoie(voie: string) {
+    const s = this.etat.songes;
+    const siennes = s.constellation.filter((id) => ETOILE[id]?.voie === voie);
+    if (!siennes.length) return;
+    for (const [r, n] of Object.entries(s.depenseVoies[voie] ?? {})) {
+      this.etat.inventaire[r] = this.a(r) + n;
+      s.depense[r] = Math.max(0, (s.depense[r] ?? 0) - n);
+    }
+    delete s.depenseVoies[voie];
+    for (const id of siennes) delete s.rangs[id];
+    s.constellation = s.constellation.filter((id) => !siennes.includes(id));
+    this.bus.emit('son', 'flute_2');
+    this.changer();
   }
 
   allumerEtoile(id: string): boolean {
     if (this.etatEtoile(id) !== 'possible') return false;
     const s = this.etat.songes;
-    for (const [r, n] of Object.entries(this.prixEtoile(id))) {
-      this.retirer(r, n);
-      s.depense[r] = (s.depense[r] ?? 0) + n;
-    }
+    this.payerEtoile(id);
     s.constellation.push(id);
     const e = ETOILE[id];
     if (e.type !== 'mineure') this.bus.emit('toast', { texte: `${e.type === 'cle' ? 'Étoile-clé' : 'Étoile'} allumée : ${e.nom}`, icone: 'poussiere_songe', type: 'rare' });
@@ -1677,14 +1735,14 @@ export class Jeu {
     return true;
   }
 
-  /** Éteint tout le ciel et rend exactement ce qu'il a coûté. */
+  /** Éteint tout le ciel et rend exactement ce qu'il a coûté. Les étoiles d'avant la v1.8 se rallument gratuitement. */
   eteindreCiel() {
     const s = this.etat.songes;
     if (!s.constellation.length) return;
     for (const [r, n] of Object.entries(s.depense)) if (n > 0) this.etat.inventaire[r] = this.a(r) + n;
     s.constellation = [];
-    s.depense = {};
-    this.bus.emit('toast', { texte: 'Le ciel s’éteint doucement. Tout ce qu’il avait coûté t’est rendu.', icone: 'poussiere_songe', type: 'info' });
+    s.depense = {}; s.rangs = {}; s.depenseVoies = {};
+    this.bus.emit('toast', { texte: `Le ciel s’éteint doucement. Tout ce qu’il avait coûté t’est rendu${s.acquises.length ? ', et tes anciennes étoiles se rallument gratuitement' : ''}.`, icone: 'poussiere_songe', type: 'info' });
     this.bus.emit('son', 'flute_2');
     this.changer();
   }
@@ -1695,7 +1753,7 @@ export class Jeu {
       poussiere: this.palierCharme() >= 3 ? 20 : 0, moisson: false, emplacements: 0, passifsMax: PASSIFS_MAX, xp: 0,
       perce: 0, zone: 0, critique: 0, esquive: 0, epines: 0, chance: 0, soin: 0, niveauDepart: 0, elements: {}, runesDepart: [],
       egide: false, secondeChance: false,
-      mana: 6 * this.talent('r_mana') + 3 * this.niveauAptitude('concentration'), rythme: 4 * this.talent('r_rythme'),
+      mana: 6 * this.talent('r_mana') + 3 * this.niveauAptitude('concentration'), rythme: 4 * this.talent('r_rythme'), pouvoirs: {},
       resonance: this.talent('r_resonance') ? 0.12 : 0, course: this.niveauAptitude('course'),
     };
     p.pv += 6 * this.talent('r_corps') + 3 * this.niveauAptitude('vitalite');
@@ -1713,12 +1771,17 @@ export class Jeu {
       if (f.egide) p.egide = true;
       if (f.secondeChance) p.secondeChance = true;
       if (f.moisson) p.moisson = true;
+      for (const [k, v] of Object.entries(f.pouvoirs ?? {}) as [PouvoirId, number][]) p.pouvoirs[k] = (p.pouvoirs[k] ?? 0) + v;
     };
-    for (const id of this.etat.songes.constellation) if (ETOILE[id]) ajouter(ETOILE[id].effet);
+    for (const id of this.etat.songes.constellation) if (ETOILE[id]) ajouter(effetAuRang(ETOILE[id], this.rangEtoile(id)));
+    // Les rangs donnent des demi-points : on garde deux décimales.
+    for (const k of EFFETS_CHIFFRES) p[k] = Math.round(p[k] * 100) / 100;
+    // La Voie du vent apprend l'Élan à qui ne l'a pas encore.
+    if (p.pouvoirs.elanDegats) p.course = Math.max(p.course, NIVEAU_ELAN);
     p.pv = Math.max(10, Math.round(p.pv * (1 + p.pvPct / 100)));
     p.choix = Math.max(1, p.choix);
-    p.protection = Math.min(60, p.protection);
-    p.esquive = Math.min(45, p.esquive);
+    p.protection = Math.min(60 + (p.pouvoirs.protectionMax ?? 0), p.protection);
+    p.esquive = Math.min(45 + (p.pouvoirs.esquiveMax ?? 0), p.esquive);
     // Un bâton sans rune de sort : l'Étincelle vient d'elle-même, le temps de la nuit.
     if (!this.batonArme()) p.runesDepart.unshift('rune_etincelle');
     return p;

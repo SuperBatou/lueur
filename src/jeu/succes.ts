@@ -186,7 +186,7 @@ export class Succes {
     s.pret = true;
     for (const serie of SERIES) { const n = this.palierMesure(serie); if (n) s.atteints[serie.id] = n; }
     const n = this.aReclamer();
-    if (n) this.jeu.bus.emit('toast', { texte: `Ton aventure compte déjà : ${n} succès t’attendent (touche G).`, icone: 'gloire', type: 'rare' });
+    if (n) this.jeu.bus.emit('toast', { texte: `Ton aventure compte déjà : ${n} succès t’attendent (touche G).`, icone: 'gloire', type: 'succes' });
   }
 
   private palierMesure(serie: SerieSucces) {
@@ -214,11 +214,11 @@ export class Succes {
     this.defisSignales = new Set(finis);
     if (nouveaux.length) {
       if (nouveaux.length <= 3) for (const [serie, k] of nouveaux) {
-        this.jeu.bus.emit('toast', { texte: `Succès : ${serie.nom}${serie.paliers.length > 1 ? ` ${CHIFFRES[k]}` : ''} !`, icone: serie.icone, type: 'rare' });
-      } else this.jeu.bus.emit('toast', { texte: `${nouveaux.length} succès d’un coup ! Va les réclamer (touche G).`, icone: 'gloire', type: 'rare' });
+        this.jeu.bus.emit('toast', { texte: `Succès : ${serie.nom}${serie.paliers.length > 1 ? ` ${CHIFFRES[k]}` : ''} !`, icone: serie.icone, type: 'succes' });
+      } else this.jeu.bus.emit('toast', { texte: `${nouveaux.length} succès d’un coup ! Va les réclamer (touche G).`, icone: 'gloire', type: 'succes' });
       this.jeu.bus.emit('son', 'flute_4');
     }
-    if (defis.length && this.premierPassage) this.jeu.bus.emit('toast', { texte: defis.length > 1 ? `${defis.length} défis relevés !` : 'Défi relevé ! Va le réclamer (touche G).', icone: 'gloire', type: 'quete' });
+    if (defis.length && this.premierPassage) this.jeu.bus.emit('toast', { texte: defis.length > 1 ? `${defis.length} défis relevés !` : 'Défi relevé ! Va le réclamer (touche G).', icone: 'gloire', type: 'succes' });
     this.premierPassage = true;
     if (nouveaux.length || defis.length) this.jeu.changer();
   }
@@ -306,7 +306,7 @@ export class Succes {
     this.etat.gloire += gloire;
     while (this.etat.rang < this.rang()) {
       const r = RANGS_GLOIRE[this.etat.rang++];
-      this.jeu.bus.emit('toast', { texte: `Rang de Gloire : ${r.nom} ! ${r.texte}.`, icone: 'gloire', type: 'rare' });
+      this.jeu.bus.emit('toast', { texte: `Rang de Gloire : ${r.nom} ! ${r.texte}.`, icone: 'gloire', type: 'succes' });
       if (r.trophee) this.jeu.ajouter(r.trophee, 1, 'succes');
       this.jeu.bus.emit('son', 'flute_1');
     }
@@ -344,7 +344,7 @@ export class Succes {
     }
     const premiere = !s.semaine.cle;
     s.semaine = { cle, defis, coffre: false };
-    if (!premiere) this.jeu.bus.emit('toast', { texte: 'Nouvelle semaine : cinq nouveaux défis t’attendent (touche G).', icone: 'gloire', type: 'quete' });
+    if (!premiere) this.jeu.bus.emit('toast', { texte: 'Nouvelle semaine : cinq nouveaux défis t’attendent (touche G).', icone: 'gloire', type: 'succes' });
     this.jeu.changer();
   }
 

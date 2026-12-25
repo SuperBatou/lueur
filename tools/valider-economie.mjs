@@ -20,7 +20,7 @@ import { genererCarte } from '../src/monde/carte.ts';
 import { MEUBLES, MEUBLE, CHARME_MAX_EXEMPLAIRES } from '../src/data/meubles.ts';
 import { PNJS, PNJ, QUETES_SECONDAIRES, QUETE_SECONDAIRE, EPINGLES_MAX } from '../src/data/pnj.ts';
 import { EQUIPEMENTS, SAVOIR, SAVOIRS, OMBRES, OMBRE, SONGES, plancheOmbre } from '../src/data/songes.ts';
-import { ANNEAUX, ETOILES, ETOILE, FIGURES, LIENS, VOISINS, coutEtoile } from '../src/data/constellation.ts';
+import { ANNEAUX, ETOILES, ETOILE, FIGURES, LIENS, NB_ETOILES_LIBRES, PETITES_FIGURES, POUVOIRS, VOIES, VOISINS, coutEtoile, rangMax } from '../src/data/constellation.ts';
 import { readFileSync } from 'node:fs';
 import { ACHATS, TROCS, VITRINE } from '../src/data/echoppe.ts';
 import { AMELIORATIONS, EAUX, LIGNE_PAR_CANNE, POISSONS_ETANG } from '../src/data/peche.ts';
@@ -279,12 +279,13 @@ SONGES.forEach((s, i) => {
 
 // La Constellation : un seul ciel d'un seul tenant, des effets connus, une clé par figure, des anneaux qui s'ouvrent.
 const EFFETS_CONNUS = new Set(['pv', 'pvPct', 'regen', 'protection', 'vitesse', 'esquive', 'degats', 'recharge', 'critique', 'zone', 'perce', 'projectiles', 'epines',
-  'aimant', 'xp', 'poussiere', 'chance', 'soin', 'choix', 'relances', 'emplacements', 'passifsMax', 'niveauDepart', 'elements', 'egide', 'secondeChance', 'moisson']);
+  'aimant', 'xp', 'poussiere', 'chance', 'soin', 'choix', 'relances', 'emplacements', 'passifsMax', 'niveauDepart', 'elements', 'egide', 'secondeChance', 'moisson', 'mana', 'rythme', 'pouvoirs']);
 const idsEtoiles = new Set();
 for (const e of ETOILES) {
   if (idsEtoiles.has(e.id)) err(`étoile en double : ${e.id}`);
   idsEtoiles.add(e.id);
   for (const k of Object.keys(e.effet)) if (!EFFETS_CONNUS.has(k)) err(`étoile ${e.id} : effet inconnu « ${k} »`);
+  for (const k of Object.keys(e.effet.pouvoirs ?? {})) if (!POUVOIRS[k]) err(`étoile ${e.id} : pouvoir inconnu « ${k} »`);
   if (e.type !== 'origine' && !Object.keys(e.effet).length) err(`étoile ${e.id} : aucun effet`);
   if (e.type !== 'origine' && !(VOISINS[e.id] ?? []).length) err(`étoile ${e.id} : isolée`);
 }
@@ -296,7 +297,7 @@ for (const [a, b] of LIENS) if (!ETOILE[a] || !ETOILE[b]) err(`lien ${a}–${b} 
   const seules = ETOILES.filter((e) => !vu.has(e.id));
   if (seules.length) err(`Constellation : ${seules.length} étoile(s) qu'on ne peut pas atteindre depuis le Bourg (${seules.slice(0, 4).map((e) => e.id).join(', ')}…)`);
   // Chaque anneau doit s'atteindre en passant seulement par les anneaux déjà ouverts.
-  for (let a = 0; a < 3; a++) {
+  for (let a = 0; a < ANNEAUX.length; a++) {
     const ok = new Set(['origine']);
     const f2 = ['origine'];
     while (f2.length) for (const v of VOISINS[f2.shift()] ?? []) if (!ok.has(v) && ETOILE[v].anneau <= a) { ok.add(v); f2.push(v); }
@@ -304,7 +305,14 @@ for (const [a, b] of LIENS) if (!ETOILE[a] || !ETOILE[b]) err(`lien ${a}–${b} 
     if (manquent.length) err(`Constellation : ${manquent.length} étoile(s) du ${ANNEAUX[a].nom} ne s'atteignent qu'en passant plus loin`);
   }
 }
-for (const f of FIGURES) {
+const talentsSonge = readFileSync('src/monde/talents-songe.ts', 'utf8') + readFileSync('src/monde/Songe.ts', 'utf8') + readFileSync('src/jeu/jeu.ts', 'utf8');
+for (const k of Object.keys(POUVOIRS)) {
+  if (!talentsSonge.includes(`'${k}'`) && !talentsSonge.includes(`pouvoirs.${k}`) && !talentsSonge.includes(`(p.${k} ??`)) err(`pouvoir ${k} : aucune étoile ne le ferait marcher (absent du jeu)`);
+  if (!ETOILES.some((e) => e.effet.pouvoirs?.[k])) err(`pouvoir ${k} : aucune étoile ne le donne`);
+}
+for (const f of FIGURES) if (VOIES.filter((v) => v.figure === f.id).length !== 2) err(`figure ${f.id} : il lui faut deux Voies`);
+for (const v of VOIES) if (ETOILES.some((e) => e.voie === v.id && (VOISINS[e.id] ?? []).some((x) => ETOILE[x].voie && ETOILE[x].voie !== v.id))) err(`voie ${v.id} : reliée à une autre Voie`);
+for (const f of [...FIGURES, ...PETITES_FIGURES, ...VOIES]) {
   const cles = ETOILES.filter((e) => e.figure === f.id && e.type === 'cle');
   if (cles.length !== 1) err(`figure ${f.id} : ${cles.length} étoile(s)-clé au lieu d'une`);
   const noms = ETOILES.filter((e) => e.figure === f.id && e.type === 'notable').map((e) => e.nom);
@@ -316,7 +324,7 @@ for (let i = 0; i < ETOILES.length; i++) for (let j = i + 1; j < ETOILES.length;
 }
 for (const a of ANNEAUX) if (a.objet) { existe(a.objet, 'anneau du ciel'); if (!RECETTES.some((rc) => rc.produit === a.objet)) err(`${a.objet} : ouvre un anneau du ciel mais ne se fabrique pas`); }
 if (!MEUBLES.some((m) => m.usage?.type === 'ciel')) err('aucun meuble n’ouvre la carte du ciel');
-const prixCiel = ETOILES.reduce((n, e, i) => n + (coutEtoile(e, i).poussiere_songe ?? 0), 0);
+const prixCiel = ETOILES.filter((e) => !e.voie).reduce((n, e) => { n[0] += coutEtoile(e).poussiere_songe ?? 0; for (let r = 2; r <= rangMax(e); r++) n[1] += coutEtoile(e, r).poussiere_songe ?? 0; return n; }, [0, 0]);
 const sansSavoir = SAVOIRS.filter((s) => !RECETTES.some((rc) => rc.savoir === s.id));
 const infoSavoirs = sansSavoir.length ? `Savoirs de pur récit (aucune recette) : ${sansSavoir.map((s) => s.id).join(', ')}` : '';
 
@@ -555,7 +563,7 @@ for (const s of SERIES) {
   }
 }
 const plafonds = {
-  especes: new Set(Object.values(EAUX).flatMap((e) => e.poissons.map((p) => p.id))).size, reliques: RELIQUES.length, constellation: ETOILES.length, recettes: RECETTES.length,
+  especes: new Set(Object.values(EAUX).flatMap((e) => e.poissons.map((p) => p.id))).size, reliques: RELIQUES.length, constellation: NB_ETOILES_LIBRES, recettes: RECETTES.length,
   runes: RUNES.length, rencontres: PNJS.filter((p) => p.actif).length, talents: TALENTS.reduce((n, t) => n + t.rangs, 0), secondaires: QUETES_SECONDAIRES.length, codex: RESSOURCES.length,
   etapes: CHANTIERS.filter((c) => c.royaume !== 'ville').reduce((n, c) => n + c.etapes.length, 0), etapes_ville: CHANTIERS.filter((c) => c.royaume === 'ville').reduce((n, c) => n + c.etapes.length, 0),
   contributions: CHANTIERS.reduce((n, c) => n + c.etapes.reduce((m, e) => m + Object.values(e.cout).reduce((a, b) => a + b, 0), 0), 0), niveaux: 300, harmonie: 100 * ROYAUMES.length, veilles: 50,
@@ -741,7 +749,7 @@ console.log('Ordre de progression trouvé :', ordre.join(' → '));
 console.log(`Habitants : ${PNJS.filter((p) => p.actif).length} dans le jeu, ${PNJS.filter((p) => !p.actif).length} prévus ; ${QUETES_SECONDAIRES.length} quêtes secondaires`);
 console.log(`Songes : ${SONGES.length} songes (${SONGES.map((s) => OMBRE[s.boss].nom).join(', ')}), ${OMBRES.filter((o) => !o.boss).length} Ombres`);
 console.log(`Succès : ${SERIES.length} séries, ${NB_PALIERS_SUCCES} paliers, ${gloireTotale} points de Gloire et ${eclatsSucces} éclats en tout ; ${DEFIS_SEMAINE.length} défis de la semaine, ${CONTRATS.length} défis sans fin`);
-console.log(`Constellation : ${ETOILES.length} étoiles (${ETOILES.filter((e) => e.type === 'notable').length} notables, ${ETOILES.filter((e) => e.type === 'cle').length} clés), ${LIENS.length} liens, ${ANNEAUX.map((a, i) => `${a.nom} ${ETOILES.filter((e) => e.anneau === i).length}`).join(' · ')} ; tout allumer ≈ ${prixCiel} poussières`);
+console.log(`Constellation : ${ETOILES.length} étoiles (${ETOILES.filter((e) => e.type === 'notable').length} notables, ${ETOILES.filter((e) => e.type === 'cle').length} clés), ${LIENS.length} liens, ${ANNEAUX.map((a, i) => `${a.nom} ${ETOILES.filter((e) => e.anneau === i).length}`).join(' · ')} ; tout allumer hors Voies = ${prixCiel[0]} poussières, tout renforcer = ${prixCiel[1]} de plus`);
 if (infoSavoirs) console.log(infoSavoirs);
 for (const a of avertissements) console.log('⚠', a);
 if (erreurs.length) {
