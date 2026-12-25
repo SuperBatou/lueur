@@ -21,6 +21,9 @@ export interface CibleRune {
   gel?: number;
   /** Armure ignorée jusqu'à (Supraconduction). */
   fragile?: number;
+  /** PV, pour le Couperet. */
+  pv?: number;
+  pvMax?: number;
   /** Les gardiens résistent mieux au gel. */
   def?: { boss?: boolean };
 }
@@ -70,11 +73,16 @@ interface Proj {
   touches: Map<CibleRune, number>;  // Ombre -> prochain coup possible
   cooldown: number;                 // perce infinie : délai entre deux coups sur la même Ombre
   angleOrbite: number; rayonOrbite: number;
-  chargeFaite: boolean;
+  charges: number;
   profondeur: number;
+  /** Centre de l'orbite et point de retour : null = le lapin ; un sort enchaîné tourne et revient là où il est né. */
+  ancre: { x: number; y: number } | null;
+  prochainSemis: number;            // Semeur et Traînée : âge du prochain dépôt
+  prochaineBraise: number;
   eclats: boolean;                  // éclats de fission : ils ne se brisent plus
   prochainZap: number;              // Boule d'orage : prochain éclair
   prochainTir: number;              // Feu follet : prochain tir
+  doubles: number;                  // Mitose : doubles qu'il peut encore faire naître
   familier: boolean;
 }
 
@@ -89,10 +97,14 @@ interface Zone {
   element: Element;
   piege: boolean;
   touches: Map<CibleRune, number>;
-  chargeFaite: boolean;
+  charges: number;
   profondeur: number;
   debut: number;
+  prochainSemis: number;
 }
+
+/** Ce qui porte un sort enchaîné : le nœud, et combien de fois il est déjà parti. */
+interface Porteur { noeud: Noeud | null; charges: number; profondeur: number }
 
 const MAX_EFFETS = 420;
 
@@ -101,6 +113,13 @@ const COEUR: Record<Element, [FxId, number]> = {
   lumiere: ['nova', 3], givre: ['cristal', 1], braise: ['explosion', 2], foudre: ['nova', 3], nature: ['cristal', 1],
 };
 const PORTEE_VISEE = 280;
+/** Un sort enchaîné frappe 25 % plus fort à chaque maillon : les longues chaînes valent le mana qu'elles coûtent. */
+export const BONUS_MAILLON = 0.25;
+const SEMIS_MAX = 6;
+const SEMIS_TOUTES = 340;
+const MORTS_MAX = 6;
+/** Portée où un sort porté par le lapin (orbe, onde) cherche une Ombre pour lui confier la suite. */
+const PORTEE_RELAIS = 190;
 
 export class Baguette {
   suite: (string | null)[];
@@ -274,26 +293,32 @@ export class Baguette {
     return meilleur;
   }
 
+  /** Les n Ombres les plus proches d'un point. */
+  private proches(x: number, y: number, portee: number, n: number) {
+    return this.h.ennemis().filter((e) => !e.mort && Math.hypot(e.s.x - x, e.s.y - 6 - y) < portee)
+      .sort((a, b) => Math.hypot(a.s.x - x, a.s.y - 6 - y) - Math.hypot(b.s.x - x, b.s.y - 6 - y)).slice(0, n);
+  }
+
   private effets() { return this.projs.length + this.zones.length; }
 
   /** Lance un nœud (un sort et ses modifications, ou un groupe) depuis (x, y). */
-  lancer(n: Noeud, x: number, y: number, angle: number, profondeur: number, mult: number) {
-    if (profondeur > 6 || this.effets() > MAX_EFFETS) return;
+  lancer(n: Noeud, x: number, y: number, angle: number, profondeur: number, mult: number, sauf?: CibleRune) {
+    if (profondeur > 8 || this.effets() > MAX_EFFETS) return;
     if (n.groupe) {
       const k0 = (n.groupe.length - 1) / 2;
-      n.groupe.forEach((g, k) => this.lancer({ ...g, mods: fusionner(g.mods, n.mods) }, x, y, angle + (k - k0) * 0.14, profondeur, mult));
+      n.groupe.forEach((g, k) => this.lancer({ ...g, mods: fusionner(g.mods, n.mods) }, x, y, angle + (k - k0) * 0.14, profondeur, mult, sauf));
       return;
     }
     const m = n.mods;
     if (m.sang > 0 && profondeur === 0) this.h.payerPv?.(m.sang);
     const fois = 1 + m.echo;
     for (let e = 0; e < fois; e++) {
-      const tir = () => this.lancerUnSort(n, x, y, angle, profondeur, mult * (e > 0 ? 0.7 : 1));
+      const tir = () => this.lancerUnSort(n, x, y, angle, profondeur, mult * (e > 0 ? 0.7 : 1), sauf);
       if (e === 0) tir(); else this.h.scene.time.delayedCall(130 * e, tir);
     }
   }
 
-  private lancerUnSort(n: Noeud, x: number, y: number, angle: number, profondeur: number, mult: number) {
+  private lancerUnSort(n: Noeud, x: number, y: number, angle: number, profondeur: number, mult: number, sauf?: CibleRune) {
     const s = n.sort!.sort!;
     const projectile = s.forme === 'projectile' || s.forme === 'orbite';
     // Passives du bâton et Constellation : coups doubles, projectiles et Ombres traversées en plus.
@@ -309,6 +334,8 @@ export class Baguette {
       for (let k = 0; k < total; k++) angles.push(angle + (k - (total - 1) / 2) * pas);
     }
     if (m.miroir) for (const a of [...angles]) angles.push(a + Math.PI);
+    // Ce qui tourne en rond se répartit autour du centre, au lieu de se superposer.
+    if (s.forme === 'orbite' || s.forme === 'familier' || (m.orbite && projectile)) angles.forEach((_, k) => { angles[k] = angle + k / angles.length * Math.PI * 2; });
     // Trop-plein : plus le bâton est plein, plus le sort frappe fort.
     const plein = m.surcharge ? 1 + Math.max(0, this.mana) / Math.max(1, this.manaMax()) : 1;
     const base = n.sort ? this.h.forceRune?.(n.sort.base ?? n.sort.id) ?? 1 : 1;
@@ -319,14 +346,16 @@ export class Baguette {
     angles.forEach((a0, k) => {
       const a = m.chaos ? Math.random() * Math.PI * 2 : a0;
       const element = m.prisme ? ELEMENTS_PRISME[(this.tirs + k) % ELEMENTS_PRISME.length] : m.element ?? s.element;
-      const degats = (s.degats + m.degats) * m.multDegats * mult * plein * base * this.h.bonusDegats(element) * (1 + this.bonus.degats);
+      const facteur = m.multDegats * mult * plein * base * this.h.bonusDegats(element) * (1 + this.bonus.degats)
+        * (this.stats.force ?? 1) * (1 + BONUS_MAILLON * profondeur);
+      const degats = (s.degats + m.degats) * facteur;
       const forme = m.orbite && projectile ? 'orbite' : s.forme;
       switch (forme) {
-        case 'projectile': case 'orbite': this.creerProj(n, s, m, x, y, a, degats, element, profondeur, forme === 'orbite'); break;
-        case 'familier': this.creerProj(n, s, m, x, y, a, degats, element, profondeur, true, false, true); break;
+        case 'projectile': case 'orbite': this.creerProj(n, s, m, x, y, a, degats, element, profondeur, forme === 'orbite', false, false, sauf); break;
+        case 'familier': this.creerProj(n, s, m, x, y, a, facteur, element, profondeur, true, false, true); break; // ses « dégâts » : ce qui multiplie ceux de ses tirs
         case 'onde': this.onde(n, s, m, x, y, degats, element, profondeur); break;
-        case 'chute': this.chute(n, s, m, x, y, a, degats, element, profondeur); break;
-        case 'zone': case 'piege': this.creerZone(n, s, m, x, y, a, degats, element, profondeur, forme === 'piege'); break;
+        case 'chute': this.chute(n, s, m, x, y, a, degats, element, profondeur, k); break;
+        case 'zone': case 'piege': this.creerZone(n, s, m, x, y, a, degats, element, profondeur, forme === 'piege', k); break;
         case 'chaine': this.foudre(n, s, m, x, y, degats, element, profondeur); break;
         case 'rayon': this.rayon(n, s, m, x, y, a, degats, element, profondeur); break;
       }
@@ -334,8 +363,10 @@ export class Baguette {
   }
 
   /** Coup porté par un sort runique : élément, ralentissement, brûlure, vol de vie. */
-  private toucher(e: CibleRune, degats: number, element: Element, m: Mods, s: SortRunique, zone = false) {
+  private toucher(e: CibleRune, degats: number, element: Element, m: Mods, s: SortRunique, zone = false, porteur?: Porteur) {
     const t = this.h.tms();
+    if (e.mort) return;
+    if (m.execution > 0 && e.pv !== undefined && e.pvMax && e.pv < e.pvMax * 0.4) degats *= 1 + m.execution;
     // Marque ou réaction : un autre élément sur une Ombre marquée la fait réagir.
     let reaction: Reaction | null = null;
     if (element !== 'lumiere' && !e.mort) {
@@ -361,6 +392,11 @@ export class Baguette {
       this.brules.add(e);
     }
     if (m.vampire > 0) this.h.soigner(m.vampire);
+    // Dernier souffle : l'Ombre vient de se dissiper, le sort enchaîné part d'elle.
+    if (e.mort && porteur?.noeud?.charge?.quand === 'mort' && porteur.charges < MORTS_MAX + m.cascade) {
+      porteur.charges++;
+      this.partir(porteur.noeud.charge.noeud, e.s.x, e.s.y - 6, porteur.profondeur, e);
+    }
   }
 
   /** Effet d'une réaction élémentaire. Les coups qu'elle porte ne marquent pas et ne réagissent pas. */
@@ -445,16 +481,39 @@ export class Baguette {
     }
   }
 
-  private declencher(p: { noeud: Noeud | null; chargeFaite: boolean; profondeur: number }, quand: 'impact' | 'fin' | 'minuteur', x: number, y: number, sauf?: CibleRune) {
+  /** Le sort enchaîné part de (x, y) : vers une autre Ombre que celle qu'on vient de toucher, s'il y en a une à portée. */
+  private partir(n: Noeud, x: number, y: number, profondeur: number, touchee?: CibleRune, mult = 1) {
+    const autre = this.plusProche(x, y, PORTEE_VISEE, touchee);
+    const cible = autre ?? (touchee && !touchee.mort ? touchee : null);
+    const angle = cible ? Math.atan2(cible.s.y - 6 - y, cible.s.x - x) : Math.random() * Math.PI * 2;
+    jouerFx(this.h.scene, 'scintille', x, y, { teinte: 'blanc', taille: 34, ajout: true });
+    this.lancer(n, x, y, angle, profondeur + 1, mult, autre ? touchee : undefined);
+  }
+
+  /** Lance le sort enchaîné si c'est son moment. `relais` : le porteur colle au lapin ou attend à ses pieds, la suite part de l'Ombre la plus proche. */
+  private declencher(p: Porteur, quand: 'impact' | 'fin' | 'minuteur' | 'semeur', x: number, y: number, sauf?: CibleRune, relais = false) {
     const c = p.noeud?.charge;
-    if (!c || p.chargeFaite || c.quand !== quand) return;
-    p.chargeFaite = true;
-    this.lancer(c.noeud, x, y, this.viser(x, y, sauf), p.profondeur + 1, 1);
+    if (!c || c.quand !== quand) return;
+    const max = quand === 'semeur' ? SEMIS_MAX + p.noeud!.mods.cascade : 1 + p.noeud!.mods.cascade;
+    if (p.charges >= max) return;
+    if (relais && !sauf) {
+      const o = this.plusProche(x, y, PORTEE_RELAIS);
+      if (o) { x = o.s.x; y = o.s.y - 6; sauf = o; }
+    }
+    p.charges++;
+    this.partir(c.noeud, x, y, p.profondeur, sauf, quand === 'semeur' ? 0.6 : 1);
+  }
+
+  /** Le porteur s'éteint : ce qui n'est pas encore parti part maintenant (un Minuteur trop court, un Déclencheur sans contact). */
+  private derniereCharge(p: Porteur, x: number, y: number, relais = false) {
+    const c = p.noeud?.charge;
+    if (!c || c.quand === 'mort' || p.charges > 0) return;
+    this.declencher(p, c.quand, x, y, undefined, relais);
   }
 
   // ─── Projectiles (et orbes) ─────────────────────────────────────────
   private creerProj(n: Noeud | null, s: SortRunique, m: Mods, x: number, y: number, a: number, degats: number, element: Element,
-    profondeur: number, orbite: boolean, eclats = false, familier = false) {
+    profondeur: number, orbite: boolean, eclats = false, familier = false, sauf?: CibleRune) {
     const taille = m.taille;
     const rayon = s.rayon * taille;
     const vitesse = (s.vitesse ?? 200) * m.vitesse;
@@ -468,13 +527,17 @@ export class Baguette {
         .setBlendMode(Phaser.BlendModes.ADD).setDepth(70001).setRotation(Math.random() * Math.PI);
     }
     const perce = (s.perce ?? 1) + m.perce;
-    const j = this.h.joueur();
+    // Un sort né d'un autre reste où il est né ; une arbalète reste plantée.
+    const ancre = profondeur > 0 || s.fixe ? { x, y } : null;
+    // Il part vers une autre Ombre : celle qui vient d'être touchée ne l'arrête pas.
+    const touches = new Map<CibleRune, number>();
+    if (sauf && !orbite) touches.set(sauf, Infinity);
     this.projs.push({
       img, coeur, x, y, vx: Math.cos(a) * vitesse, vy: Math.sin(a) * vitesse, vitesse, age: 0, vie: (s.vie ?? 1000) * m.vie,
-      rayon, perce, rebonds: (s.rebonds ?? 0) + m.rebonds, degats, s, m, noeud: n, element, touches: new Map(),
+      rayon, perce, rebonds: (s.rebonds ?? 0) + m.rebonds, degats, s, m, noeud: n, element, touches,
       cooldown: familier ? 99999 : perce >= 50 || orbite ? 450 : 0,
-      angleOrbite: Math.atan2(y - j.y, x - j.x) || a, rayonOrbite: familier ? 34 : orbite ? 30 * Math.sqrt(taille) + 6 : 0,
-      chargeFaite: false, profondeur, eclats, prochainZap: 0, prochainTir: 300, familier,
+      angleOrbite: a, rayonOrbite: familier ? (s.fixe ? 1 + (m.eventail ? 14 : 0) : 34) : orbite ? 30 * Math.sqrt(taille) + 6 : 0,
+      charges: 0, profondeur, ancre, prochainSemis: SEMIS_TOUTES * 0.6, prochaineBraise: 120, eclats, prochainZap: 0, prochainTir: 300, familier, doubles: 3,
     });
   }
 
@@ -495,18 +558,19 @@ export class Baguette {
 
   private majProjs(dt: number, t: number) {
     const garder: Proj[] = [];
-    const j = this.h.joueur();
+    const lapin = this.h.joueur();
     const avant = this.projs;
     this.projs = [];  // ce qui naît pendant la boucle (déclencheurs, fission) s'y ajoute
     for (const p of avant) {
       p.age += dt;
       p.vie -= dt;
+      const j = p.ancre ? { x: p.ancre.x, y: p.ancre.y + 6 } : lapin;
       if (p.rayonOrbite) {
-        p.angleOrbite += (p.familier ? 1.6 : (p.s.forme === 'orbite' ? p.s.vitesse ?? 3 : 3.2) * p.m.vitesse) * dt / 1000;
+        p.angleOrbite += (p.s.fixe ? 0 : p.familier ? 1.6 : (p.s.forme === 'orbite' ? p.s.vitesse ?? 3 : 3.2) * p.m.vitesse) * dt / 1000;
         p.x = j.x + Math.cos(p.angleOrbite) * p.rayonOrbite;
         p.y = j.y - 6 + Math.sin(p.angleOrbite) * p.rayonOrbite * 0.85;
       } else {
-        if (p.m.chercheur || p.noeud?.sort?.id === 'rune_luciole') {
+        if (p.m.chercheur || (p.s.chercheur && p.age > (p.s.copies ? 260 : 0))) {
           const c = this.plusProche(p.x, p.y, 200, p.touches);
           if (c) {
             const dx = c.s.x - p.x, dy = c.s.y - 6 - p.y, d = Math.hypot(dx, dy) || 1;
@@ -516,6 +580,8 @@ export class Baguette {
           }
         }
         if (p.m.retour && p.age > (p.vie + p.age) * 0.45) {
+          // Il fait demi-tour : un Testament s'ouvre ici, au plus loin, pas au retour dans la main.
+          this.declencher(p, 'fin', p.x, p.y);
           const dx = j.x - p.x, dy = j.y - 6 - p.y, d = Math.hypot(dx, dy) || 1;
           const k = Math.min(1, dt / 120);
           p.vx += (dx / d * p.vitesse - p.vx) * k;
@@ -529,6 +595,12 @@ export class Baguette {
         p.x += p.vx * dt / 1000;
         p.y += p.vy * dt / 1000;
       }
+      const relais = !!p.rayonOrbite && p.profondeur === 0;
+      // Trou noir et Gravité : les Ombres glissent vers le projectile.
+      const attire = (p.s.attire ?? 0) + p.m.gravite;
+      if (attire > 0 && !p.familier) this.attirer(p.x, p.y, attire, 46 + p.rayon * 3, dt);
+      if (p.noeud?.charge?.quand === 'semeur' && p.age >= p.prochainSemis) { p.prochainSemis = p.age + SEMIS_TOUTES; this.declencher(p, 'semeur', p.x, p.y, undefined, relais); }
+      if (p.m.trainee > 0 && p.age >= p.prochaineBraise && !p.familier) { p.prochaineBraise = p.age + 170; this.braise(p); }
       // Boule d'orage : un éclair vers l'Ombre la plus proche, à intervalles réguliers.
       if (p.s.zap && p.age >= p.prochainZap) {
         p.prochainZap = p.age + p.s.zap.toutes;
@@ -538,7 +610,7 @@ export class Baguette {
           g.lineStyle(1.5, COULEUR_ELEMENT[p.element], 0.95);
           g.lineBetween(p.x, p.y, c.s.x, c.s.y - 6);
           this.h.scene.tweens.add({ targets: g, alpha: 0, duration: 160, onComplete: () => g.destroy() });
-          this.toucher(c, p.s.zap.degats * p.degats / Math.max(0.1, p.s.degats), p.element, p.m, p.s);
+          this.toucher(c, p.s.zap.degats * p.degats / Math.max(0.1, p.s.degats), p.element, p.m, p.s, false, p);
         }
       }
       // Feu follet : il tire vers les Ombres, avec les modifications de son sort.
@@ -549,17 +621,21 @@ export class Baguette {
           const a = Math.atan2(c.s.y - 6 - p.y, c.s.x - p.x);
           const tir: SortRunique = { forme: 'projectile', degats: p.s.tir.degats, element: p.element, rayon: 3.5, vitesse: p.s.tir.vitesse, vie: 900, perce: 1 };
           const m = { ...p.m, orbite: false, retour: false, echo: 0, sang: 0 };
+          // Un familier ne touche rien lui-même : ce sont ses tirs qui portent le sort enchaîné.
+          const charge = p.noeud?.charge && p.noeud.charge.quand !== 'fin' ? p.noeud.charge : undefined;
+          const noeud: Noeud | null = charge ? { mods: m, charge } : null;
+          if (charge) p.charges++;
           const k0 = m.eventail / 2;
           for (let k = 0; k <= m.eventail; k++) {
-            this.creerProj(null, tir, m, p.x, p.y, a + (k - k0) * 0.2, p.degats * p.s.tir.degats / 6, p.element, p.profondeur + 1, false, true);
+            this.creerProj(k === 0 ? noeud : null, tir, m, p.x, p.y, a + (k - k0) * 0.2, (p.s.tir.degats + p.m.degats) * p.degats, p.element, p.profondeur, false, true);
           }
         }
       }
       p.img.setPosition(p.x, p.y);
       if (p.coeur) { p.coeur.setPosition(p.x, p.y); p.coeur.rotation += 7 * dt / 1000; }
       if (p.familier) p.img.setAlpha(0.75 + 0.25 * Math.sin(p.age / 120));
-      if (p.noeud?.sort?.id === 'rune_petale' || p.noeud?.sort?.id === 'rune_cristal') p.img.rotation += 8 * dt / 1000;
-      if (p.age >= 500) this.declencher(p, 'minuteur', p.x, p.y);
+      if (p.noeud?.sort?.symbole === RUNE.rune_petale.symbole || p.noeud?.sort?.symbole === RUNE.rune_cristal.symbole) p.img.rotation += 8 * dt / 1000;
+      if (p.age >= 500 && !p.familier) this.declencher(p, 'minuteur', p.x, p.y, undefined, relais);
       // Contacts (un feu follet ne touche pas : il tire)
       for (const e of p.familier ? [] : this.h.ennemis()) {
         if (p.perce <= 0 || p.vie <= 0) break;
@@ -569,8 +645,9 @@ export class Baguette {
         if (Math.hypot(e.s.x - p.x, e.s.y - 6 - p.y) >= e.rayon + p.rayon) continue;
         p.touches.set(e, t + p.cooldown);
         const deg = p.degats * (1 + p.m.croissance * p.age / 1000);
-        this.toucher(e, deg, p.element, p.m, p.s);
-        this.declencher(p, 'impact', p.x, p.y, e);
+        this.toucher(e, deg, p.element, p.m, p.s, false, p);
+        this.declencher(p, 'impact', e.s.x, e.s.y - 6, e);
+        if (p.m.mitose > 0 && !p.rayonOrbite) this.dedoubler(p, e);
         if (p.rebonds > 0 && !p.rayonOrbite) {
           p.rebonds--;
           const c = this.plusProche(p.x, p.y, 150, p.touches);
@@ -591,20 +668,55 @@ export class Baguette {
     p.img.destroy();
     p.coeur?.destroy();
     const boum = (p.s.explosion ?? 0) + p.m.explosion;
-    if (boum > 0 && !p.familier) this.explosion(p.x, p.y, boum * p.m.taille * this.h.facteurZone(), p.degats * 0.8, p.element, p.m, p.s);
+    if (boum > 0 && !p.familier) this.explosion(p.x, p.y, boum * p.m.taille * this.h.facteurZone(), p.degats * (p.s.attire ? 4 : 0.8), p.element, p.m, p.s, 'explosion', p);
     if (p.m.fission > 0 && !p.eclats) {
       const base = RUNE.rune_etincelle.sort!;
       const decal = Math.random() * Math.PI * 2;
+      const charge = p.m.heritage ? p.noeud?.charge : undefined;
       const m = { ...MODS_VIDES, element: p.element, brulure: p.m.brulure, ralentit: p.m.ralentit, vampire: p.m.vampire, critique: p.m.critique, catalyse: p.m.catalyse };
       for (let k = 0; k < p.m.fission; k++) {
-        this.creerProj(null, base, m, p.x, p.y, decal + k / p.m.fission * Math.PI * 2, p.degats * 0.4, p.element, p.profondeur + 1, false, true);
+        this.creerProj(charge ? { mods: m, charge } : null, base, m, p.x, p.y, decal + k / p.m.fission * Math.PI * 2, p.degats * 0.4, p.element, p.profondeur, false, true);
       }
     }
-    this.declencher(p, 'fin', p.x, p.y);
-    this.declencher(p, 'impact', p.x, p.y);
+    this.derniereCharge(p, p.x, p.y, !!p.rayonOrbite && p.profondeur === 0);
   }
 
-  private explosion(x: number, y: number, rayon: number, degats: number, element: Element, m: Mods, s: SortRunique, fx: FxId = 'explosion') {
+  /** Mitose : un double repart de l'Ombre touchée, un peu plus faible, avec une génération de moins. */
+  private dedoubler(p: Proj, e: CibleRune) {
+    // Un projectile qui s'arrête là laisse deux doubles ; un projectile qui traverse en laisse un par Ombre (trois au plus).
+    const n = Math.min(p.doubles, p.perce <= 1 && p.rebonds <= 0 ? 2 : 1);
+    if (n <= 0 || this.effets() > MAX_EFFETS) return;
+    p.doubles -= n;
+    const m = { ...p.m, mitose: p.m.mitose - 1, sang: 0 };
+    const c = this.plusProche(p.x, p.y, 200, p.touches);
+    const a = c ? Math.atan2(c.s.y - 6 - p.y, c.s.x - p.x) : Math.random() * Math.PI * 2;
+    const noeud = p.noeud ? { ...p.noeud, mods: m } : null;
+    for (let k = 0; k < n; k++) this.creerProj(noeud, p.s, m, p.x, p.y, a + (n > 1 ? (k - 0.5) * 0.9 : (Math.random() - 0.5) * 0.3), p.degats * 0.7, p.element, p.profondeur, false, p.eclats, false, e);
+  }
+
+  /** Traînée de braises : une petite flaque qui brûle là où passe le projectile. */
+  private braise(p: Proj) {
+    if (this.effets() > MAX_EFFETS) return;
+    const element = p.element === 'lumiere' ? 'braise' : p.element;
+    const rayon = Math.max(9, p.rayon * 1.6), t = this.h.tms();
+    const img = this.h.scene.add.image(p.x, p.y, 'halo_doux').setTint(COULEUR_ELEMENT[element]).setDisplaySize(rayon * 2.4, rayon * 2.4)
+      .setAlpha(0.5).setDepth(p.y - 30).setBlendMode(Phaser.BlendModes.ADD);
+    const s: SortRunique = { forme: 'zone', degats: 0, element, rayon, recul: 0 };
+    this.zones.push({
+      img, fx: null, x: p.x, y: p.y, rayon, fin: t + 1500, prochain: t + 100, degats: Math.max(0.5, p.degats * p.m.trainee), s, m: { ...MODS_VIDES, critique: p.m.critique },
+      noeud: { mods: MODS_VIDES }, element, piege: false, touches: new Map(), charges: 0, profondeur: p.profondeur, debut: t, prochainSemis: Infinity,
+    });
+  }
+
+  private attirer(x: number, y: number, force: number, portee: number, dt: number) {
+    for (const e of this.h.ennemis()) {
+      if (e.mort || e.def?.boss) continue;
+      const dx = x - e.s.x, dy = y - e.s.y, d = Math.hypot(dx, dy);
+      if (d < portee && d > 4) { e.s.x += dx / d * force * dt / 1000; e.s.y += dy / d * force * dt / 1000; }
+    }
+  }
+
+  private explosion(x: number, y: number, rayon: number, degats: number, element: Element, m: Mods, s: SortRunique, fx: FxId = 'explosion', porteur?: Porteur) {
     const sc = this.h.scene;
     const eclat = sc.add.image(x, y, 'halo_doux').setTint(COULEUR_ELEMENT[element]).setDisplaySize(rayon * 2.6, rayon * 2.6)
       .setBlendMode(Phaser.BlendModes.ADD).setDepth(65000).setAlpha(0.55);
@@ -612,7 +724,7 @@ export class Baguette {
     this.h.bruit?.(BOUM_ELEMENT[element], x, y);
     sc.tweens.add({ targets: eclat, alpha: 0, scale: eclat.scale * 1.2, duration: 320, onComplete: () => eclat.destroy() });
     for (const e of [...this.h.ennemis()]) {
-      if (!e.mort && Math.hypot(e.s.x - x, e.s.y - y) < rayon + e.rayon) this.toucher(e, degats, element, m, s, true);
+      if (!e.mort && Math.hypot(e.s.x - x, e.s.y - y) < rayon + e.rayon) this.toucher(e, degats, element, m, s, true, porteur);
     }
   }
 
@@ -624,30 +736,50 @@ export class Baguette {
     const anneau = sc.add.circle(x, y, rayon, c, 0).setStrokeStyle(1, c, 0.45).setDepth(65000).setScale(0.2);
     jouerFx(sc, 'anneau', x, y, { teinte: element, taille: rayon * 2.5, ajout: true, important: true, profondeur: 65001 });
     sc.tweens.add({ targets: anneau, scale: 1, alpha: 0, duration: 360, ease: 'Cubic.easeOut', onComplete: () => anneau.destroy() });
-    for (const e of [...this.h.ennemis()]) if (!e.mort && Math.hypot(e.s.x - x, e.s.y - y) < rayon + e.rayon) this.toucher(e, degats, element, m, s, true);
-    this.chargeApres(n, x, y, profondeur);
+    const p: Porteur = { noeud: n, charges: 0, profondeur };
+    const touchees = this.proches(x, y, rayon + 30, 999).filter((e) => Math.hypot(e.s.x - x, e.s.y - y) < rayon + e.rayon);
+    for (const e of touchees) this.toucher(e, degats, element, m, s, true, p);
+    // Autour du lapin, la suite part des Ombres touchées ; sinon du bord de l'onde, du côté de l'Ombre la plus proche.
+    const a = this.viser(x, y);
+    const bord = profondeur > 0 ? { x, y } : { x: x + Math.cos(a) * rayon, y: y + Math.sin(a) * rayon };
+    this.chargeApres(p, touchees, n.charge?.quand === 'fin' && touchees.length ? { x: touchees.at(-1)!.s.x, y: touchees.at(-1)!.s.y - 6 } : bord);
   }
 
-  /** Les formes instantanées lancent leur charge juste après, au même endroit (quel que soit le déclencheur). */
-  private chargeApres(n: Noeud, x: number, y: number, profondeur: number) {
-    if (!n.charge) return;
-    const c = n.charge;
-    this.h.scene.time.delayedCall(c.quand === 'minuteur' ? 500 : 90, () => this.lancer(c.noeud, x, y, this.viser(x, y), profondeur + 1, 1));
+  /**
+   * Les formes instantanées (onde, foudre, rayon, étoile) lancent la suite juste après : au contact, depuis les Ombres touchées ;
+   * en chemin, depuis trois d'entre elles ; sinon depuis le bout de leur course.
+   */
+  private chargeApres(p: Porteur, touchees: CibleRune[], fin: { x: number; y: number }) {
+    const c = p.noeud?.charge;
+    if (!c || c.quand === 'mort') return;
+    const cascade = p.noeud!.mods.cascade;
+    const n = c.quand === 'impact' ? 1 + cascade : c.quand === 'semeur' ? 3 + cascade : 0;
+    const departs = touchees.slice(0, n).map((e) => ({ x: e.s.x, y: e.s.y - 6, e: e as CibleRune | undefined }));
+    if (!departs.length) departs.push({ ...fin, e: undefined });
+    this.h.scene.time.delayedCall(c.quand === 'minuteur' ? 500 : 90, () => {
+      for (const d of departs) this.partir(c.noeud, d.x, d.y, p.profondeur, d.e, c.quand === 'semeur' ? 0.6 : 1);
+    });
   }
 
-  private chute(n: Noeud, s: SortRunique, m: Mods, x: number, y: number, a: number, degats: number, element: Element, profondeur: number) {
+  private chute(n: Noeud, s: SortRunique, m: Mods, x: number, y: number, a: number, degats: number, element: Element, profondeur: number, rang: number) {
     const sc = this.h.scene;
-    const cible = m.chaos ? null : this.plusProche(x, y, 220);
-    const tx = cible ? cible.s.x : x + Math.cos(a) * 70, ty = cible ? cible.s.y - 4 : y + Math.sin(a) * 70;
+    // Chaque copie vise une autre Ombre. Un sort enchaîné tombe là où il est né.
+    const cibles = m.chaos ? [] : this.proches(x, y, profondeur > 0 ? 120 : 240, rang + 1);
+    const cible = cibles[rang] ?? (cibles.length ? cibles[rang % cibles.length] : null);
+    const ecart = rang >= cibles.length && rang > 0 ? 22 : 0, loin = profondeur > 0 ? 26 * Math.min(1, rang) : 70;
+    const tx = (cible ? cible.s.x : x + Math.cos(a) * loin) + (Math.random() - 0.5) * ecart, ty = (cible ? cible.s.y - 4 : y + Math.sin(a) * loin) + (Math.random() - 0.5) * ecart;
     const rayon = (s.rayon + m.explosion * 0.6) * m.taille * this.h.facteurZone();
-    const etoile = sc.add.image(tx + 40, ty - 140, 'icone:sort:etoile').setScale(0.4).setDepth(80000);
-    if (element !== 'lumiere') etoile.setTint(COULEUR_ELEMENT[element]);
+    const [fx, cadre] = COEUR[element];
+    const etoile = sc.add.image(tx + 40, ty - 140, `fx_${fx}`, imageFx(fx, element, cadre)).setDisplaySize(rayon * 1.1 + 8, rayon * 1.1 + 8)
+      .setBlendMode(Phaser.BlendModes.ADD).setDepth(80000);
     sc.tweens.add({
-      targets: etoile, x: tx, y: ty, duration: 340, ease: 'Quad.easeIn',
+      targets: etoile, x: tx, y: ty, angle: 220, duration: 340, ease: 'Quad.easeIn',
       onComplete: () => {
         etoile.destroy();
-        this.explosion(tx, ty, rayon, degats, element, m, s, 'nova');
-        this.chargeApres(n, tx, ty, profondeur);
+        const p: Porteur = { noeud: n, charges: 0, profondeur };
+        const touchees = this.proches(tx, ty, rayon + 20, 8);
+        this.explosion(tx, ty, rayon, degats, element, m, s, 'nova', p);
+        this.chargeApres(p, touchees, { x: tx, y: ty });
       },
     });
   }
@@ -658,6 +790,7 @@ export class Baguette {
     const portee = (s.portee ?? 90) * m.taille;
     const touches = new Set<CibleRune>();
     let px = x, py = y;
+    const p: Porteur = { noeud: n, charges: 0, profondeur };
     const g = sc.add.graphics().setDepth(75000).setBlendMode(Phaser.BlendModes.ADD);
     g.lineStyle(2, COULEUR_ELEMENT[element], 0.95);
     for (let k = 0; k < sauts; k++) {
@@ -671,11 +804,11 @@ export class Baguette {
       for (let i = 1; i < segs; i++) g.lineTo(px + (cx - px) * i / segs + (Math.random() - 0.5) * 8, py + (cy - py) * i / segs + (Math.random() - 0.5) * 8);
       g.lineTo(cx, cy); g.strokePath();
       if (element === 'foudre') jouerFx(sc, 'foudre', cx, cy, { taille: 30, ajout: true });
-      this.toucher(c, degats, element, m, s);
+      this.toucher(c, degats, element, m, s, false, p);
       px = cx; py = cy;
     }
     sc.tweens.add({ targets: g, alpha: 0, duration: 220, onComplete: () => g.destroy() });
-    if (touches.size) this.chargeApres(n, px, py, profondeur);
+    if (touches.size) this.chargeApres(p, [...touches], { x: px, y: py });
   }
 
   private rayon(n: Noeud, s: SortRunique, m: Mods, x: number, y: number, a: number, degats: number, element: Element, profondeur: number) {
@@ -688,7 +821,8 @@ export class Baguette {
     g.lineStyle(Math.max(1, larg / 3), 0xffffff, 0.9); g.lineBetween(x, y, fx, fy);
     sc.tweens.add({ targets: g, alpha: 0, duration: 240, onComplete: () => g.destroy() });
     const ux = Math.cos(a), uy = Math.sin(a);
-    let premier: { x: number; y: number; d: number } | null = null;
+    const p: Porteur = { noeud: n, charges: 0, profondeur };
+    const touchees: { e: CibleRune; d: number }[] = [];
     for (const e of [...this.h.ennemis()]) {
       if (e.mort) continue;
       const ex = e.s.x - x, ey = e.s.y - 6 - y;
@@ -696,21 +830,25 @@ export class Baguette {
       if (proj < 0 || proj > long) continue;
       const dist = Math.abs(ex * uy - ey * ux);
       if (dist < e.rayon + larg / 2) {
-        this.toucher(e, degats, element, m, s);
-        if (!premier || proj < premier.d) premier = { x: e.s.x, y: e.s.y - 6, d: proj };
+        touchees.push({ e, d: proj });
+        this.toucher(e, degats, element, m, s, false, p);
       }
     }
-    const fin = n.charge?.quand === 'impact' && premier ? premier : { x: fx, y: fy };
-    jouerFx(sc, 'eclat', premier?.x ?? fx, premier?.y ?? fy, { teinte: element, taille: 44, ajout: true });
-    this.chargeApres(n, fin.x, fin.y, profondeur);
+    touchees.sort((u, v) => u.d - v.d);
+    const premier = touchees[0]?.e;
+    jouerFx(sc, 'eclat', premier?.s.x ?? fx, premier ? premier.s.y - 6 : fy, { teinte: element, taille: 44, ajout: true });
+    this.chargeApres(p, touchees.map((u) => u.e), { x: fx, y: fy });
   }
 
   // ─── Brumes et ronces ───────────────────────────────────────────────
-  private creerZone(n: Noeud, s: SortRunique, m: Mods, x: number, y: number, a: number, degats: number, element: Element, profondeur: number, piege: boolean) {
+  private creerZone(n: Noeud, s: SortRunique, m: Mods, x: number, y: number, a: number, degats: number, element: Element, profondeur: number, piege: boolean, rang = 0) {
     const sc = this.h.scene;
     let zx = x, zy = y + (piege ? 6 : 0);
-    if (!piege) {
-      const c = m.chaos ? null : this.plusProche(x, y, 170);
+    if (profondeur > 0 || piege) {
+      // Né d'un autre sort : exactement là. Les copies se posent autour.
+      if (rang > 0) { zx += Math.cos(a + rang * 2.4) * 26; zy += Math.sin(a + rang * 2.4) * 22; }
+    } else {
+      const c = m.chaos ? null : this.proches(x, y, 170, rang + 1)[rang];
       zx = c ? c.s.x : x + Math.cos(a) * 40; zy = c ? c.s.y : y + Math.sin(a) * 40;
     }
     const rayon = s.rayon * m.taille * this.h.facteurZone();
@@ -729,7 +867,7 @@ export class Baguette {
     const t = this.h.tms();
     this.zones.push({
       img, fx: brume, x: zx, y: zy, rayon, fin: t + (s.vie ?? 3000) * m.vie, prochain: t, degats, s, m, noeud: n, element, piege,
-      touches: new Map(), chargeFaite: false, profondeur, debut: t,
+      touches: new Map(), charges: 0, profondeur, debut: t, prochainSemis: SEMIS_TOUTES,
     });
   }
 
@@ -738,17 +876,15 @@ export class Baguette {
     this.zones = [];
     const garder = avant.filter((z) => {
       // Tourbillon : les Ombres glissent vers son cœur.
-      if (z.s.attire && !z.piege) {
-        for (const e of this.h.ennemis()) {
-          if (e.mort || e.def?.boss) continue;
-          const dx = z.x - e.s.x, dy = z.y - e.s.y, d = Math.hypot(dx, dy);
-          if (d < z.rayon * 1.6 && d > 4) { e.s.x += dx / d * z.s.attire * dt / 1000; e.s.y += dy / d * z.s.attire * dt / 1000; }
-        }
+      if (!z.piege && (z.s.attire || z.m.gravite)) this.attirer(z.x, z.y, (z.s.attire ?? 0) + z.m.gravite, z.rayon * 1.6, dt);
+      if (z.noeud.charge?.quand === 'semeur' && t - z.debut >= z.prochainSemis) {
+        z.prochainSemis += SEMIS_TOUTES * 1.5;
+        const a = Math.random() * Math.PI * 2, d = Math.random() * z.rayon;
+        this.declencher(z, 'semeur', z.x + Math.cos(a) * d, z.y + Math.sin(a) * d, undefined, z.piege && z.profondeur === 0);
       }
-      if (t - z.debut >= 500) this.declencher(z, 'minuteur', z.x, z.y);
+      if (t - z.debut >= 500) this.declencher(z, 'minuteur', z.x, z.y, undefined, z.piege && z.profondeur === 0);
       if (t >= z.fin) {
-        this.declencher(z, 'fin', z.x, z.y);
-        this.declencher(z, 'impact', z.x, z.y);
+        this.derniereCharge(z, z.x, z.y, z.piege && z.profondeur === 0);
         const img = z.img, fx = z.fx;
         this.h.scene.tweens.killTweensOf(fx ? [img, fx] : img);
         this.h.scene.tweens.add({ targets: fx ? [img, fx] : img, alpha: 0, duration: 250, onComplete: () => { img.destroy(); fx?.destroy(); } });
@@ -761,23 +897,23 @@ export class Baguette {
             z.touches.set(e, t + 600);
             if (z.s.explosion) {
               // Mine : elle saute au premier pas, et la ronce s'efface.
-              this.explosion(z.x, z.y, (z.s.explosion + z.m.explosion) * z.m.taille * this.h.facteurZone(), z.degats, z.element, z.m, z.s);
-              this.declencher(z, 'impact', z.x, z.y, e);
+              this.explosion(z.x, z.y, (z.s.explosion + z.m.explosion) * z.m.taille * this.h.facteurZone(), z.degats, z.element, z.m, z.s, 'explosion', z);
+              this.declencher(z, 'impact', e.s.x, e.s.y - 6, e);
               z.fin = t;
               break;
             }
             jouerFx(this.h.scene, 'pointes', e.s.x, e.s.y - 6, { teinte: z.element, taille: 40, ajout: true, important: true });
-            this.toucher(e, z.degats, z.element, z.m, z.s);
-            this.declencher(z, 'impact', z.x, z.y, e);
+            this.toucher(e, z.degats, z.element, z.m, z.s, false, z);
+            this.declencher(z, 'impact', e.s.x, e.s.y - 6, e);
           }
         }
       } else if (t >= z.prochain) {
         z.prochain = t + 400;
         let touche: CibleRune | null = null;
         for (const e of [...this.h.ennemis()]) {
-          if (!e.mort && Math.hypot(e.s.x - z.x, e.s.y - z.y) < z.rayon + e.rayon) { this.toucher(e, z.degats, z.element, z.m, z.s, true); touche = e; }
+          if (!e.mort && Math.hypot(e.s.x - z.x, e.s.y - z.y) < z.rayon + e.rayon) { this.toucher(e, z.degats, z.element, z.m, z.s, true, z); touche = e; }
         }
-        if (touche) this.declencher(z, 'impact', z.x, z.y, touche);
+        if (touche) this.declencher(z, 'impact', touche.s.x, touche.s.y - 6, touche);
       }
       return true;
     });

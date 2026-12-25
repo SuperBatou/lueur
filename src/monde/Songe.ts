@@ -20,6 +20,7 @@ import { Baguette, type CoupRune } from './baguette.ts';
 import { construireSalle } from './salles.ts';
 import { jouerFx } from './fx.ts';
 import { EMPLACEMENTS_SONGE_MAX, RANG_MAX, RUNES, baseRune, idRang, rangRune, runeDe, type Element } from '../data/runes.ts';
+import { RUNES_PAR_FUSION, fusionsPossibles } from '../data/runier.ts';
 import { NIVEAU_ELAN, dureeRecharge } from '../data/talents.ts';
 import { entrees } from '../entrees.ts';
 import {
@@ -1010,6 +1011,9 @@ export class Songe extends Phaser.Scene {
     // Runes de songe : elles vont dans le bâton s'il a une case libre, sinon dans la sacoche (atelier : Tab).
     const tirage = RUNES.flatMap((r) => Array<string>(r.rarete === 1 ? 6 : r.rarete === 2 ? 3 : 1).fill(r.id));
     const runes: ChoixSonge[] = [];
+    // Une fois sur deux, la première rune est une de celles qu'on a déjà cette nuit : trois pareilles se fondent à l'atelier.
+    const tenues = this.runesTenues().filter((id) => rangRune(id) === 1);
+    if (tenues.length && Math.random() < 0.5) runes.push({ type: 'rune', id: Phaser.Utils.Array.GetRandom(tenues), niveau: 1 });
     for (let essai = 0; runes.length < 3 && essai < 20; essai++) {
       const id = Phaser.Utils.Array.GetRandom(tirage);
       if (!runes.some((x) => x.id === id)) runes.push({ type: 'rune', id, niveau: 1 });
@@ -1022,6 +1026,7 @@ export class Songe extends Phaser.Scene {
       const c = Phaser.Utils.Array.GetRandom(aiguisables);
       renforts.push({ type: 'baton', id: 'rang', niveau: rangRune(c.id!) + 1, cible: c.k, rune: c.id! });
     }
+    for (const c of runes) c.tenues = this.runesTenues().filter((id) => id === c.id).length;
     Phaser.Utils.Array.Shuffle(renforts);
     Phaser.Utils.Array.Shuffle(passifs);
     // Le bâton d'abord : toujours une rune, puis une rune ou un renfort, puis un passif ; le reste au hasard.
@@ -1036,8 +1041,12 @@ export class Songe extends Phaser.Scene {
     return Phaser.Utils.Array.Shuffle(choix);
   }
 
+  /** Toutes les runes de la nuit : celles du bâton et celles de la sacoche. */
+  private runesTenues() { return [...this.baguette.suite, ...this.sacoche].filter((id): id is string => !!id); }
+
   /** Une rune de songe arrive : dans une case libre du bâton, sinon dans la sacoche. */
   private recevoirRune(id: string, annoncer = true) {
+    const fusionPossible = rangRune(id) < RANG_MAX && this.runesTenues().filter((x) => x === id).length === RUNES_PAR_FUSION - 1;
     const libre = this.baguette.suite.indexOf(null);
     if (libre >= 0) {
       const suite = [...this.baguette.suite];
@@ -1045,8 +1054,9 @@ export class Songe extends Phaser.Scene {
       this.majBaton(suite);
     } else {
       this.sacoche.push(id);
-      if (annoncer) ctx.songeUi.annonce(`${runeDe(id)?.nom ?? 'Une rune'} t’attend dans ta sacoche : Tab pour ouvrir l’atelier.`);
+      if (annoncer && !fusionPossible) ctx.songeUi.annonce(`${runeDe(id)?.nom ?? 'Une rune'} t’attend dans ta sacoche : Tab pour ouvrir l’atelier.`);
     }
+    if (annoncer && fusionPossible) ctx.songeUi.annonce(`Trois ${runeDe(id)!.nom} : ouvre l’atelier (Tab) pour les fondre !`);
   }
 
   /** Le bâton change pendant la nuit (atelier, rune, rang) : la lecture reprend au début, la Vigueur suit. */
@@ -1178,7 +1188,7 @@ export class Songe extends Phaser.Scene {
     ctx.songeUi.maj({
       pv: this.pv, pvMax: this.pvMax, niveau: this.niveau, xp: this.xp, xpBesoin: this.xpPourNiveau(this.niveau),
       temps: this.tms / 1000, ombres: this.ombresDissipees, butin: this.butin,
-      sacoche: this.sacoche.length,
+      sacoche: this.sacoche.length, fusions: fusionsPossibles(this.runesTenues()).length,
       passifs: [...this.passifs.entries()].map(([id, n]) => ({ id, niveau: n })),
       boss: this.boss && !this.boss.mort ? this.boss.pv / this.boss.pvMax : null,
       egide: this.egide > 0 ? this.tms >= this.egide : null,

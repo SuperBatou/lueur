@@ -163,7 +163,7 @@ export class Succes {
       case 'ex_cinq_boss': return vaincus.filter((r) => (r?.victoires ?? 0) > 0).length;
       case 'ex_veille10': return Math.max(0, ...vaincus.map((r) => r?.veilleMax ?? 0));
       case 'ex_veilles10': return vaincus.filter((r) => (r?.veilleMax ?? 0) >= 10).length;
-      case 'ex_rang3': return RUNES.filter((r) => j.a(`${r.id}@3`) > 0).length;
+      case 'ex_rang3': return RUNES.filter((r) => [3, 4, 5].some((k) => j.a(`${r.id}@${k}`) > 0)).length;
       case 'ex_hebdo': return c.semaines ?? 0;
       case 'ex_contrat': return Math.max(0, ...Object.values(this.etat.contrats).map((k) => k.rang));
       case 'ex_cent': case 'ex_trois_cents': return somme(this.etat.reclames);

@@ -1,5 +1,5 @@
 // Barnabé, le marchand de runes (v1.2). Il vend des runes (dont cinq qu'on ne sait pas graver), il en rachète,
-// et il fond trois runes pareilles en une seule, d'un rang plus haut (II, puis III).
+// et il fond trois runes pareilles en une seule, d'un rang plus haut (de II à V).
 // Ce qu'il vend : ses raretés, toujours, et un étal du jour tiré parmi les runes dont on connaît la recette.
 import { RANG_MAX, RUNES, baseRune, idRang, rangRune, runeDe } from './runes.ts';
 
@@ -33,9 +33,18 @@ export function rachatRune(id: string): Record<string, number> {
 export function coutFusion(id: string): Record<string, number> | null {
   const rang = rangRune(id);
   if (rang >= RANG_MAX || !runeDe(id)) return null;
-  return rang === 1 ? { eclat_runique: 1, poussiere_songe: 20 } : { eclat_runique: 3, poussiere_songe: 60 };
+  return [
+    { poussiere_songe: 20, eclat_runique: 1 }, { poussiere_songe: 60, eclat_runique: 3 },
+    { poussiere_songe: 200, eclat_runique: 6 }, { poussiere_songe: 600, eclat_runique: 12, cristal_reve: 1 },
+  ][rang - 1];
 }
 export const RUNES_PAR_FUSION = 3;
+/** Les runes d'une liste qu'on peut fondre tout de suite : trois pareilles, pas encore au plus haut rang. */
+export function fusionsPossibles(runes: string[]): string[] {
+  const n = new Map<string, number>();
+  for (const id of runes) n.set(id, (n.get(id) ?? 0) + 1);
+  return [...n].filter(([id, x]) => x >= RUNES_PAR_FUSION && rangRune(id) < RANG_MAX).map(([id]) => id);
+}
 export function produitFusion(id: string) { return idRang(baseRune(id), rangRune(id) + 1); }
 
 /** Les raretés de Barnabé : les runes qu'on ne sait pas graver. */
