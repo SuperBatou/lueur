@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "essais": "vite --open /essais.html",
+    "essais:build": "tsc --noEmit && vite build -c vite.essais.config.ts",
     "preview": "vite preview",
     "check:eco": "node tools/valider-economie.mjs",
     "skills": "node tools/synchro-skills.mjs"

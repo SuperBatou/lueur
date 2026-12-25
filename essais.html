@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Lueur, les cinq gameplays à essayer</title>
+  <meta name="claude:search" content="Page d’essai du jeu en pixels Lueur : cinq activités jouables, une par île. Une descente en luge, une troupe de grenouilles façon Pikmin, une enquête sur des fantômes à la lanterne, une expédition en barque et des lancers entre de petits astres. On choisit une carte et on joue au clavier, à la manette ou au doigt.">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <script>
+    // Dans un cadre isolé, localStorage peut manquer ou refuser de répondre : on le remplace alors par une mémoire de passage.
+    try { localStorage.setItem('lueur.essais.test', '1'); localStorage.removeItem('lueur.essais.test'); } catch (e) {
+      const m = new Map();
+      Object.defineProperty(window, 'localStorage', { value: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) } });
+    }
+  </script>
+</head>
+<body class="essais">
+  <div id="jeu"></div>
+  <div id="ui">
+    <div id="e-hud" class="cache"></div>
+    <div id="e-annonce"></div>
+    <div id="invite"></div>
+    <div id="e-ecran"></div>
+  </div>
+  <script type="module" src="/src/essais/main.ts"></script>
+</body>
+</html>
