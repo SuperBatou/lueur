@@ -108,6 +108,14 @@ export interface EtatSecrets {
 }
 export const secretsVides = (): EtatSecrets => ({ trouves: {}, indices: [], marques: {}, jours: {}, repos: [], annonce: false, maree: 0 });
 
+/** Ce qui s'affiche par-dessus le jeu. « auto » : discret et réduit au tactile, complet à l'ordinateur (src/ui/affichage.ts). */
+export interface OptionsAffichage {
+  notifications: 'auto' | 'discretes' | 'completes';
+  notifsMasquees: string[];                                // familles de notifications coupées
+  suiviQuetes: 'auto' | 'tout' | 'principale' | 'reduit';  // les cartes de droite
+  jauges: 'auto' | 'tout' | 'reduit';                      // les jauges de gauche
+}
+
 export interface Etat {
   version: number;
   graine: number;
@@ -175,7 +183,7 @@ export interface Etat {
   repose: { jour: string; fin: number };
   /** Les secrets (v1.7, src/data/secrets.ts) : trouvés (date), énigmes éclaircies par la Théière, compteurs, usages du jour… */
   secrets: EtatSecrets;
-  options: { musique: number; sons: number; zoom: number; heros: HerosId; vitesseSonge: VitesseSonge; flecheQuete: boolean; petales: boolean }; // petales : pétales sous les pas (Le Chœur du Bois) ; flecheQuete : flèche vers l'habitant de la quête ; zoom : multiplicateur de la vue du jeu (0,5 à 1,5) ; vitesseSonge : accéléré des Songes
+  options: { musique: number; sons: number; zoom: number; heros: HerosId; vitesseSonge: VitesseSonge; flecheQuete: boolean; petales: boolean } & OptionsAffichage; // petales : pétales sous les pas (Le Chœur du Bois) ; flecheQuete : flèche vers l'habitant de la quête ; zoom : multiplicateur de la vue du jeu (0,5 à 1,5) ; vitesseSonge : accéléré des Songes
   /** Port-Fanal (v1.6) : la grille des Ateliers, la Boutique et sa réserve, le Bazar et le courrier. */
   usine: EtatUsine;
   boutique: EtatBoutique;
@@ -249,7 +257,7 @@ export function etatInitial(): Etat {
     deplaces: {},
     repose: { jour: '', fin: 0 },
     secrets: secretsVides(),
-    options: { musique: 0.4, sons: 0.7, zoom: 1, heros: 'lapin', vitesseSonge: 1, flecheQuete: true, petales: true },
+    options: { musique: 0.4, sons: 0.7, zoom: 1, heros: 'lapin', vitesseSonge: 1, flecheQuete: true, petales: true, notifications: 'auto', notifsMasquees: [], suiviQuetes: 'auto', jauges: 'auto' },
     usine: usineVide(),
     boutique: boutiqueVide(),
     ville: villeVide(),

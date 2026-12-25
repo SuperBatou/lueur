@@ -84,6 +84,31 @@ button.danger { border-color: #a0453a; color: #a0453a; }
 
 #toasts { position: absolute; left: 12px; top: 232px; display: flex; flex-direction: column; gap: 6px; width: 320px; pointer-events: none !important; z-index: 5; }
 .toast { display: flex; align-items: center; gap: 8px; background: var(--creme); border: 2px solid var(--brun); border-radius: 8px; padding: 5px 10px; box-shadow: var(--ombre); font-size: 14px; animation: entre 0.25s ease-out; transition: opacity 0.6s, transform 0.6s; }
+.toast.succes { border-color: #c48a1c; background: #fff1c9; }
+/* Les notifications discrètes : une petite ligne en haut, loin du héros. */
+#toasts.discret { top: 6px; bottom: auto; left: 50%; transform: translateX(-50%); width: min(340px, 38vw); align-items: center; }
+#toasts.discret .toast { font-size: 12px; line-height: 1.2; gap: 5px; padding: 2px 8px; border-width: 1px; border-radius: 6px; opacity: 0.92; box-shadow: none; transition-duration: 0.25s; }
+#toasts.discret .toast.part { opacity: 0; transform: translateY(-8px); }
+#toasts.discret .toast .ic { width: 16px; height: 16px; flex: none; }
+body:has(#bandeau.visible) #toasts.discret { top: 40px; }
+body.en-songe #toasts.discret { top: 66px; }
+/* Sur un panneau, la réponse à un achat ou à une fabrication doit se voir. */
+body:has(#panneau:not(.cache)) #toasts.discret { top: 6px; z-index: 7; }
+@media (orientation: portrait) and (max-width: 760px) {
+  body:not(.en-songe) #toasts.discret { top: 46px; left: 6px; transform: none; width: 170px; align-items: flex-start; }
+}
+/* Le HUD qu'on replie d'un appui. */
+.hud-mini { pointer-events: auto; align-self: flex-end; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 3px 10px; font-size: 13px; background: rgba(247, 234, 208, 0.88); border: 2px solid var(--brun); border-radius: 8px; box-shadow: var(--ombre); }
+#hud-gauche .hud-mini { align-self: flex-start; }
+.jauges-mini { border-left: 6px solid var(--c); }
+.hud-mini > span { display: inline-flex; align-items: center; gap: 2px; }
+button.royaume { pointer-events: auto; min-height: 32px; }
+.hud-mini i, .royaume i, .carte-hud .chevron { font-style: normal; opacity: 0.6; }
+.carte-hud .chevron { margin-left: auto; }
+.hud-mini .prets { color: #b0661b; }
+.carte-hud.pliable { pointer-events: auto; cursor: pointer; }
+#hud-droite.deplie { max-height: calc(100% - 190px); overflow-y: auto; scrollbar-width: none; }
+#hud-droite.deplie > * { pointer-events: auto; flex: none; }
 .toast.part { opacity: 0; transform: translateX(-20px); }
 .toast.rare, .toast.chantier, .toast.royaume { border-color: #c48a1c; background: #fff1c9; }
 .toast.niveau { border-color: #4f8a35; background: #e6f6d8; }
@@ -1024,8 +1049,7 @@ body.tactile #hud-peche .jauge-peche { top: 46%; }
   .carte-hud h4 { font-size: 12px; margin-bottom: 2px; }
   .carte-hud p, .carte-hud ul { font-size: 11px; margin-bottom: 2px; }
   .carte-hud li b { font-size: 11px; }
-  #hud-droite > .carte-hud:last-child:not(:first-child) { display: none; }
-  #toasts { top: auto; bottom: 110px; left: 50%; transform: translateX(-50%); width: min(340px, 56vw); align-items: center; }
+  #toasts:not(.discret) { top: auto; bottom: 110px; left: 50%; transform: translateX(-50%); width: min(340px, 56vw); align-items: center; }
   .toast { font-size: 12px; padding: 3px 8px; }
   #invite { font-size: 13px; padding: 4px 10px; max-width: 50vw; white-space: normal; text-align: center; justify-content: center; bottom: 70px; }
   body.tactile #invite { bottom: 12px; }
