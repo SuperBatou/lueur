@@ -4,6 +4,7 @@
 import { RESSOURCES } from '../data/ressources.ts';
 import { METIERS } from '../data/quetes.ts';
 import { ICONES_SORTS, PASSIFS } from '../data/songes.ts';
+import { EVENEMENTS, FAVEURS, OBJETS_NUIT, PACTES } from '../data/nuit.ts';
 import type { Recolor } from '../data/types.ts';
 import { COULEUR_TYPE, runeDe } from '../data/runes.ts';
 import { APTITUDES, TALENTS } from '../data/talents.ts';
@@ -121,6 +122,11 @@ export async function preparerIcones(urlPlanche: string, urlRetro: string, urlMe
   ICONES.set('songes', decouper(S(212)));
   ICONES.set('meuble', decouper([meubles, 3 * 32, 0, 32]));
   for (const s of ICONES_SORTS) ICONES.set(`sort:${s.id}`, decouper(S(s.icone), s.couleur ? { couleur: s.couleur, force: 0.7 } : undefined));
+  ICONES.set('nuit:lune', decouper(S(346)));
+  for (const o of OBJETS_NUIT) ICONES.set(`nuit:${o.id}`, decouper(S(o.icone)));
+  for (const f of FAVEURS) ICONES.set(`faveur:${f.cle}`, decouper(S(f.icone)));
+  for (const p of PACTES) ICONES.set(`pacte:${p.id}`, decouper(S(p.icone)));
+  for (const e of EVENEMENTS) ICONES.set(`evenement:${e.id}`, decouper(S(e.icone)));
   for (const p of PASSIFS) ICONES.set(`passif:${p.id}`, decouper(S(p.icone)));
 }
 

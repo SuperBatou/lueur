@@ -93,7 +93,7 @@ export function genererProfondeur(p: number, graine: number): Profondeur {
   const songe: Songe = {
     ...SONGE.sans_fond,
     nom: `Profondeur ${p}`,
-    taille: { l: r.entre(42, 54), h: r.entre(28, 36) },
+    taille: { l: r.entre(58, 70), h: r.entre(40, 48) },
     pv: 3 * Math.pow(1.16, p - 1) * (a.has('colosses') ? 2 : 1) * (a.has('nuee') ? 0.8 : 1),
     degats: 1.8 * Math.pow(1.085, p - 1) * (a.has('fureur') ? 1.4 : 1),
     vitesse: (1 + Math.min(0.4, 0.01 * (p - 1))) * (a.has('veloces') ? 1.3 : 1),
