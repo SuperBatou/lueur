@@ -6,22 +6,23 @@ import { entrees } from '../entrees.ts';
 import { ctx } from '../contexte.ts';
 import { CREATURE, ROYAUME } from '../data/monde.ts';
 import { obscuriteDe } from '../data/passages.ts';
-import { PALIERS_MINES, etagesDuPalier, palierRiche, type PalierMines } from '../data/mines.ts';
+import { ETAGES_PAR_PALIER, NB_ETAGES_MINES, PALIERS_MINES, etagesDuPalier, type PalierMines } from '../data/mines.ts';
 import type { Gisement, RoyaumeId, SpriteDef } from '../data/types.ts';
-import { jourLocal } from '../jeu/outils.ts';
 import {
   BULLE, TUILE, ajouterCadre, bloqueParOutil, creerCoffre, ecouterNiveaux, envolerButin, envolerIcone, jouerMusique, lueurDouce, libelleGisement, libellePassage,
   majBulleCreature, nomCadre, sceneDuRoyaume, suivreZoom, unDe,
   type Interactif,
  animGeste } from './commun.ts';
 import { celebrerSecrets, creerCompagnes, creerMurCreux } from './secrets.ts';
-import { genererGaleries, type PlanGaleries as Plan } from './plan-galeries.ts';
+import { genererGaleries, trancheDe, type PlanGaleries as Plan } from './plan-galeries.ts';
 
 const VITESSE = 78;
 const SAUT = 238;
 const GRAVITE = 720;
 const VITESSE_ECHELLE = 58;
-const HAUTEUR_TEXTE = 3.6; // numéro d'étage : à mi-hauteur du mur, au début de l'étage
+const ELAN_PERDU = 90;    // ms pendant lesquelles on peut encore sauter après avoir quitté le bord
+const SAUT_AVANCE = 120;  // ms : un saut demandé juste avant de toucher le sol part à l'atterrissage
+
 
 // Tuiles de 8 px du tileset S4M (`public/assets/s4m/tuiles.png`, 30 colonnes, marge 2, espacement 4).
 type Bloc = [number, number, number, number]; // haut-gauche, haut-droite, bas-gauche, bas-droite
@@ -57,6 +58,14 @@ export class Galeries extends Phaser.Scene {
   private prochaineMemoire = 0;
   private actionDemandee = false;
   private sautDemande = false;
+  /** Indulgences de jeu de plateforme : dernier instant au sol, saut en attente, traversée d'une planche. */
+  private dernierSol = 0;
+  private sautAttendu = 0;
+  private traverseJusqua = 0;
+  private planches = new Set<number>();
+  private collision!: Phaser.Tilemaps.TilemapLayer;
+  private noir: Phaser.GameObjects.Rectangle | null = null;
+  private profondeurAffichee = -1;
   private depuis: RoyaumeId | null = null;
   /** Palier des Mines affiché (src/data/mines.ts) et son ambiance. */
   private palier = 0;
@@ -78,6 +87,15 @@ export class Galeries extends Phaser.Scene {
     this.etageAffiche = -1;
     this.actionDemandee = false;
     this.sautDemande = false;
+    this.dernierSol = this.sautAttendu = this.traverseJusqua = 0;
+    this.profondeurAffichee = -1;
+    this.noir = null;
+  }
+
+  /** Appelle `f` à chaque image, jusqu'à la fin de la scène. */
+  private aChaqueImage(f: (temps: number) => void) {
+    this.events.on(Phaser.Scenes.Events.UPDATE, f);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.events.off(Phaser.Scenes.Events.UPDATE, f));
   }
 
   create() {
@@ -88,21 +106,26 @@ export class Galeries extends Phaser.Scene {
     this.palier = this.royaume === 'mines' ? jeu.palierActuel() : 0;
     this.ambiance = PALIERS_MINES[this.palier];
     this.vitesse = VITESSE * (1 + jeu.bonusRelique('vitesse'));
-    this.plan = genererGaleries(this.royaume, jeu.etat.graine, this.palier, this.palier === palierRiche(jourLocal()), jeu.etendu());
+    const descente = jeu.descente();
+    this.plan = genererGaleries(this.royaume, descente.graine, this.palier, { riche: descente.riche === this.palier, etendu: descente.etendu, bonus: descente.bonus });
+    this.planches = new Set(this.plan.trappes.map((t) => t.ty * this.plan.l + t.tx));
     const { l, h } = this.plan;
     const largeur = l * TUILE, hauteur = h * TUILE;
 
     this.dessinerRoche();
-    const collision = this.creerCollision();
+    const collision = this.collision = this.creerCollision();
     const trappes = this.creerTrappes();
     this.dessinerEchelles();
     this.creerDecors();
     this.creerGisements();
     this.creerPorte();
     this.creerPorteDuBas();
+    this.creerMonteCharge();
+    this.creerEboulis();
+    this.creerTresors();
     this.creerCoffreDesProfondeurs();
     this.creerNumerosDEtage();
-    for (const c of this.plan.creatures) this.creerChauveSouris(c.id, c.tx, c.ty, c.index);
+    for (const c of this.plan.creatures) this.creerChauveSouris(c);
 
     // Joueur : au pied de la porte en arrivant, sinon là où on s'était arrêté.
     const e = this.plan.entree;
@@ -117,15 +140,15 @@ export class Galeries extends Phaser.Scene {
     this.physics.add.collider(this.joueur, collision);
     this.physics.add.collider(this.joueur, trappes, undefined, (_j, t) => {
       const z = (t as Phaser.GameObjects.Zone).body as Phaser.Physics.Arcade.StaticBody;
-      return !this.grimpe && corps.velocity.y >= 0 && corps.bottom <= z.top + 4;
+      return !this.grimpe && this.time.now >= this.traverseJusqua && corps.velocity.y >= 0 && corps.bottom <= z.top + 4;
     });
     this.physics.world.setBounds(0, 0, largeur, hauteur);
     this.joueur.setCollideWorldBounds(true);
     // Plus on descend, plus il fait noir ; la lampe du joueur éclaire autour de lui.
     const a = this.ambiance;
-    if (a.ombre > 0) this.add.rectangle(-200, -240, largeur + 400, hauteur + 560, 0x05040b, a.ombre).setOrigin(0).setDepth(35);
+    this.noir = this.add.rectangle(-200, -240, largeur + 400, hauteur + 560, 0x05040b, a.ombre).setOrigin(0).setDepth(35);
     const halo = lueurDouce(this, px, py, 0xffc27a, 44 + Math.round(a.ombre * 50), 40);
-    this.events.on(Phaser.Scenes.Events.UPDATE, () => halo.setPosition(this.joueur.x, this.joueur.y));
+    this.aChaqueImage(() => halo.setPosition(this.joueur.x, this.joueur.y));
 
     const cam = this.cameras.main;
     // Marges sombres autour de la montagne : le joueur reste au centre, loin de l'interface.
@@ -320,18 +343,27 @@ export class Galeries extends Phaser.Scene {
   /** La porte scellée au bas du palier : elle s'ouvre avec la pioche ou la lumière du palier suivant. */
   private creerPorteDuBas() {
     const s = this.plan.sortie;
-    if (!s) return;
     const suivant = this.palier + 1;
     const jeu = ctx.jeu;
     const x = s.tx * TUILE + 8, y = (s.ty + 1) * TUILE;
-    const ouverte = () => !jeu.manqueAuPalier(suivant);
-    const lueur = this.add.rectangle(x, y - 11, 10, 20, PALIERS_MINES[suivant].roche, 0.45).setBlendMode(Phaser.BlendModes.ADD).setDepth(-3);
+    // Sous le trentième étage, il n'y a plus de palier : la porte donne sur une galerie que personne n'a creusée.
+    const dernier = !PALIERS_MINES[suivant];
+    const ouverte = () => dernier || !jeu.manqueAuPalier(suivant);
+    const lueur = this.add.rectangle(x, y - 11, 10, 20, (PALIERS_MINES[suivant] ?? this.ambiance).roche, 0.45).setBlendMode(Phaser.BlendModes.ADD).setDepth(-3);
     this.add.image(x, y, PORTE.cle, nomCadre(PORTE)).setOrigin(0.5, 1).setDepth(-2).setTint(0xc9b8a8);
     const chaine = this.add.text(x, y - 21, '🔒', { fontSize: '8px' }).setOrigin(0.5).setDepth(-1).setResolution(4);
     const maj = () => { const o = ouverte(); lueur.setVisible(o); chaine.setVisible(!o); };
     maj();
     this.time.addEvent({ delay: 1000, loop: true, callback: maj });
     this.tweens.add({ targets: lueur, alpha: 0.2, duration: 1200, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    if (dernier) {
+      this.interactifs.push({
+        x, y: y - 10, rayon: 16,
+        libelle: () => 'E : Descendre encore — une galerie inexplorée, plus riche',
+        agir: () => { jeu.descendreEncore(); this.allerAuPalier(); },
+      });
+      return;
+    }
     const [a, b] = etagesDuPalier(suivant);
     this.interactifs.push({
       x, y: y - 10, rayon: 16,
@@ -351,6 +383,115 @@ export class Galeries extends Phaser.Scene {
     });
   }
 
+  /** Le monte-charge du fond : on remonte au Bourg d'une traite, le sac plein. */
+  private creerMonteCharge() {
+    const m = this.plan.monteCharge;
+    const x = m.tx * TUILE + 8, y = (m.ty + 1) * TUILE, haut = m.haut * TUILE;
+    const cordes = this.add.graphics().setDepth(-4);
+    const nacelle = this.add.container(x, y).setDepth(-2);
+    nacelle.add([
+      ...[-16, 0, 16].map((dx) => this.add.image(dx, -2, 's4m_planche')),
+      this.add.rectangle(-21, -15, 2, 26, 0x6b3f2a), this.add.rectangle(21, -15, 2, 26, 0x6b3f2a),
+      this.add.rectangle(0, -29, 46, 3, 0x8a5636),
+    ]);
+    const lampe = lueurDouce(this, x, y - 24, 0xffd98a, 30, -3);
+    const tendre = () => {
+      cordes.clear().lineStyle(1, 0xd9b98a, 0.8);
+      for (const dx of [-14, 14]) cordes.lineBetween(x + dx, haut, x + dx, nacelle.y - 30);
+      lampe.setY(nacelle.y - 24);
+    };
+    tendre();
+    this.interactifs.push({
+      x, y: y - 10, rayon: 20,
+      libelle: () => 'E : Prendre le monte-charge jusqu’au Bourg',
+      agir: () => {
+        this.occupe = true;
+        const corps = this.joueur.body as Phaser.Physics.Arcade.Body;
+        corps.enable = false;
+        const pieds = this.joueur.y - nacelle.y;
+        this.joueur.setX(x).play('repos_bas', true);
+        ctx.son('metalLatch', 0.7);
+        this.tweens.add({
+          targets: nacelle, y: y - 6 * TUILE, duration: 1500, ease: 'Sine.easeIn',
+          onUpdate: () => { this.joueur.setY(nacelle.y + pieds - 4); tendre(); },
+        });
+        this.time.delayedCall(900, () => this.voyager('bourg'));
+      },
+    });
+  }
+
+  /** Des éboulis bouchent quelques boyaux : trois coups de pioche, et l'on voit ce qu'ils cachaient. */
+  private creerEboulis() {
+    const jeu = ctx.jeu;
+    this.plan.eboulis.forEach((e, k) => {
+      const cle = `${this.royaume}:p${this.palier}:e${k}`;
+      if (jeu.estEpuise(cle)) return;
+      const x = e.tx * TUILE, y = (e.ty + 1) * TUILE;
+      const cases = [e.ty, e.ty - 1];
+      for (const ty of cases) this.collision.putTileAt(12, e.tx, ty);
+      this.collision.setCollision(12);
+      const tas = this.add.container(x, y).setDepth(-1);
+      for (const [n] of cases.entries()) for (const [q, i] of [120, 121, 150, 151].entries()) {
+        tas.add(this.add.image((q % 2) * 8 + 4, -16 * (n + 1) + Math.floor(q / 2) * 8 + 4, 's4m_tuiles', this.cadreTuile(i)).setAngle(((q * 3 + n) % 4) * 90 + 8 - ((q + n) % 3) * 8));
+      }
+      const it: Interactif = {
+        x: x + 8, y: y - 8, rayon: 22, repeter: true, metier: 'minage',
+        libelle: () => `E : Dégager l’éboulis (${jeu.etat.coupsEnCours[cle] ?? 0}/3)`,
+        agir: () => {
+          this.occupe = true;
+          this.versGauche = x + 8 < this.joueur.x;
+          this.joueur.play(animGeste('pioche', this.versGauche ? 'gauche' : 'droite'), true);
+          this.time.delayedCall(170, () => {
+            const r = jeu.degagerEboulis(cle);
+            ctx.son('metalLatch', 0.6);
+            this.eclats(x + 8, y - 14, r.termine ? 14 : 5);
+            this.tweens.add({ targets: tas, x: x + 1.5, duration: 45, yoyo: true, repeat: 1 });
+            if (r.termine) {
+              for (const ty of cases) this.collision.removeTileAt(e.tx, ty);
+              this.interactifs.splice(this.interactifs.indexOf(it), 1);
+              tas.destroy();
+              envolerButin(this, r.butin, x + 8, y - 14);
+              ctx.son('creak1', 0.5);
+            }
+            this.time.delayedCall(150, () => { this.occupe = false; });
+          });
+        },
+      };
+      this.interactifs.push(it);
+    });
+  }
+
+  /** Les petits coffres de la descente, au fond des boyaux. */
+  private creerTresors() {
+    const jeu = ctx.jeu;
+    this.plan.tresors.forEach((t, k) => {
+      const cle = `${this.royaume}:p${this.palier}:t${k}`;
+      const x = t.tx * TUILE + 8, y = (t.ty + 1) * TUILE;
+      const img = this.add.sprite(x, y, 'coffre_chene', jeu.estEpuise(cle) ? 4 : 0).setOrigin(0.5, 1).setDepth(-1);
+      if (jeu.estEpuise(cle)) return;
+      const eclat = lueurDouce(this, x, y - 8, 0xffe08a, 20, -2);
+      this.interactifs.push({
+        x, y: y - 6, rayon: 18,
+        libelle: () => (jeu.estEpuise(cle) ? null : 'E : Ouvrir le coffre'),
+        agir: () => {
+          const butin = jeu.ouvrirTresor(cle, this.palier);
+          if (!butin.length) return;
+          ctx.son('creak1', 0.7);
+          let f = 0;
+          this.time.addEvent({ delay: 90, repeat: 3, callback: () => img.setFrame(++f) });
+          this.time.delayedCall(380, () => { ctx.son('handleCoins', 0.6); envolerButin(this, butin, x, y - 14); eclat.destroy(); });
+        },
+      });
+    });
+  }
+
+  private eclats(x: number, y: number, n: number) {
+    this.add.particles(x, y, 's4m_tuiles', {
+      frame: this.cadreTuile(392), speed: { min: 20, max: 50 }, angle: { min: 200, max: 340 }, gravityY: 300,
+      lifespan: 500, scale: { start: 0.35, end: 0.1 }, quantity: n, emitting: false,
+    }).setDepth(30).explode(n);
+  }
+
   /** Changer de palier depuis le panneau des Mines (un palier déjà atteint). */
   private changerDePalier(p: number) {
     if (this.occupe || !ctx.jeu.choisirPalier(p)) return;
@@ -368,21 +509,34 @@ export class Galeries extends Phaser.Scene {
   private creerNumerosDEtage() {
     if (this.royaume !== 'mines') return;
     this.plan.etages.forEach((e, k) => {
-      const n = this.plan.premier + k + 1;
-      this.add.text(e.x0 * TUILE + 6, (e.sol - HAUTEUR_TEXTE) * TUILE, `${n}`, {
+      this.add.text(e.tx * TUILE + 8, (e.ty - 1) * TUILE - 4, `${this.numeroEtage(k)}`, {
         fontFamily: 'Pixelify Sans', fontSize: '8px', color: '#f3e2c0', stroke: '#2a1f2e', strokeThickness: 2,
-      }).setResolution(8).setDepth(-1).setAlpha(0.8);
+      }).setOrigin(0.5).setResolution(8).setDepth(-1).setAlpha(0.8);
     });
   }
 
-  private majEtage() {
+  private numeroEtage(k: number) {
+    return this.plan.premier + k + 1 + this.bouclesIci() * ETAGES_PAR_PALIER;
+  }
+
+  /** Les galeries inexplorées continuent sous le trentième étage : seul le dernier palier les compte. */
+  private bouclesIci() {
+    return this.palier === PALIERS_MINES.length - 1 ? ctx.jeu.descente().boucle : 0;
+  }
+
+  /** Le bandeau dit où l'on est et jusqu'où l'on est descendu ; l'ombre s'épaissit avec la profondeur. */
+  private majProfondeur() {
+    const ty = Math.floor(this.joueur.y / TUILE), part = Phaser.Math.Clamp(ty / this.plan.h, 0, 1);
+    this.noir?.setAlpha(this.ambiance.ombre + 0.14 * part);
     if (this.royaume !== 'mines') return;
-    const y = this.joueur.y / TUILE;
-    let k = this.plan.etages.findIndex((e) => y < e.sol + 1);
-    if (k < 0) k = this.plan.etages.length - 1;
-    if (k === this.etageAffiche) return;
+    const k = trancheDe(ty);
+    // De cinq en cinq mètres : le chiffre ne tremble pas à chaque saut.
+    const metres = Math.round(((this.palier + this.bouclesIci()) * this.plan.h + ty) / 5) * 5;
+    if (k === this.etageAffiche && metres === this.profondeurAffichee) return;
     this.etageAffiche = k;
-    ctx.ui.bandeau(`${this.ambiance.nom} · étage ${this.plan.premier + k + 1} sur 30`);
+    this.profondeurAffichee = metres;
+    const n = this.numeroEtage(k);
+    ctx.ui.bandeau(`${this.ambiance.nom} · étage ${n}${n > NB_ETAGES_MINES ? '' : ` sur ${NB_ETAGES_MINES}`} · −${metres} m`);
   }
 
   private creerGisements() {
@@ -428,10 +582,7 @@ export class Galeries extends Phaser.Scene {
       ctx.son(g.metier === 'minage' ? 'metalLatch' : 'cloth1', 0.6);
       this.tweens.add({ targets: o.sprite, x: o.bx + 1.5, duration: 45, yoyo: true, repeat: 1, onComplete: () => o.sprite.setX(o.bx) });
       // Éclats de roche.
-      this.add.particles(o.bx, o.by - 8, 's4m_tuiles', {
-        frame: this.cadreTuile(392), speed: { min: 20, max: 50 }, angle: { min: 200, max: 340 }, gravityY: 300,
-        lifespan: 500, scale: { start: 0.35, end: 0.1 }, quantity: 4, emitting: false,
-      }).setDepth(30).explode(4);
+      this.eclats(o.bx, o.by - 8, 4);
       if (res.termine) {
         envolerButin(this, res.butin, o.bx, o.by - 14);
         o.epuise = true;
@@ -447,7 +598,8 @@ export class Galeries extends Phaser.Scene {
   private creerCoffreDesProfondeurs() {
     const nuit = obscuriteDe(this.royaume);
     const c = this.plan.coffre;
-    if (nuit && c) this.interactifs.push(creerCoffre(this, nuit, c.tx * TUILE + 8, (c.ty + 1) * TUILE, -1));
+    // Un coffre déjà vidé ne revient pas encombrer les descentes suivantes.
+    if (nuit && c && !ctx.jeu.coffreOuvert(nuit.id)) this.interactifs.push(creerCoffre(this, nuit, c.tx * TUILE + 8, (c.ty + 1) * TUILE, -1));
   }
 
   private verifierRepousses() {
@@ -462,17 +614,16 @@ export class Galeries extends Phaser.Scene {
   }
 
   // ─── Chauves-souris ─────────────────────────────────────────────────
-  private creerChauveSouris(id: string, tx: number, ty: number, index: number) {
+  private creerChauveSouris({ id, tx, ty, x0, x1, index }: Plan['creatures'][number]) {
     const c = CREATURE[id];
     const v = c.visuel;
     const jeu = ctx.jeu;
     const cle = `${this.royaume}:p${this.palier}:c${index}`;
-    const etage = this.plan.etages.find((e) => ty < e.sol && ty >= e.sol - 4) ?? this.plan.etages[1];
     const base = { x: tx * TUILE + 8, y: ty * TUILE + 8 };
     const phase = Math.random() * 10;
     const s = this.add.sprite(base.x, base.y, v.cle, 24).setOrigin(0.5, 0.78).play(v.repos).setDepth(20);
     const bulle = this.add.image(s.x, s.y, 'bulles', BULLE.coeur).setOrigin(0.5, 1).setScale(0.8).setVisible(false).setDepth(21);
-    this.events.on(Phaser.Scenes.Events.UPDATE, (temps: number) => {
+    this.aChaqueImage((temps) => {
       const calme = jeu.enRepos(cle);
       s.setPosition(base.x, base.y + Math.sin(temps / (calme ? 700 : 300) + phase) * (calme ? 1.5 : 3));
       bulle.setPosition(s.x, s.y - 3);
@@ -482,7 +633,7 @@ export class Galeries extends Phaser.Scene {
       if (!s.active) return;
       const calme = jeu.enRepos(cle);
       const dist = (v.distance ?? 48) * (0.4 + Math.random() * 0.6) * (Math.random() < 0.5 ? -1 : 1);
-      const nx = Phaser.Math.Clamp(base.x + dist, (etage.x0 + 1) * TUILE, etage.x1 * TUILE);
+      const nx = Phaser.Math.Clamp(base.x + dist, x0 * TUILE + 8, x1 * TUILE + 8);
       s.setFlipX(nx < base.x);
       this.tweens.add({ targets: base, x: nx, duration: calme ? 3200 : 1700, ease: 'Sine.easeInOut' });
       this.time.delayedCall((calme ? 4200 : 2300) + Math.random() * 2500, promener);
@@ -500,7 +651,7 @@ export class Galeries extends Phaser.Scene {
       },
     };
     this.interactifs.push(it);
-    this.events.on(Phaser.Scenes.Events.UPDATE, () => { it.x = base.x; it.y = base.y; });
+    this.aChaqueImage(() => { it.x = base.x; it.y = base.y; });
   }
 
   // ─── Voyage ─────────────────────────────────────────────────────────
@@ -534,6 +685,8 @@ export class Galeries extends Phaser.Scene {
     const saut = this.sautDemande && libre;
     this.sautDemande = false;
     const auSol = corps.blocked.down || corps.touching.down;
+    if (auSol) this.dernierSol = temps;
+    if (saut) this.sautAttendu = temps + SAUT_AVANCE;
 
     // Échelles : on s'y accroche en montant ou en descendant, on les quitte en sautant ou de côté.
     const cx = corps.center.x, cy = corps.center.y;
@@ -544,10 +697,16 @@ export class Galeries extends Phaser.Scene {
       corps.setAllowGravity(false);
       this.joueur.setX(Math.floor(cx / TUILE) * TUILE + 8);
     }
+    // Bas, sur une planche sans échelle : on se laisse tomber à travers.
+    const planche = [corps.left + 1, corps.right - 1].some((px) => this.planches.has(Math.floor((corps.bottom + 2) / TUILE) * this.plan.l + Math.floor(px / TUILE)));
+    if (bas && auSol && !this.grimpe && planche) this.traverseJusqua = this.time.now + 180;
     if (this.grimpe) {
+      this.sautAttendu = 0;
       // En bas du puits, on lâche l'échelle quand les pieds touchent la roche (la planche du haut, elle, se traverse).
       const piedsSurRoche = this.estRoche(Math.floor(cx / TUILE), Math.floor((corps.bottom + 1) / TUILE));
-      const sortir = (!echelleIci && !echelleDessous) || gauche || droite || (bas && piedsSurRoche) || (saut && !haut);
+      // Contre la roche, on ne lâche pas : « haut » et le côté tenus ensemble montent jusqu'au rebord.
+      const degage = (sens: number) => [corps.top + 1, corps.bottom - 1].every((py) => !this.estRoche(Math.floor(cx / TUILE) + sens, Math.floor(py / TUILE)));
+      const sortir = (!echelleIci && !echelleDessous) || (gauche && degage(-1)) || (droite && degage(1)) || (bas && piedsSurRoche) || (saut && !haut);
       if (sortir) {
         this.grimpe = false;
         corps.setAllowGravity(true);
@@ -564,7 +723,8 @@ export class Galeries extends Phaser.Scene {
       corps.setVelocityX(vx * this.vitesse);
       if (vx) this.versGauche = vx < 0;
       const dir = this.versGauche ? 'gauche' : 'droite';
-      if (saut && auSol && !(haut && echelleIci)) { corps.setVelocityY(-SAUT); ctx.son('blup_2', 0.25); }
+      const peutSauter = auSol || (temps - this.dernierSol < ELAN_PERDU && corps.velocity.y >= 0);
+      if (libre && temps < this.sautAttendu && peutSauter && !(haut && echelleIci)) { this.sautAttendu = 0; this.dernierSol = 0; corps.setVelocityY(-SAUT); ctx.son('blup_2', 0.25); }
       if (!this.occupe) {
         if (!auSol || vx) this.joueur.play(`marche_${dir}`, true);
         else this.joueur.play(`repos_${dir}`, true);
@@ -575,14 +735,14 @@ export class Galeries extends Phaser.Scene {
       }
     }
     this.joueur.setDepth(10);
-    this.majEtage();
+    this.majProfondeur();
 
     // Cible la plus proche, un peu devant le joueur.
     const px = this.joueur.x + (this.versGauche ? -5 : 5), py = this.joueur.y;
     let meilleur: Interactif | null = null, dMin = Infinity;
     for (const it of this.interactifs) {
       const d = Phaser.Math.Distance.Between(px, py, it.x, it.y);
-      if (d < it.rayon && d < dMin) { dMin = d; meilleur = it; }
+      if (d < it.rayon && d < dMin && it.libelle() !== null) { dMin = d; meilleur = it; }
     }
     this.cible = meilleur;
     ctx.ui.invite(bloque ? null : meilleur?.libelle() ?? null);

@@ -422,7 +422,7 @@ function creerPorte(h: Hote, x: number, y: number) {
 /** Mines, premier palier : un mur fissuré qui sonne creux. */
 export function creerMurCreux(scene: Phaser.Scene, plan: PlanGaleries, ajouter: (it: Interactif) => void) {
   const jeu = ctx.jeu;
-  const c = murCreux(plan, jeu.etat.graine);
+  const c = murCreux(plan, jeu.descente().graine);
   if (!c) return;
   const x = c.tx * TUILE + 8, y = (c.ty + 1) * TUILE;
   let coups = 0;

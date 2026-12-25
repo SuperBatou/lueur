@@ -1103,7 +1103,7 @@ export class UI implements Interface {
     }).join('');
     const remonter = dedans ? '<button class="grand" data-action="remonter-bourg">Remonter au Bourg d’Aube</button>' : '';
     return `<h2>${ic('metier:minage')} Les Mines Profondes</h2><div class="contenu mines">
-      <p class="petit">Trente étages en six paliers. Chaque palier atteint devient un point de départ ; tout en bas de chacun, une porte scellée mène plus profond.</p>
+      <p class="petit">Trente étages en six paliers, et une mine neuve à chaque départ du Bourg. Chaque palier atteint devient un point de départ ; tout en bas de chacun, une porte mène plus profond et un monte-charge ramène au Bourg.</p>
       ${remonter}<div class="paliers-mines">${lignes}</div></div>`;
   }
 

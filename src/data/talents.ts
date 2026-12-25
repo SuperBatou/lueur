@@ -41,7 +41,7 @@ export const TALENTS: Talent[] = [
   t('minage', 0, 'm_double', 'Filon heureux', 8, 69, '+2 % de récolte double'),
   t('minage', 0, 'm_vitesse', 'Frappe nette', 6, 162, 'on mine 6 % plus vite'),
   t('minage', 1, 'm_force', 'Éclateur', 6, 59, '5 % de chances qu’un coup compte double'),
-  t('minage', 1, 'm_repousse', 'Patience de la roche', 6, 38, 'les filons se reforment 5 % plus vite'),
+  t('minage', 1, 'm_repousse', 'Patience de la roche', 6, 38, 'les rochers se reforment 5 % plus vite, et les Mines cachent 3 % de filons en plus'),
   t('minage', 2, 'm_rare', 'Œil du géologue', 8, 206, '+10 % de gemmes et de trouvailles rares'),
   t('minage', 3, 'm_coeur', 'Cœur de filon', 1, 176, '15 % de chances qu’un filon ne s’épuise pas'),
   // Pêche

@@ -222,7 +222,7 @@ export const QUETES_PRINCIPALES: QuetePrincipale[] = [
   },
   {
     id: 'mines', titre: 'Les Mines Profondes',
-    texte: 'Le portail des Mines s’ouvre sur des galeries qu’on voit de côté, comme une coupe dans la montagne. Là-bas : flèches ou Q/D pour courir, Espace pour sauter, haut et bas pour grimper aux échelles, E pour creuser. Descends d’étage en étage : les filons rares dorment tout au fond.',
+    texte: 'Le portail des Mines s’ouvre sur des galeries qu’on voit de côté, comme une coupe dans la montagne. Là-bas : flèches ou Q/D pour courir, Espace pour sauter, haut et bas pour grimper aux échelles, E pour creuser. La mine change à chaque descente : les lanternes suivent la galerie principale, les boyaux sombres cachent les plus belles poches, et tout au fond un monte-charge te ramène au Bourg.',
     objectif: 'Visiter les Mines Profondes',
     condition: { type: 'visiter', royaume: 'mines' }, recompense: { eclat: 3 },
   },
