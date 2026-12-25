@@ -236,6 +236,21 @@ const COUT_RUNES: Record<string, [StationId, number, Record<string, number>]> = 
   rune_trefle: ['autel', 5, { poussiere_songe: 25, petale: 6 }],
   rune_cadence: ['bibliotheque', 7, { poussiere_songe: 40, lingot_argent: 1, eclat_runique: 1 }],
   rune_ampli: ['bibliotheque', 8, { poussiere_songe: 45, gemme_taillee: 1, eclat_runique: 2 }],
+  // v1.8 : les grands sorts et les grands enchaînements.
+  rune_nuee: ['bibliotheque', 5, { poussiere_songe: 30, bois_spectral: 2, essence_florale: 1 }],
+  rune_arbalete: ['bibliotheque', 6, { poussiere_songe: 40, bois_spectral: 2, lingot_cuivre: 2 }],
+  rune_pluie: ['bibliotheque', 9, { poussiere_songe: 120, cristal_reve: 1, eclat_runique: 3 }],
+  rune_supernova: ['bibliotheque', 10, { poussiere_songe: 200, cristal_reve: 2, pierre_braise: 2, eclat_runique: 5 }],
+  rune_salve: ['bibliotheque', 7, { poussiere_songe: 60, lingot_argent: 1, eclat_runique: 1 }],
+  rune_titan: ['bibliotheque', 9, { poussiere_songe: 110, pierre_taillee: 12, eclat_runique: 3 }],
+  rune_mitose: ['bibliotheque', 9, { poussiere_songe: 110, essence_spectrale: 3, eclat_runique: 3 }],
+  rune_gravite: ['bibliotheque', 6, { poussiere_songe: 40, lingot_fer: 2, larme_ombre: 1 }],
+  rune_trainee: ['bibliotheque', 6, { poussiere_songe: 40, charbon: 5, larme_ombre: 1 }],
+  rune_couperet: ['bibliotheque', 6, { poussiere_songe: 40, lingot_fer: 2, eclat_runique: 1 }],
+  rune_cascade: ['bibliotheque', 8, { poussiere_songe: 90, lingot_argent: 1, eclat_runique: 3 }],
+  rune_heritage: ['bibliotheque', 8, { poussiere_songe: 80, gemme_taillee: 1, eclat_runique: 2 }],
+  rune_dernier_souffle: ['bibliotheque', 8, { poussiere_songe: 80, larme_ombre: 4, eclat_runique: 2 }],
+  rune_semeur: ['bibliotheque', 8, { poussiere_songe: 90, pollen: 8, eclat_runique: 3 }],
 };
 RECETTES.push(
   r('rune_vierge', 'rune_vierge', 2, { pierre_taillee: 2, fragment_runique: 1 }, 'autel', 2, 6, 'arcanes'),

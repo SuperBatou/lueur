@@ -1,14 +1,15 @@
 // Le Bâton runique (v1.0, revu en v1.2) : on compose une suite de runes dans son bâton, comme une petite partition.
 // Le bâton la joue en boucle pendant un songe : les runes de modification changent le sort qui les suit,
 // les halos changent TOUS les sorts posés à leur droite, les multi-lancers tirent plusieurs sorts d'un coup,
-// les déclencheurs font naître un sort d'un autre, et les runes passives agissent tant qu'elles sont dans le bâton.
+// les déclencheurs, posés ENTRE deux sorts, font naître le second du premier (v1.8), et les runes passives agissent tant qu'elles sont dans le bâton.
 // Chaque rune coûte du mana et ajoute du délai : un bâton trop chargé s'essouffle. Moteur : src/monde/baguette.ts.
-// Rangs (v1.2) : trois runes pareilles se fondent chez Barnabé en une rune de rang II, puis III (id « rune_x@2 »).
+// Rangs : trois runes pareilles se fondent en une rune du rang au-dessus, jusqu'au rang V (id « rune_x@2 »), dans l'atelier ou
+// chez Barnabé. Au rang III puis V, une rune s'éveille : une copie, un rebond ou un sort de plus selon sa forme.
 
 export type Element = 'lumiere' | 'givre' | 'braise' | 'foudre' | 'nature';
 export type FormeSort = 'projectile' | 'onde' | 'chute' | 'zone' | 'chaine' | 'rayon' | 'orbite' | 'piege' | 'familier';
 export type TypeRune = 'sort' | 'modif' | 'halo' | 'multi' | 'declencheur' | 'passif';
-export type Declenchement = 'impact' | 'fin' | 'minuteur';
+export type Declenchement = 'impact' | 'fin' | 'minuteur' | 'mort' | 'semeur';
 
 export const NOM_ELEMENT: Record<Element, string> = { lumiere: 'Lumière', givre: 'Givre', braise: 'Braise', foudre: 'Foudre', nature: 'Nature' };
 export const COULEUR_ELEMENT: Record<Element, number> = { lumiere: 0xffe08a, givre: 0x9fe0ff, braise: 0xff8a4a, foudre: 0xc9b0ff, nature: 0x9fe87a };
@@ -43,6 +44,13 @@ export interface Mods {
   spirale: number;      // le projectile tourne sur lui-même en avançant (radians par seconde)
   sang: number;         // PV payés à chaque tir
   surcharge: boolean;   // dégâts ×(1 + mana restant / mana max)
+  // v1.8
+  cascade: number;      // le sort enchaîné repart autant de fois de plus (à d'autres contacts)
+  heritage: boolean;    // les éclats de fission portent aussi le sort enchaîné
+  trainee: number;      // le projectile laisse des braises au sol (part de ses dégâts)
+  gravite: number;      // attire les Ombres proches (px/s)
+  mitose: number;       // à chaque contact, le projectile se dédouble, sur autant de générations
+  execution: number;    // dégâts en plus sur une Ombre sous 40 % de ses PV (1 = +100 %)
   element?: Element;    // change l'élément du sort
 }
 
@@ -50,6 +58,7 @@ export const MODS_VIDES: Mods = {
   degats: 0, multDegats: 1, vitesse: 1, vie: 1, taille: 1, perce: 0, rebonds: 0, eventail: 0, anneau: 0, chercheur: false, fission: 0,
   ralentit: 0, brulure: 0, vampire: 0, retour: false, orbite: false, croissance: 0, critique: 0, chaos: false, recul: 0, echo: 0,
   catalyse: 0, prisme: false, explosion: 0, miroir: false, spirale: 0, sang: 0, surcharge: false,
+  cascade: 0, heritage: false, trainee: 0, gravite: 0, mitose: 0, execution: 0,
 };
 
 /** Combine deux jeux de modifications (le second s'ajoute au premier). */
@@ -65,6 +74,8 @@ export function fusionner(a: Mods, b: Partial<Mods>): Mods {
     catalyse: a.catalyse + (b.catalyse ?? 0), prisme: a.prisme || !!b.prisme,
     explosion: a.explosion + (b.explosion ?? 0), miroir: a.miroir || !!b.miroir, spirale: a.spirale + (b.spirale ?? 0),
     sang: a.sang + (b.sang ?? 0), surcharge: a.surcharge || !!b.surcharge,
+    cascade: a.cascade + (b.cascade ?? 0), heritage: a.heritage || !!b.heritage, trainee: a.trainee + (b.trainee ?? 0),
+    gravite: a.gravite + (b.gravite ?? 0), mitose: a.mitose + (b.mitose ?? 0), execution: a.execution + (b.execution ?? 0),
   };
 }
 
@@ -104,7 +115,9 @@ export interface SortRunique {
   recul?: number;
   brulure?: number;     // brûlure ou poison : part des dégâts infligée en plus en 2 s
   copies?: number;      // copies en éventail dès le départ
-  attire?: number;      // brume : attire les Ombres vers son cœur (px/s)
+  attire?: number;      // brume ou projectile : attire les Ombres vers son cœur (px/s)
+  chercheur?: boolean;  // projectile : vire tout seul vers les Ombres
+  fixe?: boolean;       // familier : planté où il naît, au lieu de tourner autour du lapin
   zap?: { toutes: number; portee: number; degats: number }; // projectile : foudroie l'Ombre la plus proche
   tir?: { toutes: number; degats: number; vitesse: number }; // familier : tire vers les Ombres (avec les modifications du sort)
 }
@@ -153,9 +166,9 @@ export const RUNES: Rune[] = [
     sort: { forme: 'projectile', degats: 8, element: 'lumiere', rayon: 5, vitesse: 210, vie: 1100, perce: 1, rebonds: 2 } },
   { id: 'rune_luciole', nom: 'Luciole', type: 'sort', mana: 6, delai: 60, symbole: 290, rarete: 1,
     desc: 'Lente mais têtue : elle cherche les Ombres toute seule pendant longtemps.',
-    sort: { forme: 'projectile', degats: 6, element: 'nature', rayon: 4, vitesse: 120, vie: 3200, perce: 1 } },
+    sort: { forme: 'projectile', degats: 6, element: 'nature', rayon: 4, vitesse: 120, vie: 3200, perce: 1, chercheur: true } },
   { id: 'rune_bulle', nom: 'Bulle de rêve', type: 'sort', mana: 5, delai: 80, symbole: 10, rarete: 1,
-    desc: 'Une grosse bulle qui flotte lentement, repousse tout et ne s’arrête jamais. Parfaite pour porter un déclencheur.',
+    desc: 'Une grosse bulle qui flotte lentement, repousse tout et ne s’arrête jamais. Parfaite devant un Semeur ou un Minuteur.',
     sort: { forme: 'projectile', degats: 3, element: 'givre', rayon: 10, vitesse: 60, vie: 2600, perce: 99, recul: 6 } },
   { id: 'rune_onde', nom: 'Onde de lueur', type: 'sort', mana: 14, delai: 240, symbole: 344, rarete: 1,
     desc: 'Une vague qui part de l’endroit où le sort est lancé et touche tout autour. Brise les boucliers.',
@@ -206,6 +219,23 @@ export const RUNES: Rune[] = [
   { id: 'rune_follet', nom: 'Feu follet', type: 'sort', mana: 20, delai: 300, symbole: 169, rarete: 3, exclusive: true,
     desc: 'Invoque un feu follet qui tourne autour de toi 7 secondes et tire sur les Ombres. Les modifications posées devant lui changent ses tirs.',
     sort: { forme: 'familier', degats: 0, element: 'lumiere', rayon: 6, vie: 7000, tir: { toutes: 650, degats: 6, vitesse: 260 } } },
+
+  // v1.8 : les grands sorts.
+  { id: 'rune_nuee', nom: 'Nuée de feuilles', type: 'sort', mana: 14, delai: 180, symbole: 191, rarete: 2,
+    desc: 'Six feuilles qui s’éparpillent puis cherchent chacune une Ombre.',
+    sort: { forme: 'projectile', degats: 4, element: 'nature', rayon: 4, vitesse: 170, vie: 2200, perce: 1, copies: 5, chercheur: true } },
+  { id: 'rune_arbalete', nom: 'Arbalète fantôme', type: 'sort', mana: 18, delai: 280, symbole: 100, rarete: 2,
+    desc: 'Plante une arbalète là où le sort est lancé. Elle tire toute seule pendant 6 secondes, avec les modifications posées devant elle.',
+    sort: { forme: 'familier', degats: 0, element: 'foudre', rayon: 6, vie: 6000, fixe: true, tir: { toutes: 420, degats: 6, vitesse: 320 } } },
+  { id: 'rune_pluie', nom: 'Pluie d’étoiles', type: 'sort', mana: 38, delai: 520, symbole: 328, rarete: 3,
+    desc: 'Cinq étoiles tombent sur cinq Ombres différentes. Brise les boucliers.',
+    sort: { forme: 'chute', degats: 16, element: 'lumiere', rayon: 24, copies: 4, recul: 4 } },
+  { id: 'rune_trou_noir', nom: 'Trou noir', type: 'sort', mana: 34, delai: 520, symbole: 293, rarete: 3, exclusive: true,
+    desc: 'Une boule de nuit très lente qui avale tout sur son passage, puis s’effondre dans une grande explosion.',
+    sort: { forme: 'projectile', degats: 6, element: 'lumiere', rayon: 12, vitesse: 45, vie: 2600, perce: 99, explosion: 64, attire: 95, recul: 0 } },
+  { id: 'rune_supernova', nom: 'Supernova', type: 'sort', mana: 70, delai: 900, symbole: 345, rarete: 3,
+    desc: 'Tout l’écran, ou presque. Très chère, très lente, et il ne reste pas grand-chose après.',
+    sort: { forme: 'onde', degats: 48, element: 'braise', rayon: 130, recul: 14, brulure: 0.5 } },
 
   // ─── Modifications : elles changent le sort qui les suit ────────────
   { id: 'rune_puissance', nom: 'Puissance', type: 'modif', mana: 6, delai: 80, symbole: 20, rarete: 1,
@@ -274,6 +304,24 @@ export const RUNES: Rune[] = [
   { id: 'rune_sang', nom: 'Pacte de sang', type: 'modif', mana: 0, delai: 20, symbole: 48, rarete: 3, exclusive: true,
     desc: 'Le sort suivant frappe ×2,2, mais chaque tir te coûte 2 PV.', mods: { multDegats: 2.2, sang: 2 } },
 
+  // v1.8
+  { id: 'rune_salve', nom: 'Mitraille', type: 'modif', mana: 14, delai: 140, symbole: 99, rarete: 2,
+    desc: 'Le sort suivant est lancé quatre fois d’affilée (×0,55 dégâts, puis un peu moins).', mods: { echo: 3, multDegats: 0.55 } },
+  { id: 'rune_titan', nom: 'Titan', type: 'modif', mana: 24, delai: 320, symbole: 93, rarete: 3,
+    desc: 'Le sort suivant est trois fois plus gros et frappe ×2,5, mais il est lent et cher.', mods: { taille: 3, multDegats: 2.5, vitesse: 0.5 } },
+  { id: 'rune_mitose', nom: 'Mitose', type: 'modif', mana: 14, delai: 90, symbole: 89, rarete: 3,
+    desc: 'Le projectile suivant se dédouble à chaque Ombre touchée, et ses doubles aussi, sur deux générations (×0,7 dégâts à chaque fois).', mods: { mitose: 2 } },
+  { id: 'rune_gravite', nom: 'Gravité', type: 'modif', mana: 8, delai: 50, symbole: 257, rarete: 2,
+    desc: 'Le projectile suivant attire les Ombres vers lui en volant.', mods: { gravite: 60 } },
+  { id: 'rune_trainee', nom: 'Traînée de braises', type: 'modif', mana: 9, delai: 50, symbole: 324, rarete: 2,
+    desc: 'Le projectile suivant laisse des braises derrière lui, qui brûlent les Ombres pendant une seconde et demie.', mods: { trainee: 0.35 } },
+  { id: 'rune_couperet', nom: 'Couperet', type: 'modif', mana: 6, delai: 30, symbole: 90, rarete: 2,
+    desc: 'Le sort suivant frappe deux fois plus fort les Ombres à moins de 40 % de leurs PV.', mods: { execution: 1 } },
+  { id: 'rune_cascade', nom: 'Cascade', type: 'modif', mana: 12, delai: 60, symbole: 178, rarete: 3,
+    desc: 'Le sort enchaîné au sort suivant part trois fois de plus, à chaque nouvelle Ombre touchée. À poser devant un sort qui perce ou rebondit.', mods: { cascade: 3 } },
+  { id: 'rune_heritage', nom: 'Héritage', type: 'modif', mana: 8, delai: 40, symbole: 186, rarete: 3,
+    desc: 'Le sort suivant se brise en deux éclats de plus, et ses éclats de fission portent aussi le sort enchaîné.', mods: { heritage: true, fission: 2 } },
+
   // ─── Halos : ils changent TOUS les sorts posés à leur droite dans le bâton ───
   { id: 'rune_halo_force', nom: 'Halo de force', type: 'halo', mana: 10, delai: 80, symbole: 132, rarete: 2,
     desc: 'Tous les sorts à droite du halo frappent ×1,25.', mods: { multDegats: 1.25 } },
@@ -285,6 +333,8 @@ export const RUNES: Rune[] = [
     desc: 'Tous les sorts à droite du halo filent 40 % plus vite et traversent une Ombre de plus.', mods: { vitesse: 1.4, perce: 1 } },
   { id: 'rune_halo_lune', nom: 'Halo de lune', type: 'halo', mana: 12, delai: 60, symbole: 133, rarete: 3, exclusive: true,
     desc: 'Tous les sorts à droite du halo cherchent les Ombres tout seuls, avec +10 % de coups doubles.', mods: { chercheur: true, critique: 10 } },
+  { id: 'rune_halo_double', nom: 'Halo jumeau', type: 'halo', mana: 22, delai: 140, symbole: 341, rarete: 3, exclusive: true,
+    desc: 'Tous les sorts à droite du halo partent en un exemplaire de plus (×0,8 dégâts chacun).', mods: { eventail: 1, multDegats: 0.8 } },
 
   // ─── Multi-lancer ──────────────────────────────────────────────────
   { id: 'rune_double', nom: 'Double', type: 'multi', mana: 2, delai: 0, symbole: 338, rarete: 2, tire: 2,
@@ -293,14 +343,20 @@ export const RUNES: Rune[] = [
     desc: 'Les trois sorts suivants partent ensemble.' },
   { id: 'rune_quadruple', nom: 'Quadruple', type: 'multi', mana: 8, delai: 120, symbole: 340, rarete: 3, tire: 4,
     desc: 'Les quatre sorts suivants partent ensemble. Attention au mana !' },
+  { id: 'rune_choeur', nom: 'Grand chœur', type: 'multi', mana: 16, delai: 260, symbole: 183, rarete: 3, exclusive: true, tire: 99,
+    desc: 'Tous les sorts à sa droite partent ensemble, d’un seul coup. Il faut un énorme bâton pour le payer.' },
 
-  // ─── Déclencheurs : le sort suivant porte le sort d'après ─────────
+  // ─── Déclencheurs : posés ENTRE deux sorts, le second naît du premier (v1.8 ; avant, ils se posaient devant les deux) ───
   { id: 'rune_declencheur', nom: 'Déclencheur', type: 'declencheur', mana: 6, delai: 40, symbole: 62, rarete: 2, declencheur: 'impact',
-    desc: 'Le sort suivant, au premier contact, lance le sort d’après à l’endroit touché.' },
+    desc: 'À poser entre deux sorts : quand celui de gauche touche une Ombre, celui de droite part de cette Ombre.' },
   { id: 'rune_minuteur', nom: 'Minuteur', type: 'declencheur', mana: 5, delai: 40, symbole: 343, rarete: 2, declencheur: 'minuteur',
-    desc: 'Une demi-seconde après son départ, le sort suivant lance le sort d’après là où il se trouve.' },
+    desc: 'À poser entre deux sorts : une demi-seconde après le départ de celui de gauche (ou à sa fin), celui de droite part de là où il se trouve.' },
   { id: 'rune_testament', nom: 'Testament', type: 'declencheur', mana: 5, delai: 40, symbole: 9, rarete: 2, declencheur: 'fin',
-    desc: 'Quand le sort suivant s’éteint, il lance le sort d’après à sa place.' },
+    desc: 'À poser entre deux sorts : quand celui de gauche s’éteint, celui de droite prend sa place.' },
+  { id: 'rune_dernier_souffle', nom: 'Dernier souffle', type: 'declencheur', mana: 9, delai: 60, symbole: 51, rarete: 3, declencheur: 'mort',
+    desc: 'À poser entre deux sorts : chaque Ombre dissipée par celui de gauche lance celui de droite (six fois au plus). Les foules explosent.' },
+  { id: 'rune_semeur', nom: 'Semeur', type: 'declencheur', mana: 12, delai: 80, symbole: 196, rarete: 3, declencheur: 'semeur',
+    desc: 'À poser entre deux sorts : celui de gauche sème celui de droite tout le long de son chemin, trois fois par seconde (six au plus, ×0,6 dégâts).' },
 
   // ─── Runes du bâton ────────────────────────────────────────────────
   { id: 'rune_offrande', nom: 'Offrande de lumière', type: 'modif', mana: -30, delai: 220, symbole: 291, rarete: 2,
@@ -330,29 +386,57 @@ export const NOM_TYPES: Record<TypeRune, string> = { sort: 'Sorts', modif: 'Modi
 export const ORDRE_TYPES: TypeRune[] = ['sort', 'modif', 'halo', 'multi', 'declencheur', 'passif'];
 
 // ─── Rangs : trois runes pareilles se fondent en une rune plus forte ───
-export const RANG_MAX = 3;
-export const CHIFFRE_RANG = ['', 'I', 'II', 'III'];
+export const RANG_MAX = 5;
+export const CHIFFRE_RANG = ['', 'I', 'II', 'III', 'IV', 'V'];
+/** Dégâts d'un sort, effet d'une autre rune, mana et délai selon le rang (index 0 : rang I). */
+export const FORCE_RANG = [1, 1.7, 2.8, 4.5, 7];
+export const EFFET_RANG = [1, 1.5, 2, 2.6, 3.3];
+const MANA_SORT_RANG = [1, 0.9, 0.8, 0.7, 0.6];
+const MANA_RANG = [1, 0.8, 0.6, 0.45, 0.3];
+const DELAI_RANG = [1, 0.8, 0.6, 0.45, 0.35];
+/** Éveil : une rune gagne un cran au rang III, et un autre au rang V. */
+export function eveilRang(rang: number) { return rang >= 5 ? 2 : rang >= 3 ? 1 : 0; }
 export function baseRune(id: string) { return id.split('@')[0]; }
 export function rangRune(id: string) { const r = Number(id.split('@')[1]); return r >= 2 ? Math.min(RANG_MAX, Math.floor(r)) : 1; }
 export function idRang(base: string, rang: number) { return rang > 1 ? `${base}@${Math.min(RANG_MAX, rang)}` : base; }
 /** Toutes les runes, rangs compris (pour les ressources et les icônes). */
-export function tousLesIdsRunes() { return RUNES.flatMap((r) => [r.id, idRang(r.id, 2), idRang(r.id, 3)]); }
+export function tousLesIdsRunes() { return RUNES.flatMap((r) => Array.from({ length: RANG_MAX }, (_, k) => idRang(r.id, k + 1))); }
 
 /** Renforce des modifications : les bonus montent, les malus baissent. */
-function renforcer(m: Partial<Mods>, f: number): Partial<Mods> {
+function renforcer(m: Partial<Mods>, f: number, eveil: number): Partial<Mods> {
   const x: Partial<Mods> = { ...m };
   const plus = (v: number | undefined) => (v === undefined ? undefined : v * f);
   const mult = (v: number | undefined) => (v === undefined || v === 1 ? v : v > 1 ? 1 + (v - 1) * f : 1 - (1 - v) / f);
   x.degats = plus(m.degats); x.ralentit = plus(m.ralentit); x.brulure = plus(m.brulure); x.vampire = plus(m.vampire);
   x.croissance = plus(m.croissance); x.critique = plus(m.critique); x.recul = plus(m.recul); x.catalyse = plus(m.catalyse);
-  x.explosion = plus(m.explosion);
+  x.explosion = plus(m.explosion); x.trainee = plus(m.trainee); x.gravite = plus(m.gravite); x.execution = plus(m.execution);
+  if (m.cascade !== undefined) x.cascade = Math.round(m.cascade * f);
   if (m.perce !== undefined) x.perce = Math.round(m.perce * f);
   if (m.rebonds !== undefined) x.rebonds = Math.round(m.rebonds * f);
   x.multDegats = mult(m.multDegats); x.vitesse = mult(m.vitesse); x.vie = mult(m.vie); x.taille = mult(m.taille);
+  // Éveil : ce qui se compte en copies gagne un exemplaire au rang III, un autre au rang V.
+  for (const k of ['eventail', 'anneau', 'fission', 'echo', 'mitose'] as const) if (m[k]) x[k] = m[k]! + eveil;
   for (const k of Object.keys(x) as (keyof Mods)[]) if (x[k] === undefined) delete x[k];
   return x;
 }
 
+/** Ce que l'éveil (rang III, puis V) donne à un sort, selon sa forme. */
+function eveilSort(s: SortRunique, n: number): { mods: Partial<Mods>; texte: string } {
+  const de = (k: number, un: string, plusieurs = `${un}s`) => `${k} ${k > 1 ? plusieurs : un} de plus`;
+  switch (s.forme) {
+    case 'onde': return { mods: { echo: n }, texte: de(n, 'vague') };
+    case 'chaine': return { mods: { rebonds: 3 * n }, texte: de(3 * n, 'saut') };
+    case 'rayon': return { mods: { eventail: 2 * n }, texte: de(2 * n, 'rayon') };
+    case 'zone': return { mods: { eventail: n, taille: 1 + 0.2 * n }, texte: `${de(n, 'nuage')}, et plus grand` };
+    case 'chute': return { mods: { eventail: n }, texte: `${de(n, 'chute')}, sur une autre Ombre` };
+    case 'orbite': return { mods: { eventail: n }, texte: de(n, 'orbe') };
+    case 'piege': return { mods: { eventail: n }, texte: de(n, 'piège') };
+    case 'familier': return { mods: { eventail: n }, texte: `${de(n, 'invocation')}, et autant de tirs en plus` };
+    default: return { mods: { eventail: n }, texte: de(n, 'projectile') };
+  }
+}
+
+const virgule = (v: number) => String(Math.round(v * 100) / 100).replace('.', ',');
 const CACHE_RANGS = new Map<string, Rune>();
 /** La rune d'un id, rang compris (« rune_etincelle@2 » : Étincelle II). null si l'id est inconnu. */
 export function runeDe(id: string | null | undefined): Rune | null {
@@ -363,20 +447,23 @@ export function runeDe(id: string | null | undefined): Rune | null {
   if (rang === 1) return b;
   const deja = CACHE_RANGS.get(id);
   if (deja) return deja;
-  const k = rang - 1, f = 1 + 0.5 * k;
+  const k = rang - 1, f = EFFET_RANG[k], force = FORCE_RANG[k], eveil = eveilRang(rang);
   const r: Rune = { ...b, id: idRang(b.id, rang), base: b.id, rang, nom: `${b.nom} ${CHIFFRE_RANG[rang]}` };
-  r.mana = b.mana >= 0 ? Math.round(b.mana * (1 - (b.type === 'sort' ? 0.1 : 0.2) * k)) : Math.round(b.mana * f);
-  r.delai = b.delai > 0 ? Math.round(b.delai * (1 - 0.2 * k)) : Math.round(b.delai * (1 + 0.25 * k));
-  if (b.recharge) r.recharge = b.recharge > 0 ? Math.round(b.recharge * (1 - 0.2 * k)) : Math.round(b.recharge * (1 + 0.25 * k));
+  r.mana = b.mana >= 0 ? Math.round(b.mana * (b.type === 'sort' ? MANA_SORT_RANG : MANA_RANG)[k]) : Math.round(b.mana * f);
+  r.delai = b.delai > 0 ? Math.round(b.delai * DELAI_RANG[k]) : Math.round(b.delai * (1 + 0.25 * k));
+  if (b.recharge) r.recharge = b.recharge > 0 ? Math.round(b.recharge * DELAI_RANG[k]) : Math.round(b.recharge * (1 + 0.25 * k));
+  let plus = '';
   if (b.sort) {
-    r.sort = { ...b.sort, degats: Math.round(b.sort.degats * (1 + 0.6 * k) * 10) / 10 };
-    if (b.sort.tir) r.sort.tir = { ...b.sort.tir, degats: Math.round(b.sort.tir.degats * (1 + 0.6 * k) * 10) / 10 };
-    if (b.sort.zap) r.sort.zap = { ...b.sort.zap, degats: Math.round(b.sort.zap.degats * (1 + 0.6 * k) * 10) / 10 };
-  }
-  if (b.mods) r.mods = renforcer(b.mods, f);
+    const fois = (v: number) => Math.round(v * force * 10) / 10;
+    r.sort = { ...b.sort, degats: fois(b.sort.degats) };
+    if (b.sort.tir) r.sort.tir = { ...b.sort.tir, degats: fois(b.sort.tir.degats) };
+    if (b.sort.zap) r.sort.zap = { ...b.sort.zap, degats: fois(b.sort.zap.degats) };
+    if (eveil) { const e = eveilSort(b.sort, eveil); r.mods = e.mods; plus = ` Éveillée : ${e.texte}.`; }
+  } else if (b.mods) r.mods = renforcer(b.mods, f, eveil);
+  if (b.tire && b.tire < 99 && eveil) { r.tire = b.tire + eveil; plus = ` Éveillée : ${r.tire} sorts partent ensemble.`; }
   if (b.passif) r.passif = Object.fromEntries(Object.entries(b.passif).map(([c, v]) => [c, Math.round(v * f * 1000) / 1000])) as EffetPassif;
-  const gain = b.type === 'sort' ? `dégâts ×${String(1 + 0.6 * k).replace('.', ',')}` : `effet ×${String(f).replace('.', ',')}`;
-  r.desc = `${b.desc} Rang ${CHIFFRE_RANG[rang]} : ${gain}, moins de mana et de délai.`;
+  const gain = b.type === 'sort' ? `dégâts ×${virgule(force)}, ` : b.mods && Object.keys(b.mods).length || b.passif ? `effet ×${virgule(f)}, ` : '';
+  r.desc = `${b.desc} Rang ${CHIFFRE_RANG[rang]} : ${gain}moins de mana et de délai.${plus}`;
   CACHE_RANGS.set(id, r);
   return r;
 }
@@ -416,6 +503,7 @@ export interface StatsBaton {
   melangeTir?: boolean; // rebat les runes avant chaque tir (pas de recharge)
   echo?: number;        // chaque tir se relance un peu plus tard, à cette force
   sang?: number;        // pas de mana : chaque tir coûte (mana × sang) PV
+  force?: number;       // v1.8 : multiplicateur de dégâts des améliorations (src/data/batons.ts)
 }
 export const BATON_DE_BASE: StatsBaton = { nom: 'Branche de rêve', emplacements: 3, mana: 60, regen: 22, delai: 300, recharge: 700, lancer: 1 };
 export const BATONS: Record<string, StatsBaton> = {
@@ -495,29 +583,52 @@ export function lireTir(suite: (string | null)[], index: number, lancer: number,
     }
     return null;
   };
-  const lire = (profondeur: number): Noeud | null => {
+  const payer = (r: Rune) => {
+    lecture.mana += coutMana ? r.mana * coutMana(r.base ?? r.id) : r.mana;
+    lecture.delai += r.delai;
+    lecture.recharge += r.recharge ?? 0;
+  };
+  const muette = (id: string | null) => { const r = runeDe(id); return !r || r.type === 'passif'; };
+  /** Un déclencheur juste après ce nœud (cases vides et passives ignorées) : il porte ce qui vient ensuite. */
+  const enchainer = (n: Noeud, profondeur: number) => {
+    let k = i;
+    while (k < suite.length && muette(suite[k])) k++;
+    const d = runeDe(suite[k]);
+    if (k >= suite.length || d?.type !== 'declencheur' || profondeur > 16) return;
+    if (!suite.slice(k + 1).some((id) => runeDe(id)?.type === 'sort')) return;
+    lues += k + 1 - i;
+    i = k + 1;
+    payer(d);
+    const charge = lire(profondeur + 1);
+    if (charge) porter(n, { quand: d.declencheur ?? 'impact', noeud: charge });
+  };
+  /** `laisser` : dernier sort d'un groupe ; le déclencheur qui le suit est pour tout le groupe. */
+  const lire = (profondeur: number, laisser = false): Noeud | null => {
     let mods = { ...MODS_VIDES };
     for (;;) {
       const r = suivante();
       if (!r) return null;
-      lecture.mana += coutMana ? r.mana * coutMana(r.base ?? r.id) : r.mana;
-      lecture.delai += r.delai;
-      lecture.recharge += r.recharge ?? 0;
+      // Un déclencheur sans sort à sa gauche ne fait rien (l'atelier le dit).
+      if (r.type === 'declencheur') continue;
+      payer(r);
       if (r.type === 'modif') { mods = fusionner(mods, r.mods ?? {}); continue; }
       if (r.type === 'halo') continue;
-      if (r.type === 'sort') return { sort: r, mods: fusionner(halos[position], mods) };
-      if (r.type === 'multi') {
-        const groupe: Noeud[] = [];
-        for (let k = 0; k < (r.tire ?? 2); k++) { const x = lire(profondeur + 1); if (x) groupe.push(x); }
-        return groupe.length ? { groupe, mods } : null;
+      let noeud: Noeud;
+      if (r.type === 'sort') noeud = { sort: r, mods: fusionner(fusionner(halos[position], r.mods ?? {}), mods) };
+      else {
+        const groupe: Noeud[] = [], tire = r.tire ?? 2;
+        for (let k = 0; k < tire; k++) {
+          // Grand chœur : jusqu'au bout du bâton, sans repartir au début.
+          if (tire >= 99 && k > 0 && !suite.slice(i).some((id) => runeDe(id)?.type === 'sort')) break;
+          const dernier = tire < 99 && k === tire - 1;
+          const x = lire(profondeur + 1, dernier);
+          if (x) groupe.push(x);
+        }
+        if (!groupe.length) return null;
+        noeud = { groupe, mods };
       }
-      // Déclencheur : le premier sort porte le second.
-      const porteur = profondeur < 8 ? lire(profondeur + 1) : null;
-      if (!porteur) return null;
-      const charge = lire(profondeur + 1);
-      if (charge) porter(porteur, { quand: r.declencheur ?? 'impact', noeud: charge });
-      porteur.mods = fusionner(porteur.mods, mods);
-      return porteur;
+      if (!laisser) enchainer(noeud, profondeur);
+      return noeud;
     }
   };
   for (let k = 0; k < Math.max(1, lancer); k++) {
@@ -528,18 +639,51 @@ export function lireTir(suite: (string | null)[], index: number, lancer: number,
   }
   lecture.mana = Math.round(lecture.mana);
   // Après ce tir, il ne reste que des cases vides ou des passives : le bâton a fini son tour, il recharge.
-  if (i < n && suite.slice(i).every((id) => { const r = runeDe(id); return !r || r.type === 'passif'; })) i = n;
+  if (i < n && suite.slice(i).every((id) => muette(id) || runeDe(id)!.type === 'declencheur')) i = n;
   lecture.index = i >= n ? 0 : i;
   lecture.boucle = boucle || i >= n;
   lecture.lues = lues;
   return lecture;
 }
 
-/** Un groupe qui porte une charge : chaque sort du groupe la porte. */
+/** Un groupe qui porte une charge : chaque sort du groupe la porte, sauf ceux qui en ont déjà une. */
 function porter(n: Noeud, charge: { quand: Declenchement; noeud: Noeud }) {
   if (n.groupe) for (const x of n.groupe) porter(x, charge);
-  else n.charge = charge;
+  else n.charge ??= charge;
 }
+
+/**
+ * Avant la v1.8, un déclencheur se posait devant les deux sorts (Testament, A, B). Il se pose maintenant entre eux
+ * (A, Testament, B). Remet une vieille suite dans le nouvel ordre : les mêmes runes, les mêmes effets, les cases vides en place.
+ */
+export function suiteVersEntreDeux(suite: (string | null)[]): (string | null)[] {
+  const places = suite.map((id, k) => ({ id, k })).filter((x) => { const r = runeDe(x.id); return r && r.type !== 'passif'; });
+  const jetons = places.map((x) => x.id!);
+  let i = 0;
+  const aUnSort = (l: string[]) => l.some((id) => runeDe(id)?.type === 'sort');
+  const unite = (): string[] => {
+    const avant: string[] = [];
+    while (i < jetons.length) {
+      const id = jetons[i++], r = runeDe(id)!;
+      if (r.type === 'modif' || r.type === 'halo') { avant.push(id); continue; }
+      if (r.type === 'sort') return [...avant, id];
+      if (r.type === 'multi') { const l = [...avant, id]; for (let k = 0; k < (r.tire ?? 2) && i < jetons.length; k++) l.push(...unite()); return l; }
+      const porteur = unite(), charge = unite();
+      return aUnSort(porteur) && aUnSort(charge) ? [...avant, ...porteur, id, ...charge] : [...avant, id, ...porteur, ...charge];
+    }
+    return avant;
+  };
+  const ordre: string[] = [];
+  while (i < jetons.length) ordre.push(...unite());
+  const res = [...suite];
+  places.forEach((x, k) => { res[x.k] = ordre[k]; });
+  return res;
+}
+
+/** Ce que veut dire un déclencheur, en deux mots (aperçu). */
+export const NOM_DECLENCHEMENT: Record<Declenchement, string> = {
+  impact: 'au contact', fin: 'à la fin', minuteur: 'après 0,5 s', mort: 'à chaque Ombre dissipée', semeur: 'en chemin',
+};
 
 /** Description courte d'un nœud, pour l'aperçu du grimoire. */
 export function decrireNoeud(n: Noeud): string {
@@ -563,10 +707,15 @@ export function decrireNoeud(n: Noeud): string {
   if (m.spirale) bouts.push('spirale');
   if (m.surcharge) bouts.push('trop-plein');
   if (m.sang) bouts.push(`−${m.sang} PV`);
+  if (m.cascade) bouts.push(`cascade +${m.cascade}`);
+  if (m.heritage) bouts.push('héritage');
+  if (m.trainee) bouts.push('traînée');
+  if (m.gravite) bouts.push('attire');
+  if (m.mitose) bouts.push(`mitose ${m.mitose}`);
+  if (m.execution) bouts.push('couperet');
   if (m.brulure) bouts.push(`brûle +${Math.round(m.brulure * 100)} %`);
   if (m.critique) bouts.push(`double ${Math.round(m.critique)} %`);
   const nom = n.sort!.nom + (bouts.length ? ` (${bouts.join(', ')})` : '');
   if (!n.charge) return nom;
-  const quand = n.charge.quand === 'impact' ? 'au contact' : n.charge.quand === 'fin' ? 'à la fin' : 'après 0,5 s';
-  return `${nom} → ${quand} : ${decrireNoeud(n.charge.noeud)}`;
+  return `${nom} → ${NOM_DECLENCHEMENT[n.charge.quand]} : ${decrireNoeud(n.charge.noeud)}`;
 }

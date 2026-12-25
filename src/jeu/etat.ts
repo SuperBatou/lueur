@@ -1,6 +1,8 @@
+import { BATONS, BATON_DE_BASE, suiteVersEntreDeux } from '../data/runes.ts';
+import type { NiveauxBaton } from '../data/batons.ts';
 import type { HerosId } from '../data/heros.ts';
 import type { MetierId, ModeleQuete, RoyaumeId, StationId } from '../data/types.ts';
-import type { Emplacement, SongeId } from '../data/songes.ts';
+import { EQUIPEMENTS, type Emplacement, type SongeId } from '../data/songes.ts';
 import { ANCIENNES_ETOILES } from '../data/constellation.ts';
 import { QUETES_PRINCIPALES } from '../data/quetes.ts';
 import { usineVide, type EtatUsine } from './usine.ts';
@@ -70,6 +72,12 @@ export interface EtatSonges {
   presets: ({ nom: string; suite: (string | null)[] } | null)[];
   /** Veille choisie pour chaque songe (0 = normale, jusqu'à 10 : plus dur, plus de butin). */
   veille: Partial<Record<SongeId, number>>;
+  /** v1.8 : niveaux d'amélioration de chaque bâton (« branche » sans bâton). */
+  batons: Record<string, NiveauxBaton>;
+  /** v1.8 : pages de chaque grimoire ; null = la page d'origine (la première) ou une page blanche. */
+  pages: Record<string, (string | null)[]>;
+  /** 2 : les déclencheurs se posent entre deux sorts (avant la v1.8, devant). */
+  grammaire: number;
 }
 
 export interface RecordSonge { tentatives: number; victoires: number; meilleurTemps: number; meilleurNiveau: number; veilleMax?: number }
@@ -237,7 +245,7 @@ export function etatInitial(): Etat {
       constellation: [],
       depense: {}, rangs: {}, depenseVoies: {}, acquises: [],
       savoirs: {},
-      runes: [], suites: {}, presets: [null, null, null, null], veille: {},
+      runes: [], suites: {}, presets: [null, null, null, null], veille: {}, batons: {}, pages: {}, grammaire: 2,
       stats: { songes: 0, ombres: 0, victoires: 0, majeures: 0, meilleurTemps: 0, meilleurNiveau: 0 },
       parSonge: {},
       choisi: 'jardin',
@@ -325,7 +333,9 @@ export function chargerEtat(): Etat | null {
     const etat = { ...etatInitial(), ...lu, version: VERSION_SAUVEGARDE } as Etat;
     etat.options = { ...etatInitial().options, ...etat.options };
     if (!VITESSES_SONGE.includes(etat.options.vitesseSonge)) etat.options.vitesseSonge = 1;
+    const grammaire = etat.songes?.grammaire ?? 1;
     etat.songes = { ...etatInitial().songes, ...etat.songes };
+    if (grammaire < 2) majGrammaire(etat.songes);
     etat.maison = { ...etatInitial().maison, ...etat.maison };
     etat.peche = { ...etatInitial().peche, ...etat.peche };
     etat.automates = { ...etatInitial().automates, ...etat.automates };
@@ -340,6 +350,23 @@ export function chargerEtat(): Etat | null {
   } catch {
     return null;
   }
+}
+
+/** v1.8 : les déclencheurs passent entre leurs deux sorts, et la rune du grimoire équipé entre dans le bâton. */
+function majGrammaire(s: EtatSonges) {
+  s.runes = suiteVersEntreDeux(s.runes ?? []);
+  s.suites = Object.fromEntries(Object.entries(s.suites ?? {}).map(([id, suite]) => [id, suiteVersEntreDeux(suite)]));
+  s.presets = s.presets.map((x) => (x ? { ...x, suite: suiteVersEntreDeux(x.suite) } : null));
+  const offerte = s.equipe.grimoire ? EQUIPEMENTS[s.equipe.grimoire]?.rune : null;
+  if (offerte) {
+    // La page s'ajoute au bout du bâton : sa rune y est déjà, comme elle arrivait au début de chaque nuit.
+    const cases = (BATONS[s.equipe.baton ?? ''] ?? BATON_DE_BASE).emplacements;
+    const suite = Array.from({ length: cases }, (_, k) => s.runes[k] ?? null);
+    const libre = suite.indexOf(null);
+    if (libre >= 0) suite[libre] = offerte; else suite.push(offerte);
+    s.runes = suite;
+  }
+  s.grammaire = 2;
 }
 
 export function sauverEtat(etat: Etat) {

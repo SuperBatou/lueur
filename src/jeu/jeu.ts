@@ -2,7 +2,8 @@
 // Le monde (Phaser) et l'interface (DOM) appellent ces méthodes et écoutent le bus.
 import { RESSOURCE, RESSOURCES } from '../data/ressources.ts';
 import { APTITUDE, NIVEAU_ELAN, PRIX_OUBLI, SEUILS_PALIER, TALENT, TALENTS, pratiquePourNiveau, type AptitudeId } from '../data/talents.ts';
-import { BATONS, BATON_DE_BASE, RUNE, RUNES, baseRune, rangRune, runeDe, tousLesIdsRunes, type Element, type StatsBaton } from '../data/runes.ts';
+import { BATONS, BATON_DE_BASE, RANG_MAX, RUNE, RUNES, baseRune, idRang, rangRune, runeDe, tousLesIdsRunes, type Element, type StatsBaton } from '../data/runes.ts';
+import { AMELIORATION_BATON, COUT_PAGE, NIVEAUX_POUR_EVEIL, PAGES_MAX, batonAmeliore, niveauxTravailles, runeEcrite, type AmeliorationBaton } from '../data/batons.ts';
 import { PNJ_RUNIER, RARETES, REMISE_ETAL, RUNES_PAR_FUSION, coutFusion, etalDuJour, prixRune, produitFusion, rachatRune } from '../data/runier.ts';
 import { RECETTE, RECETTES, STATIONS } from '../data/recettes.ts';
 import { CHANTIER, CHANTIERS, NB_ETAPES_TOTAL, NB_ETAPES_VILLE, chantiersDe } from '../data/chantiers.ts';
@@ -68,7 +69,7 @@ export interface ProfilSonge {
   perce: number; zone: number; critique: number; esquive: number; epines: number; chance: number; soin: number; niveauDepart: number;
   /** % de dégâts des sorts d'un élément (Constellation). */
   elements: Partial<Record<Element, number>>;
-  /** Runes de songe offertes au début de la nuit (grimoire équipé). */
+  /** Runes de songe offertes au début de la nuit (celles du grimoire sont déjà dans le bâton, v1.8). */
   runesDepart: string[];
   egide: boolean; secondeChance: boolean;
   /** Bâton runique : % de mana et de régénération, % de délai en moins, chance qu'un tir parte deux fois. Élan (ruée) : niveau de Course. */
@@ -1346,6 +1347,8 @@ export class Jeu {
     if (e.emplacement === 'baton') s.suites[this.equipe('baton') ?? 'branche'] = [...this.suiteRunes()];
     s.equipe[e.emplacement] = s.equipe[e.emplacement] === id ? null : id;
     if (e.emplacement === 'baton') s.runes = [...(s.suites[this.equipe('baton') ?? 'branche'] ?? [])];
+    // Le bâton ou le grimoire change : les runes offertes prennent les cases libres, il n'y a plus qu'à les ranger.
+    if (e.emplacement === 'baton' || e.emplacement === 'grimoire') this.poserOffertes();
     this.bus.emit('son', 'cloth1');
     this.changer();
   }
@@ -1361,8 +1364,89 @@ export class Jeu {
   // ─── Bâton runique (v1.0) ───────────────────────────────────────────
   /** Caractéristiques du bâton équipé (la Branche de rêve sans bâton). */
   statsBaton(): StatsBaton {
-    const id = this.equipe('baton');
-    return (id && BATONS[id]) || BATON_DE_BASE;
+    return this.statsDuBaton(this.equipe('baton'));
+  }
+  /** Un bâton avec ses améliorations, et les pages du grimoire équipé en plus. */
+  statsDuBaton(id: string | null): StatsBaton {
+    return batonAmeliore((id && BATONS[id]) || BATON_DE_BASE, this.niveauxBaton(id), this.pagesGrimoire().length);
+  }
+
+  // ─── Améliorer son bâton (v1.8, src/data/batons.ts) ──────────────────
+  niveauxBaton(id = this.equipe('baton')) { return this.etat.songes.batons[id ?? 'branche'] ?? {}; }
+  etatAmeliorationBaton(quoi: AmeliorationBaton): { niveau: number; cout: Record<string, number> | null; ok: boolean; raison?: string } {
+    const a = AMELIORATION_BATON[quoi], n = this.niveauxBaton(), niveau = n[quoi] ?? 0;
+    if (niveau >= a.max) return { niveau, cout: null, ok: false, raison: 'Au plus haut' };
+    const cout = a.cout(niveau);
+    if (quoi === 'eveil' && niveauxTravailles(n) < NIVEAUX_POUR_EVEIL) return { niveau, cout, ok: false, raison: `Il faut ${NIVEAUX_POUR_EVEIL} niveaux dans le reste (${niveauxTravailles(n)} pour l’instant)` };
+    return { niveau, cout, ok: this.possede(cout), raison: 'Il manque des matières des Songes' };
+  }
+  ameliorerBaton(quoi: AmeliorationBaton): boolean {
+    const e = this.etatAmeliorationBaton(quoi);
+    if (!e.ok || !e.cout) return false;
+    for (const [r, n] of Object.entries(e.cout)) this.retirer(r, n);
+    this.etat.songes.batons[this.equipe('baton') ?? 'branche'] = { ...this.niveauxBaton(), [quoi]: e.niveau + 1 };
+    this.bus.emit('son', quoi === 'eveil' ? 'flute_4' : 'bing_1');
+    this.changer();
+    return true;
+  }
+
+  // ─── Le grimoire et ses pages (v1.8) ─────────────────────────────────
+  /** Pages du grimoire équipé : la rune que chacune offre (null : page blanche). */
+  pagesGrimoire(): (string | null)[] {
+    const id = this.equipe('grimoire');
+    const origine = id ? EQUIPEMENTS[id]?.rune : undefined;
+    if (!id || !origine) return [];
+    const pages = this.etat.songes.pages[id] ?? [null];
+    return pages.map((r, k) => (r && runeDe(r) ? runeEcrite(r) : k === 0 ? origine : null));
+  }
+  /** Runes offertes par le grimoire : elles se rangent dans le bâton, mais ne se vendent pas et ne se fondent pas. */
+  offertes(id: string) { return this.pagesGrimoire().filter((x) => x === id).length; }
+  private poserOffertes() {
+    const suite = this.suiteRunes();
+    for (const id of new Set(this.pagesGrimoire())) {
+      if (!id) continue;
+      for (let n = suite.filter((x) => x === id).length; n < this.offertes(id); n++) {
+        const libre = suite.indexOf(null);
+        if (libre >= 0) suite[libre] = id;
+      }
+    }
+    this.etat.songes.runes = suite;
+  }
+  /** Réécrit une page avec une rune libre du sac (elle y gagne un rang), ou rend la page à son état d'origine (rune : null). */
+  ecrirePage(k: number, rune: string | null): boolean {
+    const id = this.equipe('grimoire');
+    const avant = this.pagesGrimoire();
+    if (!id || k < 0 || k >= avant.length) return false;
+    if (rune && (!runeDe(rune) || this.runesLibres(rune) < 1)) return false;
+    const suite = this.suiteRunes();
+    const pages = [...(this.etat.songes.pages[id] ?? [null])];
+    // La rune qui y était écrite retourne dans le sac.
+    if (pages[k]) this.etat.inventaire[pages[k]!] = this.a(pages[k]!) + 1;
+    if (rune) this.retirer(rune, 1);
+    pages[k] = rune;
+    this.etat.songes.pages[id] = pages;
+    // Dans le bâton, la nouvelle rune prend la place de l'ancienne.
+    const place = avant[k] ? suite.lastIndexOf(avant[k]) : suite.indexOf(null);
+    const neuve = this.pagesGrimoire()[k];
+    if (place >= 0) suite[place] = neuve;
+    this.etat.songes.runes = suite;
+    this.poserOffertes();
+    this.bus.emit('son', 'bookFlip1');
+    this.changer();
+    return true;
+  }
+  coutPage(): Record<string, number> | null {
+    const n = this.pagesGrimoire().length;
+    return n && n < PAGES_MAX ? COUT_PAGE[n - 1] : null;
+  }
+  ajouterPage(): boolean {
+    const id = this.equipe('grimoire'), cout = this.coutPage();
+    if (!id || !cout || !this.possede(cout)) return false;
+    for (const [r, n] of Object.entries(cout)) this.retirer(r, n);
+    this.etat.songes.pages[id] = [...(this.etat.songes.pages[id] ?? [null]), null];
+    this.bus.emit('son', 'bookFlip1');
+    this.changer();
+    return true;
   }
 
   /** La suite de runes du grimoire, à la taille du bâton, sans rune qu'on ne possède plus. */
@@ -1373,20 +1457,22 @@ export class Jeu {
     const suite: (string | null)[] = [];
     for (let k = 0; k < n; k++) {
       const id = brute[k] ?? null;
-      if (id && runeDe(id) && (comptes[id] ?? 0) < this.a(id)) { comptes[id] = (comptes[id] ?? 0) + 1; suite.push(id); }
+      if (id && runeDe(id) && (comptes[id] ?? 0) < this.a(id) + this.offertes(id)) { comptes[id] = (comptes[id] ?? 0) + 1; suite.push(id); }
       else suite.push(null);
     }
     return suite;
   }
 
   /** Exemplaires d'une rune encore libres (pas déjà dans le bâton). */
-  runesLibres(id: string) { return this.a(id) - this.suiteRunes().filter((x) => x === id).length; }
+  runesLibres(id: string) { return this.a(id) - Math.max(0, this.suiteRunes().filter((x) => x === id).length - this.offertes(id)); }
+  /** Exemplaires qu'on peut encore poser dans le bâton : les libres, et ceux que le grimoire offre. */
+  runesPosables(id: string) { return this.a(id) + this.offertes(id) - this.suiteRunes().filter((x) => x === id).length; }
 
   batonArme() { return this.suiteRunes().some((id) => runeDe(id)?.type === 'sort'); }
 
   /** Pose une rune de la réserve (dans la case donnée, sinon la première libre). Celle qui était là retourne dans la réserve. */
   placerRune(id: string, emplacement?: number) {
-    if (!runeDe(id) || this.runesLibres(id) < 1) return false;
+    if (!runeDe(id) || this.runesPosables(id) < 1) return false;
     const suite = this.suiteRunes();
     const k = emplacement ?? suite.indexOf(null);
     if (k < 0 || k >= suite.length) return false;
@@ -1394,6 +1480,11 @@ export class Jeu {
     this.etat.songes.runes = suite;
     this.changer();
     return true;
+  }
+
+  /** Ce qu'on peut poser dans le bâton : le sac et les runes offertes par le grimoire. */
+  reservePosable(): { id: string; n: number }[] {
+    return tousLesIdsRunes().filter((id) => this.a(id) + this.offertes(id) > 0).map((id) => ({ id, n: this.runesPosables(id) })).filter((x) => x.n > 0);
   }
 
   /** Toutes les runes possédées (rangs compris), avec ce qui en reste hors du bâton. */
@@ -1422,7 +1513,7 @@ export class Jeu {
     let manque = 0;
     for (let i = 0; i < n; i++) {
       const id = p.suite[i] ?? null;
-      if (id && (comptes[id] ?? 0) < this.a(id)) { comptes[id] = (comptes[id] ?? 0) + 1; suite.push(id); }
+      if (id && (comptes[id] ?? 0) < this.a(id) + this.offertes(id)) { comptes[id] = (comptes[id] ?? 0) + 1; suite.push(id); }
       else { if (id) manque++; suite.push(null); }
     }
     manque += p.suite.slice(n).filter(Boolean).length;
@@ -1438,7 +1529,7 @@ export class Jeu {
    */
   etatRune(base: string): { possedees: number; rangs: number[]; recette: Recette | null; ok: boolean; raison: string; source: 'recette' | 'barnabe' } {
     const r = RUNE[base];
-    const rangs = [1, 2, 3].map((k) => this.a(k === 1 ? base : `${base}@${k}`));
+    const rangs = Array.from({ length: RANG_MAX }, (_, k) => this.a(idRang(base, k + 1)));
     const possedees = rangs.reduce((a, b) => a + b, 0);
     const recette = RECETTES.find((x) => x.produit === base) ?? null;
     if (!recette || r.exclusive) {
@@ -1484,29 +1575,39 @@ export class Jeu {
     this.changer();
     return true;
   }
-  /** Fondre trois runes pareilles (libres) en une rune d'un rang plus haut. */
+  /** Fondre trois runes pareilles en une rune d'un rang plus haut (v1.8 : à l'atelier aussi, celles du bâton comptent). */
   peutFondre(id: string): { ok: boolean; raison?: string; cout?: Record<string, number> } {
     const cout = coutFusion(id);
     if (!cout) return { ok: false, raison: 'Rang le plus haut' };
-    if (this.runesLibres(id) < RUNES_PAR_FUSION) return { ok: false, raison: `Il faut ${RUNES_PAR_FUSION} runes libres`, cout };
+    if (this.a(id) < RUNES_PAR_FUSION) return { ok: false, raison: `Il en faut ${RUNES_PAR_FUSION} pareilles`, cout };
     if (!this.possede(cout)) return { ok: false, raison: 'Il manque des éclats ou de la poussière', cout };
     return { ok: true, cout };
   }
   fondreRunes(id: string): string | null {
     const p = this.peutFondre(id);
     if (!p.ok) return null;
+    const produit = produitFusion(id);
+    // Les runes libres d'abord ; s'il en faut du bâton, la nouvelle prend la place de la première.
+    const suite = this.suiteRunes();
+    let prises = Math.max(0, RUNES_PAR_FUSION - this.runesLibres(id)), posee = false;
+    for (let k = 0; k < suite.length && prises > 0; k++) {
+      if (suite[k] !== id) continue;
+      suite[k] = posee ? null : produit;
+      posee = true;
+      prises--;
+    }
     this.retirer(id, RUNES_PAR_FUSION);
     for (const [r, n] of Object.entries(p.cout!)) this.retirer(r, n);
-    const produit = produitFusion(id);
     this.ajouter(produit, 1, 'fabrication');
+    this.etat.songes.runes = suite;
     this.etat.stats.fabriques[`fusion:${baseRune(id)}`] = (this.etat.stats.fabriques[`fusion:${baseRune(id)}`] ?? 0) + 1;
-    this.bus.emit('toast', { texte: `Barnabé fond trois runes : ${runeDe(produit)!.nom} !`, icone: produit, type: 'rare' });
+    this.bus.emit('toast', { texte: `Trois runes n’en font plus qu’une : ${runeDe(produit)!.nom} !`, icone: produit, type: 'rare' });
     this.bus.emit('son', 'flute_4');
     this.changer();
     return produit;
   }
   /** Rang le plus haut atteint pour une rune (pour l'affichage). */
-  rangMaxRune(base: string) { return [3, 2, 1].find((k) => this.a(k === 1 ? base : `${base}@${k}`) > 0) ?? 0; }
+  rangMaxRune(base: string) { return Array.from({ length: RANG_MAX }, (_, k) => RANG_MAX - k).find((k) => this.a(idRang(base, k)) > 0) ?? 0; }
 
   retirerRune(emplacement: number) {
     const suite = this.suiteRunes();
@@ -1663,7 +1764,6 @@ export class Jeu {
       for (const k of EFFETS_EQUIPEMENT) p[k] += e[k] ?? 0;
       for (const [el, v] of Object.entries(e.elements ?? {}) as [Element, number][]) p.elements[el] = (p.elements[el] ?? 0) + v;
       if (e.secondeChance) p.secondeChance = true;
-      if (e.rune) p.runesDepart.push(e.rune);
     }
     const ajouter = (f: EffetEtoile) => {
       for (const k of EFFETS_CHIFFRES) p[k] += f[k] ?? 0;
@@ -1683,7 +1783,7 @@ export class Jeu {
     p.protection = Math.min(60 + (p.pouvoirs.protectionMax ?? 0), p.protection);
     p.esquive = Math.min(45 + (p.pouvoirs.esquiveMax ?? 0), p.esquive);
     // Un bâton sans rune de sort : l'Étincelle vient d'elle-même, le temps de la nuit.
-    if (!this.batonArme() && !p.runesDepart.some((id) => runeDe(id)?.type === 'sort')) p.runesDepart.unshift('rune_etincelle');
+    if (!this.batonArme()) p.runesDepart.unshift('rune_etincelle');
     return p;
   }
 

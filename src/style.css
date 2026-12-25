@@ -1332,3 +1332,45 @@ body.tactile #bouton-amenager, body.placement:not(.amenagement) #bouton-amenager
   .onglets.onglets-succes button { flex: none; }
   #panneau h2 .tout { margin-right: 0; font-size: 12px; }
 }
+
+/* ─── Atelier v1.8 : fusions, enchaînements dessinés, livre et améliorations ─── */
+.at-fusions { background: rgba(255, 224, 138, 0.1); border: 2px solid #ffcf5a; border-radius: 10px; padding: 6px 8px; }
+.at-fusions > b { color: #ffe08a; margin-right: 8px; }
+.at-fusions > small { font-size: 13px; opacity: 0.85; }
+.at-fusions.vide { border-style: dashed; border-color: rgba(255, 207, 90, 0.5); }
+.at-fusions-liste { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; max-height: 116px; overflow-y: auto; padding: 3px; }
+.atelier .at-fusion { display: flex; align-items: center; gap: 5px; padding: 3px 8px 3px 4px; background: #2b2346; color: #f4efff; border: 2px solid #6f58b8; font-size: 13px; text-align: left; }
+.atelier .at-fusion .ic { width: 28px; height: 28px; }
+.atelier .at-fusion i { font-style: normal; opacity: 0.7; }
+.atelier .at-fusion span small { display: block; font-size: 11px; opacity: 0.8; }
+.atelier .at-fusion .at-cout { display: flex; align-items: center; gap: 1px; }
+.atelier .at-fusion .at-cout .ic { width: 18px; height: 18px; }
+.atelier .at-fusion.ok { background: #ffe08a; color: #2b2346; border-color: #fff6dc; animation: fusion-prete 1.4s ease-in-out infinite; }
+.atelier .at-fusion.ok:hover:not(:disabled) { background: #fff0b8; }
+@keyframes fusion-prete { 50% { box-shadow: 0 0 12px #ffcf5a; } }
+.nd-tir, .nd-chaine, .nd-groupe { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+.nd-groupe { border: 1px solid #6cc070; border-radius: 8px; padding: 1px 3px; }
+.nd-sort { display: inline-flex; align-items: center; gap: 2px; }
+.nd-sort .ic { width: 22px; height: 22px; }
+.at-tirs .nd-sort small { opacity: 0.95; }
+.nd-fleche { font-style: normal; font-size: 12px; color: #f0a0dc; }
+.at-tirs { max-height: 240px; }
+.at-livre { background: rgba(0, 0, 0, 0.2); border-radius: 10px; padding: 6px 8px; font-size: 13px; }
+.at-livre label { display: block; color: #c9b6ff; margin-bottom: 3px; }
+.at-livre label b { color: #ffe08a; }
+.at-livre-corps { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.at-livre-corps > div { display: flex; gap: 3px; }
+.at-page { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; background: #2b2346; color: #f4efff; border-radius: 8px; padding: 3px 7px; }
+.at-page i { font-style: normal; opacity: 0.6; }
+.at-page .ic { width: 26px; height: 26px; }
+.at-page .ingr { color: #f4efff; }
+.at-page button { font-size: 12px; padding: 1px 7px; }
+.atelier-bourg .recette.at-amelio { grid-template-columns: 290px 1fr auto; margin: 4px 0; }
+.at-amelio .pips { display: flex; margin: 2px 0; }
+.ouvrir-atelier i.fusion { background: #ffe08a; color: #2b2346; animation: fusion-prete 1.4s ease-in-out infinite; width: auto; padding: 0 5px; border-radius: 6px; }
+.carte-choix .tenues { font-style: normal; font-size: 13px; color: #c9b6ff; }
+.carte-choix .tenues.pret { color: #2b2346; background: #ffe08a; border-radius: 6px; padding: 1px 6px; font-weight: 700; }
+@media (max-width: 760px) { .atelier-bourg .recette.at-amelio { grid-template-columns: 1fr; } }
+.at-amelio .pips { gap: 3px; }
+.at-amelio .pips i { width: 9px; height: 9px; border-radius: 3px; background: #d9c49a; border: 1px solid #8a6a4a; }
+.at-amelio .pips i.on { background: #f0a020; }

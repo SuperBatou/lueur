@@ -70,9 +70,9 @@ function iconeRune(planche: HTMLImageElement, id: string) {
   g.globalAlpha = 0.25; g.fillStyle = couleur; g.fillRect(4, 4, 24, 3); g.globalAlpha = 1;
   g.imageSmoothingEnabled = true;
   g.drawImage(planche, (r.symbole % COLONNES) * 32, Math.floor(r.symbole / COLONNES) * 32, 32, 32, 5, 5, 22, 22);
-  // Rang II ou III : de petites étoiles dorées en bas à droite.
+  // Rang II à V : de petites étoiles dorées en bas à droite.
   for (let k = 0; k < (r.rang ?? 1) - 1; k++) {
-    const x = 25 - k * 7, y = 25;
+    const x = 26 - k * 6.5, y = 26;
     g.fillStyle = '#1b1630'; g.fillRect(x - 3, y - 3, 7, 7);
     g.fillStyle = '#ffd34a'; g.fillRect(x - 2, y, 5, 1); g.fillRect(x, y - 2, 1, 5); g.fillRect(x - 1, y - 1, 3, 3);
   }
