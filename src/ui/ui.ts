@@ -34,6 +34,7 @@ import { APTITUDES, PRIX_OUBLI, SEUILS_PALIER, TALENTS, pratiquePourNiveau } fro
 import { entrees } from '../entrees.ts';
 import { NavigationManette } from './navigation.ts';
 import { Tactile, pleinEcran, pleinEcranPossible, type PreferenceTactile } from './tactile.ts';
+import { FAMILLES_NOTIFS, PileDiscrete, familleNotif } from './affichage.ts';
 import { adapterInvite, adapterTexte, geste, glyphe, nomBouton, touche } from './touches.ts';
 import { SuccesUI } from './succes-ui.ts';
 import { VilleUI, estPanneauVille, type OngletBoutique, type PanneauVille } from './ville-ui.ts';
@@ -159,6 +160,9 @@ export class UI implements Interface {
   private villeUI: VilleUI;
   /** v1.7 : les succès et les défis. */
   private succesUI: SuccesUI;
+  /** Les notifications une par une (au tactile, ou selon les Options). */
+  private pileDiscrete = new PileDiscrete($('#toasts'));
+  private hudRendu = { gauche: '', droite: '' };
 
   constructor(private jeu: Jeu, private son: (cle: string, v?: number) => void) {
     this.ciel = new CielUI(jeu, son);
@@ -179,6 +183,7 @@ export class UI implements Interface {
     this.villeUI = new VilleUI(jeu, son, () => this.rendrePanneau(), (t, i) => this.toast(t, i, 'info'), () => this.panneau);
     this.succesUI = new SuccesUI(jeu, son, () => this.rendrePanneau(), (t, i) => this.toast(t, i, 'rare'));
     window.addEventListener('keydown', (e) => this.surTouche(e));
+    for (const id of ['#hud-gauche', '#hud-droite']) $(id).addEventListener('click', (e) => this.surClicHud(e));
     // La manette dans les panneaux, et les commandes tactiles (cachées dès qu'une fenêtre s'ouvre).
     this.navigation = new NavigationManette(this, this.ciel);
     entrees.navigation = this.navigation;
@@ -189,6 +194,7 @@ export class UI implements Interface {
       $('#menu').dataset.rb = nomBouton('RB');
       this.inviteRendue = '';
       this.invite(this.inviteBrute);
+      this.rendreHud();
       if (this.panneau) this.rendrePanneau();
     });
     // Le menu tactile se referme dès qu'on touche ailleurs.
@@ -438,13 +444,18 @@ export class UI implements Interface {
       : `<div class="jauge" title="Chaque étape de chantier terminée rallume la Lueur du Bourg">
         <label>${ic('eclat')} Lueur du Bourg <b>${pct(j.lueur())}</b></label>${barre(j.lueur(), 'or')}
       </div>`;
-    $('#hud-gauche').innerHTML = `
-      <div class="royaume" style="--c:${roy.couleur}">${echapper(roy.nom)}</div>
+    const reduites = this.jaugesReduites();
+    const replier = this.tactile.actif() || this.jeu.etat.options.jauges !== 'auto'; // en haut : plus bas, le joystick prendrait l'appui
+    const gauche = reduites ? `
+      <button class="hud-mini jauges-mini" data-hud="jauges-tout" style="--c:${roy.couleur}" title="Afficher les jauges">
+        <span>${ic('eclat')}<b>${j.a('eclat')}</b></span><span>${ic('souffle')}<b>${Math.floor(e.souffle)}</b></span>${avecSous ? `<span>${ic('sou')}<b>${j.a('sou')}</b></span>` : ''}${effets}<i>▾</i></button>` : `
+      <${replier ? 'button data-hud="jauges-reduit" title="Réduire les jauges"' : 'div'} class="royaume" style="--c:${roy.couleur}">${echapper(roy.nom)}${replier ? ' <i>▴</i></button>' : '</div>'}
       ${jaugeLueur}
       <div class="jauge" title="Le souffle sert à apaiser les créatures. Il se régénère tout seul.">
         <label>${ic('souffle')} Souffle <b>${Math.floor(e.souffle)} / ${j.souffleMax()}</b></label>${barre(e.souffle / j.souffleMax(), 'bleu')}
       </div>
       <div class="ligne${avecSous ? ' deux' : ''}">${ic('eclat')} <b>${j.a('eclat')}</b> <span class="hud-mot">éclats</span>${avecSous ? ` · ${ic('sou')} <b>${j.a('sou')}</b> <span class="hud-mot">sous</span>` : ''} ${effets}</div>`;
+    if (gauche !== this.hudRendu.gauche) { this.hudRendu.gauche = gauche; $('#hud-gauche').innerHTML = gauche; }
 
     const q = j.principale();
     const p = j.progresPrincipale();
@@ -470,10 +481,28 @@ export class UI implements Interface {
       }).join('');
       return `<div class="carte-hud recette-hud ${ok ? 'pret' : ''}"><h4>${ic(r.produit)} <span>${echapper(r.nom ?? RESSOURCE[r.produit].nom)}${this.dejaEnSac(r.produit)}</span>${ok ? ' <small>prête !</small>' : ''}</h4><ul>${lignes}</ul></div>`;
     }).join('');
-    $('#hud-droite').innerHTML = `
-      ${q ? `<div class="carte-hud"><h4>${ic('quete')} ${echapper(q.titre)}</h4><p>${echapper(q.objectif)}</p>${this.detailHabitant(q.condition) || barre(p.fait / p.total, 'vert')}</div>` : ''}
-      ${carteVille}${epinglees}${recettes}${this.succesUI.hud()}
-      <div class="carte-hud"><h4>${ic('serie')} Quêtes du jour <span class="flamme" title="Flamme du Foyer : jours d’affilée">${e.serie.jours} j</span></h4><ul>${quetes}</ul></div>`;
+    const suivi = this.suiviQuetes();
+    const commandes = this.tactile.actif() || suivi !== 'tout';
+    // Réduit, on ne garde que la quête principale (à défaut, celle de Port-Fanal) ; le reste est compté sous un bouton.
+    const succesSuivis = this.succesUI.hud();
+    const carteJour = `<div class="carte-hud"><h4>${ic('serie')} Quêtes du jour <span class="flamme" title="Flamme du Foyer : jours d’affilée">${e.serie.jours} j</span></h4><ul>${quetes}</ul></div>`;
+    const chevron = commandes ? '<i class="chevron">▴</i>' : '';
+    const pli = commandes ? ' pliable" data-hud="reduit' : '';
+    const carteMira = q ? `<div class="carte-hud${pli}"><h4>${ic('quete')} ${echapper(q.titre)}${chevron}</h4><p>${echapper(q.objectif)}</p>${this.detailHabitant(q.condition) || barre(p.fait / p.total, 'vert')}</div>` : '';
+    const principale = carteMira || carteVille;
+    const autres = `${carteMira ? carteVille : ''}${epinglees}${recettes}${succesSuivis}${carteJour}`;
+    const nbAutres = autres.split('class="carte-hud').length - 1;
+    const prets = autres.split(/class="(?:carte-hud [\w -]*|suivi )?pret"/).length - 1;
+    const marque = prets ? ` <b class="prets" title="Prêt à rendre ou à réclamer">${prets} !</b>` : '';
+    const suite = suivi === 'tout'
+      ? '<button class="hud-mini" data-hud="principale">Moins <i>▴</i></button>'
+      : `<button class="hud-mini" data-hud="tout">${nbAutres} autre${nbAutres > 1 ? 's' : ''}${marque} <i>▾</i></button>`;
+    const compte = q ? p : qv ? pv : null;
+    const droite = !commandes ? `${principale}${autres}`
+      : suivi === 'reduit' ? `<button class="hud-mini" data-hud="${principale ? 'principale' : 'tout'}" title="Afficher la quête">${ic('quete')}<b>${compte ? `${compte.fait}/${compte.total}` : 'Quêtes'}</b>${marque} <i>▾</i></button>`
+        : `${principale}${suite}${suivi === 'tout' ? autres : ''}`;
+    if (droite !== this.hudRendu.droite) { this.hudRendu.droite = droite; $('#hud-droite').innerHTML = droite; }
+    $('#hud-droite').classList.toggle('deplie', commandes && suivi === 'tout');
     // La pastille du menu : combien de récompenses de succès et de défis attendent.
     const bouton = document.querySelector('#menu [data-panneau="succes"]');
     const n = j.succes.aReclamer();
@@ -482,11 +511,43 @@ export class UI implements Interface {
     if (pastille) { if (n) pastille.textContent = n > 99 ? '99+' : `${n}`; else pastille.remove(); }
   }
 
+  /** « auto » : au tactile, la quête principale seule et les jauges sur une ligne ; à l'ordinateur, tout. */
+  private suiviQuetes() {
+    const o = this.jeu.etat.options.suiviQuetes;
+    return o === 'auto' ? (this.tactile.actif() ? 'principale' : 'tout') : o;
+  }
+  private jaugesReduites() {
+    const o = this.jeu.etat.options.jauges;
+    return o === 'auto' ? this.tactile.actif() : o === 'reduit';
+  }
+  private notifsDiscretes() {
+    const o = this.jeu.etat.options.notifications;
+    return o === 'auto' ? this.tactile.actif() : o === 'discretes';
+  }
+  /** Replier ou déplier le HUD d'un appui ; le choix est gardé dans les Options. */
+  private surClicHud(e: Event) {
+    const quoi = (e.target as HTMLElement).closest<HTMLElement>('[data-hud]')?.dataset.hud;
+    if (!quoi) return;
+    const o = this.jeu.etat.options;
+    if (quoi === 'jauges-tout' || quoi === 'jauges-reduit') o.jauges = quoi === 'jauges-tout' ? 'tout' : 'reduit';
+    else o.suiviQuetes = quoi as typeof o.suiviQuetes;
+    this.jeu.sauvegarder();
+    this.son('bip_1', 0.3);
+    this.rendreHud();
+  }
+
   private toast(texte: string, icone?: string, type = 'info') {
+    // Une famille coupée se tait, sauf la réponse à un achat ou une récompense prise dans un panneau ouvert.
+    const famille = familleNotif(type);
+    if (famille && this.jeu.etat.options.notifsMasquees.includes(famille) && !(this.panneau && type === 'rare')) return;
+    if (this.tactile.actif()) texte = texte.replace(/ \(touche [A-Z]\)/g, '');
     const el = document.createElement('div');
     el.className = `toast ${type}`;
     el.innerHTML = `${icone ? ic(icone) : ''}<span>${echapper(texte)}</span>`;
     const pile = $('#toasts');
+    const discret = this.notifsDiscretes();
+    pile.classList.toggle('discret', discret);
+    if (discret) { this.pileDiscrete.ajouter(el, type === 'info'); return; }
     pile.prepend(el);
     while (pile.children.length > 5) pile.lastElementChild!.remove();
     setTimeout(() => el.classList.add('part'), 4800);
@@ -660,7 +721,7 @@ export class UI implements Interface {
     else {
       if (l.length >= RECETTES_EPINGLEES_MAX) l.shift();
       l.push(id);
-      this.toast(`Épinglée : ${RECETTE[id].nom ?? RESSOURCE[RECETTE[id].produit].nom}. Ses ingrédients restent affichés à l’écran.`, RECETTE[id].produit);
+      this.toast(`Épinglée : ${RECETTE[id].nom ?? RESSOURCE[RECETTE[id].produit].nom}. ${this.suiviQuetes() === 'tout' ? 'Ses ingrédients restent affichés à l’écran' : 'Ses ingrédients sont avec les autres quêtes, à droite de l’écran'}.`, RECETTE[id].produit);
     }
     this.jeu.sauvegarder();
     this.rafraichir();
@@ -1622,11 +1683,21 @@ export class UI implements Interface {
 
   private panneauOptions() {
     const o = this.jeu.etat.options;
+    const choix = (cle: string, actuel: string, valeurs: [string, string][]) =>
+      valeurs.map(([id, nom]) => `<button data-action="affichage" data-cle="${cle}" data-id="${id}" class="${actuel === id ? 'actif' : ''}">${nom}</button>`).join('');
     return `<h2>${ic('options')} Options</h2><div class="contenu">
       <label class="option">Musique <input type="range" min="0" max="1" step="0.05" value="${o.musique}" data-option="musique"></label>
       <label class="option">Sons <input type="range" min="0" max="1" step="0.05" value="${o.sons}" data-option="sons"></label>
       <label class="option">Distance de la caméra <input type="range" min="0" max="${NIVEAUX_ZOOM.length - 1}" step="1" value="${Math.max(0, NIVEAUX_ZOOM.findIndex((n) => n.valeur === (o.zoom ?? 1)))}" data-option="zoom"><b class="valeur-zoom">${NIVEAUX_ZOOM.find((n) => n.valeur === (o.zoom ?? 1))?.nom ?? 'Normale'}</b></label>
       <p class="petit">Éloigne ou rapproche la vue du jeu (dans le Bourg, les royaumes, les Mines et les Songes). L’interface garde sa taille.</p>
+      <h3>Affichage</h3>
+      <div class="choix-tactile">Notifications :${choix('notifications', o.notifications, [['auto', 'Auto'], ['discretes', 'Discrètes'], ['completes', 'Complètes']])}</div>
+      <p class="petit">Discrètes : une seule à la fois, petite, en haut de l’écran. Auto : discrètes sur téléphone et tablette, complètes à l’ordinateur.</p>
+      <div class="choix-tactile">Me prévenir pour :${FAMILLES_NOTIFS.map((f) => { const oui = !o.notifsMasquees.includes(f.id); return `<button data-action="famille-notif" data-id="${f.id}" class="${oui ? 'actif' : ''}" aria-pressed="${oui}">${oui ? '✓' : '✗'} ${f.nom}</button>`; }).join('')}</div>
+      <p class="petit">Touche une famille pour la couper. Tout reste noté dans le Codex, les Quêtes et les Succès, et les réponses à tes gestes s’affichent toujours.</p>
+      <div class="choix-tactile">Quêtes à l’écran :${choix('suiviQuetes', o.suiviQuetes, [['auto', 'Auto'], ['tout', 'Toutes'], ['principale', 'Principale seule'], ['reduit', 'Réduites']])}</div>
+      <div class="choix-tactile">Jauges à l’écran :${choix('jauges', o.jauges, [['auto', 'Auto'], ['tout', 'Complètes'], ['reduit', 'Réduites']])}</div>
+      <p class="petit">Auto : réduit sur téléphone et tablette, complet à l’ordinateur. Pendant le jeu, touche une carte réduite pour l’ouvrir ou la refermer.</p>
       <h3>Aide</h3>
       <div class="choix-tactile">Flèche vers l’habitant de la quête :${[true, false].map((x) => `<button data-action="fleche-quete" data-id="${x ? 'oui' : 'non'}" class="${(o.flecheQuete !== false) === x ? 'actif' : ''}">${x ? 'Affichée' : 'Masquée'}</button>`).join('')}</div>
       <p class="petit">Quand ta quête te demande d’aller voir quelqu’un, une petite flèche au bord de l’écran montre où il se trouve.</p>
@@ -1682,6 +1753,21 @@ export class UI implements Interface {
       case 'ameliorer-peche': if (j.ameliorer(id as AmeliorationId)) this.toast('Papy Nénuphar règle ton matériel. Croâ !', 'canne_bois', 'info'); break;
       case 'reclamer-pecheur': { const mot = j.reclamerPecheur(this.eauPeche); if (mot) this.dialogue(EAUX[this.eauPeche].pecheur.nom, mot); break; }
       case 'fleche-quete': j.etat.options.flecheQuete = id === 'oui'; j.sauvegarder(); this.son('bip_1', 0.4); this.rendrePanneau(); break;
+      case 'affichage': {
+        const o = j.etat.options;
+        if (b.dataset.cle === 'notifications') { o.notifications = id as typeof o.notifications; this.pileDiscrete.vider(); }
+        else if (b.dataset.cle === 'suiviQuetes') o.suiviQuetes = id as typeof o.suiviQuetes;
+        else o.jauges = id as typeof o.jauges;
+        j.sauvegarder(); this.son('bip_1', 0.4); this.rafraichir();
+        break;
+      }
+      case 'famille-notif': {
+        const o = j.etat.options;
+        o.notifsMasquees = o.notifsMasquees.includes(id) ? o.notifsMasquees.filter((x) => x !== id) : [...o.notifsMasquees, id];
+        this.pileDiscrete.vider();
+        j.sauvegarder(); this.son('bip_1', 0.4); this.rendrePanneau();
+        break;
+      }
       case 'petales': j.etat.options.petales = id === 'oui'; j.sauvegarder(); this.son('bip_1', 0.4); this.rendrePanneau(); break;
       case 'heros': j.etat.options.heros = id as HerosId; j.sauvegarder(); j.bus.emit('heros'); this.son('bip_1', 0.4); this.rendrePanneau(); break;
       case 'boire': j.boire(id); break;
