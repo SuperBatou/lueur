@@ -55,6 +55,9 @@ export interface EtatSonges {
   equipe: Record<Emplacement, string | null>;
   constellation: string[];                   // étoiles allumées (src/data/constellation.ts), sans l'Étoile du Bourg
   depense: Record<string, number>;           // ce qu'ont coûté les étoiles allumées : rendu tel quel quand on éteint le ciel
+  rangs: Record<string, number>;             // v1.8 : rang des étoiles mineures renforcées (2 ou 3 ; absent = 1)
+  depenseVoies: Record<string, Record<string, number>>; // la part de « depense » de chaque Voie, rendue quand on la quitte
+  acquises: string[];                        // étoiles allumées avant la v1.8, à l'ancien prix : elles se rallument gratuitement
   savoirs: Record<string, number>;           // pages de savoir -> date
   stats: { songes: number; ombres: number; victoires: number; majeures: number; meilleurTemps: number; meilleurNiveau: number };
   parSonge: Partial<Record<SongeId, RecordSonge>>;
@@ -104,6 +107,14 @@ export interface EtatSecrets {
   musique?: string;                  // air choisi sur la Boîte à musique
 }
 export const secretsVides = (): EtatSecrets => ({ trouves: {}, indices: [], marques: {}, jours: {}, repos: [], annonce: false, maree: 0 });
+
+/** Ce qui s'affiche par-dessus le jeu. « auto » : discret et réduit au tactile, complet à l'ordinateur (src/ui/affichage.ts). */
+export interface OptionsAffichage {
+  notifications: 'auto' | 'discretes' | 'completes';
+  notifsMasquees: string[];                                // familles de notifications coupées
+  suiviQuetes: 'auto' | 'tout' | 'principale' | 'reduit';  // les cartes de droite
+  jauges: 'auto' | 'tout' | 'reduit';                      // les jauges de gauche
+}
 
 export interface Etat {
   version: number;
@@ -172,7 +183,7 @@ export interface Etat {
   repose: { jour: string; fin: number };
   /** Les secrets (v1.7, src/data/secrets.ts) : trouvés (date), énigmes éclaircies par la Théière, compteurs, usages du jour… */
   secrets: EtatSecrets;
-  options: { musique: number; sons: number; zoom: number; heros: HerosId; vitesseSonge: VitesseSonge; flecheQuete: boolean; petales: boolean }; // petales : pétales sous les pas (Le Chœur du Bois) ; flecheQuete : flèche vers l'habitant de la quête ; zoom : multiplicateur de la vue du jeu (0,5 à 1,5) ; vitesseSonge : accéléré des Songes
+  options: { musique: number; sons: number; zoom: number; heros: HerosId; vitesseSonge: VitesseSonge; flecheQuete: boolean; petales: boolean } & OptionsAffichage; // petales : pétales sous les pas (Le Chœur du Bois) ; flecheQuete : flèche vers l'habitant de la quête ; zoom : multiplicateur de la vue du jeu (0,5 à 1,5) ; vitesseSonge : accéléré des Songes
   /** Port-Fanal (v1.6) : la grille des Ateliers, la Boutique et sa réserve, le Bazar et le courrier. */
   usine: EtatUsine;
   boutique: EtatBoutique;
@@ -224,7 +235,7 @@ export function etatInitial(): Etat {
     songes: {
       equipe: { baton: null, chapeau: null, tenue: null, bottes: null, amulette: null, grimoire: null },
       constellation: [],
-      depense: {},
+      depense: {}, rangs: {}, depenseVoies: {}, acquises: [],
       savoirs: {},
       runes: [], suites: {}, presets: [null, null, null, null], veille: {},
       stats: { songes: 0, ombres: 0, victoires: 0, majeures: 0, meilleurTemps: 0, meilleurNiveau: 0 },
@@ -246,7 +257,7 @@ export function etatInitial(): Etat {
     deplaces: {},
     repose: { jour: '', fin: 0 },
     secrets: secretsVides(),
-    options: { musique: 0.4, sons: 0.7, zoom: 1, heros: 'lapin', vitesseSonge: 1, flecheQuete: true, petales: true },
+    options: { musique: 0.4, sons: 0.7, zoom: 1, heros: 'lapin', vitesseSonge: 1, flecheQuete: true, petales: true, notifications: 'auto', notifsMasquees: [], suiviQuetes: 'auto', jauges: 'auto' },
     usine: usineVide(),
     boutique: boutiqueVide(),
     ville: villeVide(),
@@ -304,6 +315,11 @@ export function chargerEtat(): Etat | null {
     if ((lu.version ?? 1) < 7) {
       const p = Math.min(lu.principale ?? 0, IDS_PRINCIPALES_V6.length);
       if (p > 0) lu.principale = QUETES_PRINCIPALES.findIndex((q) => q.id === IDS_PRINCIPALES_V6[p - 1]) + 1;
+    }
+    // v1.8 : le ciel s'agrandit et ses prix changent. Les étoiles déjà allumées restent acquises pour toujours.
+    if (lu.songes && !lu.songes.acquises) {
+      lu.songes.acquises = [...(lu.songes.constellation ?? [])];
+      lu.songes.depense = {};
     }
     // Les champs ajoutés plus tard reprennent leur valeur par défaut.
     const etat = { ...etatInitial(), ...lu, version: VERSION_SAUVEGARDE } as Etat;
