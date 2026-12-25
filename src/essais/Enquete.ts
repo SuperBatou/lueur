@@ -166,7 +166,7 @@ export class Enquete extends Essai {
     if (this.vient('c')) { this.carnet(); return; }
     this.huile -= (this.violet ? ENQUETE.violet : ENQUETE.or) * dt;
     this.noir = Math.max(0, this.noir - dt);
-    if (this.huile <= 0) { this.terminer('La lanterne s’éteint', 'Lune te guide jusqu’à la sortie.'); return; }
+    if (this.huile <= 0) { this.terminer('La lanterne s’éteint', 'Tu retrouves la sortie à tâtons.'); return; }
     for (const o of this.objets) {
       if (o.genre === 'simple') continue;
       const l = this.eclaire(o.x, o.y - 6) && (o.genre === 'violet') === this.violet;

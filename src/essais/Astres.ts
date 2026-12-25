@@ -307,7 +307,7 @@ export class Astres extends Essai {
     this.astres = this.astres.filter((a) => { if (a.y < bas) return true; a.o.forEach((o) => o.destroy()); return false; });
     this.butins = this.butins.filter((b) => { if (b.pris) return false; if (b.y < bas) return true; b.s.destroy(); return false; });
   }
-  protected quitter() { this.scene.resume(); this.bilan('Tu redescends', 'Astor t’attendait en bas.'); }
+  protected quitter() { this.scene.resume(); this.bilan('Tu redescends', 'Tu gardes tout ce que tu as ramené.'); }
   private bilan(t: string, x: string) { this.finir(t, x, [['Altitude', `${this.altitude} m`], ['Constellations', String(this.constellations)], ['La plus belle', `${this.plusBelle} étoiles`]], this.altitude); }
 
   private tracer(g: Phaser.GameObjects.Graphics, l: { x: number; y: number }[], coul: number, alpha: number) {
