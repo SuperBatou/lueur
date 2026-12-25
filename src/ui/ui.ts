@@ -8,7 +8,7 @@ import { HEROS, HEROS_PAR_ID, type HerosId } from '../data/heros.ts';
 import type { Interface } from '../contexte.ts';
 import { CHANTIER } from '../data/chantiers.ts';
 import { CREATURES, RELIQUES, ROYAUME, ROYAUMES } from '../data/monde.ts';
-import { CHARME_MAX_EXEMPLAIRES, MEUBLE, PALIERS_CHARME } from '../data/meubles.ts';
+import { CHARME_MAX_EXEMPLAIRES, MEUBLE, PALIERS_CHARME, songeDeLaPierre } from '../data/meubles.ts';
 import { EPINGLES_MAX, PNJ, PNJS, QUETE_SECONDAIRE, QUETES_SECONDAIRES } from '../data/pnj.ts';
 import { EMPLACEMENTS, EQUIPEMENTS, NOM_EMPLACEMENT, OMBRE, SAVOIR, SAVOIRS, SONGE, SONGES, type SongeId } from '../data/songes.ts';
 import * as ABYSSE from '../data/abysse.ts';
@@ -616,14 +616,17 @@ export class UI implements Interface {
     let extra = '';
     const m = MEUBLE[id];
     if (m) {
-      const poses = j.etat.meubles.filter((x) => x.id === id).length;
+      const poses = j.meublesPoses(id);
+      const aOffrir = songeDeLaPierre(id);
       const usage = m.usage?.type === 'repos' ? 'Utile : rend tout le souffle, une fois par heure.'
         : m.usage?.type === 'avis' ? 'Utile : change une quête du jour, une fois par jour.'
         : m.usage?.type === 'songes' ? 'Utile : la porte des Songes.'
         : m.usage?.type === 'production' ? `Utile : produit ${RESSOURCE[m.usage.ressource].nom.toLowerCase()} toutes les ${m.usage.heures} h.`
         : m.usage?.type === 'secret' ? 'Trouvaille secrète.' : 'Décoration.';
-      extra = `<p class="petit">${echapper(usage)} Charme +${m.charme} (${CHARME_MAX_EXEMPLAIRES} exemplaires comptent au plus). Déjà posés : ${poses}.</p>`;
-      action = j.etat.royaume === 'bourg'
+      extra = aOffrir ? `<p class="petit">Charme +${m.charme} pour ta Pierre des songes.</p>`
+        : `<p class="petit">${echapper(usage)} Charme +${m.charme} (${CHARME_MAX_EXEMPLAIRES} exemplaires comptent au plus). Déjà posés : ${poses}.</p>`;
+      action = aOffrir ? `<p class="petit"><b>Garde-la dans ton sac et touche ta Pierre des songes</b>${j.pierreDesSonges() ? ', dans le Bourg' : ' (il faut d’abord la poser dans le Bourg)'} : elle la boit, grandit et change de forme.</p>`
+        : j.etat.royaume === 'bourg'
         ? `<button class="grand" data-action="poser" data-id="${id}">Poser ici</button><small class="aide">${entrees.mode === 'manette' ? `Ensuite : ${glyphe('A')} pour poser devant toi, ${glyphe('B')} pour annuler. Près d’un meuble posé, ${glyphe('Y')} le range.`
           : entrees.mode === 'tactile' ? 'Ensuite : touche une case pour viser, puis « Poser » (ou touche-la encore). « Annuler » pour renoncer. Près d’un meuble posé, « Ranger » le range.'
           : 'Ensuite : clic ou E pour poser, clic droit ou Échap pour annuler. Près d’un meuble posé, R le range.'}</small>`
@@ -973,7 +976,7 @@ export class UI implements Interface {
         <div><b>${pct(j.lueur())}</b>Lueur du Bourg</div><div><b>${e.stats.recoltes}</b>récoltes</div>
         <div><b>${fab}</b>fabrications</div><div><b>${e.stats.apaisees}</b>créatures apaisées</div>
         <div><b>${e.stats.contributions}</b>objets déposés</div><div><b>${e.serie.record}</b>jours de flamme (record)</div>
-        <div><b>${j.charme()}</b>charme du Bourg</div><div><b>${e.meubles.length}</b>meubles posés</div><div><b>${e.songes.stats.songes}</b>songes</div><div><b>${e.songes.stats.ombres}</b>Ombres dissipées</div>
+        <div><b>${j.charme()}</b>charme du Bourg</div><div><b>${j.meublesPoses()}</b>meubles posés</div><div><b>${e.songes.stats.songes}</b>songes</div><div><b>${e.songes.stats.ombres}</b>Ombres dissipées</div>
         <div><b>${Object.keys(e.decouvert).length}</b>entrées du Codex</div><div><b>${PASSAGES.filter((p) => j.passageOuvert(p.id)).length} / ${PASSAGES.length}</b>lieux secrets</div><div><b>${e.royaumesOuverts.length} / ${ROYAUMES.length}</b>royaumes ouverts</div>
       </div></div>`;
   }
@@ -1182,7 +1185,7 @@ export class UI implements Interface {
     const e = j.etat;
     const st = e.songes.stats;
     const ouverts = j.songesOuverts();
-    const intro = `<p class="desc">La nuit, les rêves du Bourg se peuplent d’Ombres. Touche une Pierre des songes pour y entrer : ton bâton runique tire tout seul,
+    const intro = `<p class="desc">La nuit, les rêves du Bourg se peuplent d’Ombres. Touche ta Pierre des songes pour y entrer : ton bâton runique tire tout seul,
       tu gagnes une rune ou un renfort à chaque niveau, et tu rapportes de la poussière de songe, des larmes d’ombre et des savoirs. Tu ne perds jamais rien.</p>`;
     if (!ouverts.length && !j.a('pierre_songes')) {
       return `<h2>${ic('songes')} Les Songes</h2><div class="contenu">${intro}
@@ -1195,8 +1198,8 @@ export class UI implements Interface {
       const ouvert = ouverts.includes(s.id);
       const recette = RECETTES.find((r) => r.produit === s.pierre);
       const connue = !recette?.savoir || !!e.songes.savoirs[recette.savoir];
-      const etat = ouvert ? '<span class="etat-songe ok">Pierre posée dans le Bourg</span>'
-        : j.a(s.pierre) ? `<span class="etat-songe">${echapper(RESSOURCE[s.pierre].nom)} dans ton sac : pose-la</span>`
+      const etat = ouvert ? '<span class="etat-songe ok">Éveillé dans ta Pierre</span>'
+        : j.a(s.pierre) ? `<span class="etat-songe">${echapper(RESSOURCE[s.pierre].nom)} dans ton sac : ${songeDeLaPierre(s.pierre) ? 'touche ta Pierre pour l’offrir' : 'pose-la'}</span>`
         : connue ? `<span class="etat-songe">Fabrique la ${echapper(RESSOURCE[s.pierre].nom)} à l’Autel</span>`
         : `<span class="etat-songe">Vaincs ${echapper(art(OMBRE[SONGES[i - 1]?.boss ?? s.boss].nom))} pour trouver la pierre</span>`;
       const rec = e.songes.parSonge[s.id];
@@ -1205,7 +1208,7 @@ export class UI implements Interface {
         ? (e.abysse.record ? `<small>Record : profondeur ${e.abysse.record} · ${e.abysse.descentes} descente${e.abysse.descentes > 1 ? 's' : ''}</small>` : '<small>Jamais visité</small>')
         : rec ? `<small>${rec.victoires} victoire${rec.victoires > 1 ? 's' : ''} · ${rec.tentatives} nuit${rec.tentatives > 1 ? 's' : ''} · record ${mmss(rec.meilleurTemps)}</small>` : '<small>Jamais visité</small>';
       return `<button class="carte-songe ${s.id === choisi.id ? 'choisi' : ''} ${ouvert ? '' : 'ferme'}" data-action="choisir-songe" data-id="${s.id}" title="${echapper(s.accroche)}">
-        <b>${echapper(s.nom)}</b><span class="etoiles-diff">${'★'.repeat(s.difficulte)}${'☆'.repeat(Math.max(0, 5 - s.difficulte))}</span>
+        <img class="pierre-songe ${ouvert || connue ? '' : 'mystere'}" src="${urlIcone(s.pierre)}" alt=""><b>${echapper(s.nom)}</b><span class="etoiles-diff">${'★'.repeat(s.difficulte)}${'☆'.repeat(Math.max(0, 5 - s.difficulte))}</span>
         <small>${echapper(s.accroche)}</small><small>${sansFond ? `Profondeurs sans fin · un gardien toutes les ${ABYSSE.PALIER_GARDIEN} · des Échos à chaque descente` : `Boss : ${echapper(OMBRE[s.boss].nom)} à ${mmss(s.tempsBoss)} · butin ×${s.butin}`}</small>${record}${etat}</button>`;
     }).join('');
     const prof = j.profilSonge();
@@ -1230,14 +1233,16 @@ export class UI implements Interface {
     const partir = this.presPierre
       ? (ouverts.includes(choisi.id)
         ? `<button class="grand" data-action="entrer-songe">Entrer dans ${echapper(art(choisi.nom))}</button>`
-        : `<p class="petit">Pour entrer dans ${echapper(art(choisi.nom))}, pose d’abord sa ${echapper(RESSOURCE[choisi.pierre].nom)} dans le Bourg.</p>`)
-      : `<p class="petit">${ouverts.length ? 'Touche une de tes Pierres des songes, dans le Bourg, pour partir.' : 'Pose ta Pierre des songes dans le Bourg (Sac → Meubles).'}</p>`;
+        : `<p class="petit">Pour entrer dans ${echapper(art(choisi.nom))}, offre d’abord sa ${echapper(RESSOURCE[choisi.pierre].nom)} à ta Pierre des songes.</p>`)
+      : `<p class="petit">${ouverts.length ? 'Touche ta Pierre des songes, dans le Bourg, pour partir.' : 'Pose ta Pierre des songes dans le Bourg (Sac → Meubles).'}</p>`;
     const allumees = e.songes.constellation.length, voies = j.voiesSuivies();
     const ciel = j.lunettePosee()
       ? `<div class="resume-ciel"><span><b>${allumees}</b> étoiles allumées${voies.length ? ` · ${voies.map((v) => echapper(v.nom)).join(', ')}` : ` sur ${NB_ETOILES_LIBRES}`}</span><span>${ic('poussiere_songe')} ${j.a('poussiere_songe')}</span><button data-action="ouvrir-ciel">Regarder le ciel</button></div>`
       : `<p class="petit">La Constellation se lit à la Lunette des songes. ${e.songes.savoirs.eveil ? 'Fabrique-la à la Forge (verre, cuivre, planches, poussière de songe), puis pose-la dans le Bourg.' : `Termine un premier songe : le savoir « ${echapper(SAVOIR.eveil.titre)} » t’apprendra à la fabriquer.`}</p>`;
+    const eveil = j.eveilPierre();
+    const pierre = `<div class="eveil-pierre"><img src="${urlIcone(`pierre_eveil:${eveil}`)}" alt=""><span><b>Ta Pierre des songes</b><small>${eveil === 1 ? 'Elle vient de naître' : `Éveil ${eveil}`} · ${eveil < SONGES.length ? 'offre-lui la pierre d’un autre songe et elle change de forme' : 'sa dernière forme'}</small></span></div>`;
     return `<h2>${ic('songes')} Les Songes</h2><div class="contenu songes">
-      ${intro}
+      ${intro}${pierre}
       <h3>Les songes</h3><div class="songes-liste">${cartes}</div>${choisi.id === ABYSSE.SONGE_SANS_FOND ? this.blocSansFond() : this.blocVeille(choisi.id)}${partir}
       <h3>Équipement des arcanes</h3><div class="emplacements">${emplacements}</div>${resume}
       <h3>La Constellation</h3>${ciel}

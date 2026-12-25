@@ -44,6 +44,9 @@ export class Boot extends Phaser.Scene {
     this.load.spritesheet('abeille', A + 'sprout/abeille.png', { frameWidth: 16, frameHeight: 16 });
     this.load.image('ruche', A + 'sprout/ruche.png');
     this.load.image('arche', A + 'sprout/arche.png');
+    // Un portail par royaume et les six éveils de la Pierre des songes (tools/portes.py).
+    this.load.spritesheet('portails', A + 'portes/portails.png', { frameWidth: 48, frameHeight: 56 });
+    this.load.spritesheet('pierre_songes', A + 'portes/pierre.png', { frameWidth: 48, frameHeight: 64 });
     this.load.spritesheet('clotures', A + 'sprout/clotures.png', { frameWidth: 16, frameHeight: 16 });
     for (const s of ['coffre_chene', 'coffre_cerisier', 'coffre_bouleau', 'coffre_argent']) this.load.spritesheet(s, `${A}sprout/${s}.png`, { frameWidth: 32, frameHeight: 32 });
     for (const s of ['brumes_arbres', 'toiles', 'steles', 'bois_champignons', 'bougies']) this.load.image(s, `${A}sprout/${s}.png`);

@@ -87,9 +87,9 @@ async function charger(url: string) {
   return im;
 }
 
-export async function preparerIcones(urlPlanche: string, urlRetro: string, urlMeubles: string, urlOcean: string, urlMeublesAube: string, urlVille: string, urlTrophees: string, urlSecrets: string) {
-  const [shikashi, retro, meubles, ocean, aube, ville, trophees, secrets] = await Promise.all([
-    charger(urlPlanche), charger(urlRetro), charger(urlMeubles), charger(urlOcean), charger(urlMeublesAube), charger(urlVille), charger(urlTrophees), charger(urlSecrets),
+export async function preparerIcones(urlPlanche: string, urlRetro: string, urlMeubles: string, urlOcean: string, urlMeublesAube: string, urlVille: string, urlTrophees: string, urlSecrets: string, urlPierres: string, urlEveils: string) {
+  const [shikashi, retro, meubles, ocean, aube, ville, trophees, secrets, pierres, eveils] = await Promise.all([
+    charger(urlPlanche), charger(urlRetro), charger(urlMeubles), charger(urlOcean), charger(urlMeublesAube), charger(urlVille), charger(urlTrophees), charger(urlSecrets), charger(urlPierres), charger(urlEveils),
   ]);
   const S = (index: number): [HTMLImageElement, number, number, number] =>
     [shikashi, (index % COLONNES) * 32, Math.floor(index / COLONNES) * 32, 32];
@@ -97,7 +97,7 @@ export async function preparerIcones(urlPlanche: string, urlRetro: string, urlMe
     if (r.categorie === 'rune' && runeDe(r.id)) { ICONES.set(r.id, iconeRune(shikashi, r.id)); continue; }
     // Port-Fanal (v1.6) : sa planche passe avant tout le reste, sans recoloriage (les icônes sont déjà dans leur couleur).
     if (r.ville !== undefined) { ICONES.set(r.id, decouper([ville, (r.ville % COLONNES) * 32, Math.floor(r.ville / COLONNES) * 32, 32])); continue; }
-    const source: [HTMLImageElement, number, number, number] = r.meuble !== undefined ? (r.meuble >= 300 ? [secrets, (r.meuble - 300) * 32, 0, 32] : r.meuble >= 200 ? [trophees, (r.meuble - 200) * 32, 0, 32] : r.meuble >= 100 ? [aube, (r.meuble - 100) * 32, 0, 32] : [meubles, r.meuble * 32, 0, 32])
+    const source: [HTMLImageElement, number, number, number] = r.meuble !== undefined ? (r.meuble >= 400 ? [pierres, (r.meuble - 400) * 32, 0, 32] : r.meuble >= 300 ? [secrets, (r.meuble - 300) * 32, 0, 32] : r.meuble >= 200 ? [trophees, (r.meuble - 200) * 32, 0, 32] : r.meuble >= 100 ? [aube, (r.meuble - 100) * 32, 0, 32] : [meubles, r.meuble * 32, 0, 32])
       : r.ocean ? [ocean, r.ocean[1] * 16, r.ocean[0] * 16, 16]
       : r.retro ? [retro, r.retro[1] * 16, r.retro[0] * 16, 16] : S(r.icone);
     ICONES.set(r.id, decouper(source, r.recolor));
@@ -120,6 +120,7 @@ export async function preparerIcones(urlPlanche: string, urlRetro: string, urlMe
   ICONES.set('inspiration', decouper(S(63)));
   ICONES.set('options', decouper(S(38)));
   ICONES.set('songes', decouper(S(212)));
+  for (let n = 1; n <= 6; n++) ICONES.set(`pierre_eveil:${n}`, decouper([eveils, (n - 1) * 32, 0, 32]));
   ICONES.set('meuble', decouper([meubles, 3 * 32, 0, 32]));
   for (const s of ICONES_SORTS) ICONES.set(`sort:${s.id}`, decouper(S(s.icone), s.couleur ? { couleur: s.couleur, force: 0.7 } : undefined));
   ICONES.set('nuit:lune', decouper(S(346)));

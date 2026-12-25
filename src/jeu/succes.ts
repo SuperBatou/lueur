@@ -121,7 +121,7 @@ export class Succes {
       case 'flamme': return e.serie.record;
       case 'charme': return j.charme();
       case 'confort': return j.confort();
-      case 'meubles': return e.meubles.length;
+      case 'meubles': return e.meubles.length + e.songes.pierres.length; // les pierres offertes à la Pierre des songes comptent toujours
       case 'codex': return Object.keys(e.decouvert).filter((id) => RESSOURCE[id]).length;
       case 'reliques': case 'ex_reliques': return RELIQUES.filter((r) => e.decouvert[r.id]).length;
       case 'secrets': return j.secrets.nombre();
