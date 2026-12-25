@@ -4,7 +4,7 @@
 import type { RoyaumeId } from '../data/types.ts';
 import { aleatoire, hacher } from '../jeu/outils.ts';
 import type { Carte } from './carte.ts';
-import type { PlanGaleries } from './plan-galeries.ts';
+import { trancheDe, type PlanGaleries } from './plan-galeries.ts';
 
 export interface Case { tx: number; ty: number }
 
@@ -90,21 +90,16 @@ export function cachettes(c: Carte, royaume: RoyaumeId, graine: number): Cachett
   }
 }
 
-/** Premier palier des Mines : une case du mur du fond, au ras du sol, loin des filons et des échelles. */
+/** Premier palier des Mines : une case du mur du fond, au ras du sol, loin des filons et des échelles. Il change de place à chaque descente. */
 export function murCreux(plan: PlanGaleries, graine: number): Case | null {
-  const { l, roche, echelles, objets, decors, etages } = plan;
-  const libres: Case[] = [];
-  etages.forEach((e, k) => {
-    if (!k) return; // pas à l'entrée : il faut descendre un peu
-    for (let tx = e.x0 + 2; tx < e.x1 - 6; tx++) {
-      const ty = e.sol - 1;
-      let ok = true;
-      for (let x = tx - 1; x <= tx + 1 && ok; x++) {
-        ok = !roche[ty * l + x] && !roche[(ty - 1) * l + x] && !!roche[(ty + 1) * l + x] && !echelles.has(ty * l + x)
-          && ![...objets, ...decors].some((o) => o.tx === x && Math.abs(o.ty - ty) <= 2);
-      }
-      if (ok) libres.push({ tx, ty });
+  const { l, roche, echelles, sols, etages } = plan;
+  const encombres = [...plan.objets, ...plan.decors, ...plan.trappes, ...plan.eboulis, ...plan.tresors, plan.entree, plan.monteCharge, plan.sortie, ...etages];
+  const libres = sols.filter(({ tx, ty }) => {
+    if (trancheDe(ty) === 0) return false; // pas à l'entrée : il faut descendre un peu
+    for (let x = tx - 1; x <= tx + 1; x++) {
+      if (roche[ty * l + x] || roche[(ty - 1) * l + x] || !roche[(ty + 1) * l + x] || echelles.has(ty * l + x)) return false;
     }
+    return !encombres.some((o) => Math.abs(o.tx - tx) <= 1 && Math.abs(o.ty - ty) <= 2);
   });
   return libres.length ? aleatoire(hacher(`${graine}:secret:mur:${l}`)).choix(libres) : null;
 }

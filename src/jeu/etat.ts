@@ -124,6 +124,16 @@ export interface OptionsAffichage {
   jauges: 'auto' | 'tout' | 'reduit';                      // les jauges de gauche
 }
 
+/** La descente en cours dans les Mines : une mine neuve à chaque départ du Bourg, figée jusqu'à la remontée. */
+export interface Descente {
+  graine: number;
+  riche: number;                      // palier aux filons abondants, le jour du départ
+  etendu: boolean;                    // la Lueur était rallumée au départ
+  bonus: number;                      // filons en plus (0.1 = +10 %)
+  boucle: number;                     // galeries inexplorées franchies au-delà du trentième étage
+  butin: Record<string, number>;      // ce qu'on a tiré de la roche depuis le départ
+}
+
 export interface Etat {
   version: number;
   graine: number;
@@ -139,7 +149,7 @@ export interface Etat {
   royaume: RoyaumeId;
   position: { x: number; y: number } | null;
   /** Mines Profondes : palier le plus profond atteint, et palier où l'on se trouve (src/data/mines.ts). */
-  mines?: { atteint: number; actuel: number };
+  mines?: { atteint: number; actuel: number; descente?: Descente };
   harmonie: Partial<Record<RoyaumeId, number>>;
   harmoniePaliers: Record<string, true>;
   souffle: number;

@@ -177,9 +177,9 @@ const MASCULINS = new Set(['brasero', 'marteau', 'filet', 'bâton', 'grappin', '
 export const unDe = (nom: string) => `${MASCULINS.has(minuscule(nom).split(' ')[0]) ? 'un' : 'une'} ${minuscule(nom)}`;
 
 /** Invite d'un gisement : verbe et coups, temps de repousse, ou l'outil qui manque. */
-export function libelleGisement(g: Gisement, cle: string): string {
+export function libelleGisement(g: Gisement, cle: string): string | null {
   const jeu = ctx.jeu;
-  if (jeu.estEpuise(cle)) return `${g.nom} — repousse dans ${Math.ceil((jeu.etat.epuises[cle] - Date.now()) / 1000)} s`;
+  if (jeu.estEpuise(cle)) return g.royaume === 'mines' ? null : `${g.nom} — repousse dans ${Math.ceil((jeu.etat.epuises[cle] - Date.now()) / 1000)} s`;
   const manque = jeu.outilManquant(g);
   if (manque) return `${g.nom} — il te faut ${unDe(manque.nom)}`;
   const fait = jeu.etat.coupsEnCours[cle] ?? 0;

@@ -132,7 +132,7 @@ export const SECRETS: Secret[] = [
   {
     id: 'mur_creux', nom: 'Le mur creux', royaume: 'mines',
     enigme: 'Dans les premières galeries, un mur a une fêlure et sonne comme un tambour.',
-    indice: 'Aux étages 1 à 5 des Mines, cherche un mur fissuré et frappe trois fois.',
+    indice: 'Aux étages 1 à 5 des Mines, cherche un mur fissuré et frappe trois fois. Il n’est jamais deux fois au même endroit.',
     recit: 'La cloison s’effondre. Derrière, un tabouret, une tasse encore tiède, et une lampe qui n’a jamais cessé de brûler.',
     recompense: 'lampe_oubliee', effet: '+5 % de récolte double au minage.',
     effets: [{ type: 'double', metier: 'minage', v: 0.05 }],
