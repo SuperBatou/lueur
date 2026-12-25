@@ -17,6 +17,7 @@ import { bruitages, type IdBruitage } from '../son/sfx.ts';
 import { orchestre } from '../son/musique.ts';
 import type { ChoixSonge } from '../ui/songe-ui.ts';
 import { Baguette, type CoupRune } from './baguette.ts';
+import { TalentsSonge } from './talents-songe.ts';
 import { construireSalle } from './salles.ts';
 import { jouerFx } from './fx.ts';
 import { EMPLACEMENTS_SONGE_MAX, RANG_MAX, RUNES, baseRune, idRang, rangRune, runeDe, type Element } from '../data/runes.ts';
@@ -133,6 +134,7 @@ export class Songe extends Phaser.Scene {
   private victoire = false;
   private prochainHud = 0;
   private baguette!: Baguette;
+  private talents!: TalentsSonge;
   private veille = 0;
   private emplacementsSonge = 0;     // emplacements ajoutés au bâton pendant cette nuit
   private degatsEncaisses = 0;
@@ -183,7 +185,7 @@ export class Songe extends Phaser.Scene {
       ennemis: () => this.ennemis,
       blesser: (e, degats, coup) => this.blesser(e as Ennemi, degats, coup.recul ?? 0, true, coup),
       soigner: (pv) => { this.pv = Math.min(this.pvMax, this.pv + pv); },
-      bonusDegats: (el) => this.bonusDegats(el),
+      bonusDegats: (el) => this.bonusDegats(el) * this.talents.forceTir(),
       facteurDelai: () => Math.max(0.3, 1 - (this.profil.recharge + this.profil.rythme + (this.passifs.get('sablier') ?? 0) * 4 + (this.passifs.get('celerite') ?? 0) * 8) / 100) * (1 - Math.min(0.5, this.nuit.cadence)) * (this.descente ? this.bonusAb.delai : 1),
       facteurZone: () => this.facteurZone(),
       bonusMana: () => (1 + (this.passifs.get('puits') ?? 0) * 0.2 + this.profil.mana / 100 + this.nuit.mana) * (this.descente ? this.bonusAb.mana : 1),
@@ -194,6 +196,7 @@ export class Songe extends Phaser.Scene {
       forceRune: (id) => (this.descente ? forceRune(ctx.jeu.niveauRuneAbysse(id)) : 1),
       coutRune: (id) => (this.descente ? coutManaRune(ctx.jeu.niveauRuneAbysse(id)) : 1),
       resonance: () => this.profil.resonance,
+      catalyse: () => (this.profil.pouvoirs.catalyse ?? 0) / 100,
       bruit: (id, x, y) => this.bruit(id, x, y),
     }, ctx.jeu.statsBaton(), ctx.jeu.suiteRunes());
     this.pvMax = this.pv = Math.round(this.profil.pv * (this.descente ? this.bonusAb.pv : 1)) + this.baguette.bonus.pv;
@@ -229,6 +232,16 @@ export class Songe extends Phaser.Scene {
       scale: { start: 0.05, end: 0 }, alpha: { start: 0.6, end: 0 }, speedY: { min: -12, max: -3 }, speedX: { min: -5, max: 5 },
       tint: th.lumieres, blendMode: Phaser.BlendModes.ADD,
     }).setDepth(50000);
+    this.talents = new TalentsSonge({
+      scene: this, pouvoirs: this.profil.pouvoirs, pvProfil: this.profil.pv, epines: this.profil.epines,
+      tms: () => this.tms, joueur: () => this.joueur, pv: () => this.pv, pvMax: () => this.pvMax, niveau: () => this.niveau,
+      ennemis: () => this.ennemis,
+      blesser: (e, degats, coup) => this.blesser(e as Ennemi, degats, coup.recul ?? 0, true, coup),
+      soigner: (pv) => { if (!this.sansRepit) this.pv = Math.min(this.pvMax, this.pv + pv); },
+      bonusDegats: (el) => this.bonusDegats(el), facteurZone: () => this.facteurZone(), tirs: () => this.baguette.tirs,
+      attirerLumiere: () => { for (const r of this.ramassables) if (r.type === 'xp' && !r.attire) { r.attire = true; this.tweens.killTweensOf(r.img); } },
+    });
+    if (!this.descente?.report) this.cadeauxDuCiel();
     this.particules = this.add.particles(0, 0, 'halo_doux', {
       emitting: false, lifespan: 420, speed: { min: 20, max: 70 }, scale: { start: 0.12, end: 0 }, alpha: { start: 0.9, end: 0 },
       tint: [...th.lumieres, 0xffffff], blendMode: Phaser.BlendModes.ADD,
@@ -364,9 +377,19 @@ export class Songe extends Phaser.Scene {
     o.y = Phaser.Math.Clamp(o.y, z.y, z.bottom);
   }
 
+  /** Étoiles « don » et « sacoche » : des passifs et des runes de songe au réveil. */
+  private cadeauxDuCiel() {
+    const p = this.profil.pouvoirs;
+    const libres = Phaser.Utils.Array.Shuffle(PASSIFS.filter((x) => !this.passifs.has(x.id)));
+    for (const x of libres.slice(0, Math.min((p.don ?? 0), this.profil.passifsMax))) this.appliquer({ type: 'passif', id: x.id, niveau: 1 });
+    const communes = RUNES.filter((r) => r.rarete < 3);
+    for (let n = 0; n < (p.sacoche ?? 0); n++) this.recevoirRune(Phaser.Utils.Array.GetRandom(communes).id, false);
+  }
+
   // ─── Réglages issus du profil et des passifs ────────────────────────
   private bonusDegats(element?: Element) {
-    return 1 + (this.profil.degats + (this.passifs.get('prisme') ?? 0) * 10 + (element ? this.profil.elements[element] ?? 0 : 0)) / 100;
+    return Math.max(0.1, 1 + (this.profil.degats + (this.passifs.get('prisme') ?? 0) * 10 + (element ? this.profil.elements[element] ?? 0 : 0)) / 100)
+      * (this.descente ? this.bonusAb.degats : 1);
   }
   private facteurZone() { return Math.max(0.5, 1 + this.profil.zone / 100); }
   private vitesse() { return VITESSE_BASE * Math.max(0.4, 1 + (this.profil.vitesse + this.profil.course * 1.5 + (this.passifs.get('bottes') ?? 0) * 10) / 100); }
@@ -452,6 +475,7 @@ export class Songe extends Phaser.Scene {
     this.majBoss();
     this.deplacerEnnemis(dt);
     this.baguette.maj(dt);
+    this.talents.maj(dt);
     this.deplacerEclats(dt);
     this.ramasser(dt);
     this.toucherJoueur();
@@ -480,16 +504,18 @@ export class Songe extends Phaser.Scene {
     // L'Élan (Course niveau 5) : une ruée sur Maj, un court instant intouchable.
     if (this.profil.course >= NIVEAU_ELAN && (t.SHIFT.isDown || entrees.tenu('elan')) && this.tms >= this.elan.pret) {
       const d = vx || vy ? new Phaser.Math.Vector2(vx, vy).normalize() : this.dir.clone();
-      this.elan = { pret: this.tms + dureeRecharge(this.profil.course), fin: this.tms + 160, vx: d.x, vy: d.y };
+      this.elan = { pret: this.tms + this.talents.rechargeElan(dureeRecharge(this.profil.course)), fin: this.tms + 160, vx: d.x, vy: d.y };
       this.invulnerable = Math.max(this.invulnerable, this.tms + 260);
       this.particules.explode(6, this.joueur.x, this.joueur.y - 4);
       this.bruit('elan');
+      this.talents.elan();
     }
     if (this.tms < this.elan.fin) {
       const d = 420 * dt / 1000;
       this.joueur.x += this.elan.vx * d;
       this.joueur.y += this.elan.vy * d;
       this.joueur.setAlpha(0.6);
+      this.talents.enElan();
     } else if (this.joueur.alpha < 1 && this.tms >= this.invulnerable) this.joueur.setAlpha(1);
     if (vx || vy) {
       const v = new Phaser.Math.Vector2(vx, vy).normalize();
@@ -819,9 +845,11 @@ export class Songe extends Phaser.Scene {
       else if (e.def.faible?.includes(element)) degats *= 1.6;
       if (e.armure > 0 && !coup?.brulure && !((e.fragile ?? 0) > this.tms)) degats = Math.max(degats * 0.2, degats - e.armure);
     }
+    if (duLapin) degats *= this.talents.force(e);
     const critique = duLapin && Math.random() * 100 < this.profil.critique + (coup?.critique ?? 0);
     if (critique) this.bruit('critique', e.s.x, e.s.y);
-    e.pv -= critique ? degats * 2 : degats;
+    e.pv -= critique ? degats * this.talents.multCritique() : degats;
+    if (duLapin) this.talents.frappe(e, degats, coup);
     e.flash = this.tms + 90;
     e.s.setTint(critique ? 0xffe08a : coup?.brulure ? 0xffb070 : 0xff9a9a);
     if (recul && !e.def.boss && !e.def.majeure) {
@@ -836,6 +864,7 @@ export class Songe extends Phaser.Scene {
     e.mort = true;
     this.ombresDissipees++;
     this.baguette.ombreDissipee();
+    if (!this.victoire) this.talents.dissipee(e);
     this.particules.explode(e.def.boss ? 40 : e.def.majeure ? 16 : 6, e.s.x, e.s.y - 6);
     const s = e.s;
     this.tweens.add({ targets: s, alpha: 0, scaleY: 0.2, duration: 220, onComplete: () => s.destroy() });
@@ -867,7 +896,7 @@ export class Songe extends Phaser.Scene {
     }
     if (e.def.majeure) {
       this.majeuresDissipees++;
-      this.lacher('objet', x, y, this.songe.difficulte >= 3 ? 2 : 1, 'larme_ombre');
+      this.lacher('objet', x, y, (this.songe.difficulte >= 3 ? 2 : 1) + (Math.random() * 100 < (this.profil.pouvoirs.larmes ?? 0) ? 1 : 0), 'larme_ombre');
       if (this.songe.difficulte >= 2 || Math.random() < 0.5 || this.veille > 0) this.lacher('objet', x - 4, y - 6, 1 + (this.veille >= 5 ? 1 : 0), 'eclat_runique');
       this.lacher('objet', x + 6, y + 4, 5 * poussiere, 'poussiere_songe');
       if (this.profil.moisson) {
@@ -879,6 +908,7 @@ export class Songe extends Phaser.Scene {
     }
     const soin = this.profil.soin <= -100 ? 0 : 0.012 * chance * (1 + this.profil.soin / 100);
     if (Math.random() < 0.06 * chance) this.lacher('objet', x + 4, y, poussiere, 'poussiere_songe');
+    else if (Math.random() * 100 < (this.profil.pouvoirs.dorees ?? 0)) this.lacher('objet', x + 4, y, 2 * poussiere, 'poussiere_songe');
     else if (Math.random() < soin && !this.sansRepit) this.lacher('soin', x, y, 20);
   }
 
@@ -961,17 +991,19 @@ export class Songe extends Phaser.Scene {
       this.particules.explode(6, jx, jy - 4);
       this.tweens.add({ targets: this.joueur, alpha: 0.4, duration: 90, yoyo: true, repeat: 1 });
       this.bruit('esquive');
+      this.talents.esquive();
       return;
     }
     this.dernierCoup = this.tms;
     if (this.egide > 0 && this.tms >= this.egide) {
-      this.egide = this.tms + 20000;
+      this.egide = this.tms + Math.max(4000, 20000 - 1000 * (this.profil.pouvoirs.egideRapide ?? 0));
       this.particules.explode(10, jx, jy - 4);
       this.bruit('egide');
       return;
     }
-    this.pv -= degats * (1 - this.profil.protection / 100);
-    this.degatsEncaisses += degats * (1 - this.profil.protection / 100);
+    const recu = degats * (1 - this.profil.protection / 100);
+    this.degatsEncaisses += recu;
+    this.pv -= this.talents.absorber(recu);
     this.joueur.setTint(0xff8080);
     this.time.delayedCall(140, () => this.joueur.clearTint());
     this.cameras.main.shake(90, 0.003);

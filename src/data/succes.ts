@@ -114,7 +114,7 @@ const NUITS: SerieSucces[] = [
   ...SONGES.filter((k) => k.id !== 'sans_fond').map((k) => s('songes', `boss:${k.id}`, k.nom, k.pierre, 'Vaincre son boss', [1, 5, 20, 50, 100])),
   s('songes', 'veilles', 'Sans fermer l’œil', 'pierre_insomnie', 'Cumuler les Veilles vaincues, tous songes réunis', [3, 10, 20, 35, 50]),
   s('songes', 'poussiere', 'Marchand de sable', 'poussiere_songe', 'Gagner de la poussière de songe (hors succès)', [250, 2_500, 10_000, 50_000, 250_000]),
-  s('songes', 'constellation', 'Allumeur d’étoiles', 'lunette_songes', 'Allumer des étoiles de la Constellation', [5, 25, 75, 140, 204]),
+  s('songes', 'constellation', 'Allumeur d’étoiles', 'lunette_songes', 'Allumer des étoiles de la Constellation', [5, 25, 75, 140, 204, 280]),
   s('songes', 'tirs', 'Bâton brûlant', 'aptitude:concentration', 'Lancer des sorts', [500, 5_000, 50_000, 250_000, 1_000_000]),
   s('songes', 'encaisse', 'Dur à cuire', 'aptitude:vitalite', 'Encaisser des dégâts', [250, 2_500, 15_000, 75_000, 300_000]),
   s('songes', 'runes', 'Graveur de runes', 'rune_etincelle', 'Posséder ou avoir eu des runes différentes', [5, 20, 40, 60, 73]),
