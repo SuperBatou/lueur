@@ -123,6 +123,11 @@ export const CHAMPIONS: Champion[] = [
   { id: 'blinde', nom: 'blindé', teinte: 0x9fb8ff, pv: 5, vitesse: 0.95, echelle: 1.4, bouclier: 8 },
 ];
 
+// ─── La Fureur : la nuit répond à la force du joueur ─────────────────────
+/** Quand les Ombres fondent en moins de `vite` secondes, la Fureur monte ; quand elles tiennent plus de `lent`, elle retombe.
+ *  Chaque point : PV des Ombres × `pv`, dégâts et nombre un peu plus hauts, mais lunes et chance aussi. Pas dans le Songe sans fond. */
+export const FUREUR = { debut: 45, toutes: 4000, vite: 6, lent: 13, pv: 1.12, degats: 0.04, densite: 0.03, lunes: 0.03, chance: 0.02 };
+
 // ─── Les événements ──────────────────────────────────────────────────────
 export type EvenementId = 'voleur' | 'etoiles' | 'ruee' | 'veilleuse' | 'eclipse' | 'chasse' | 'marchand';
 export interface Evenement { id: EvenementId; nom: string; but: string; duree: number; icone: number }

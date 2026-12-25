@@ -51,8 +51,8 @@ export class NuitUI {
   }
   cacher() { this.racine.classList.add('cache'); this.oublierClavier(); }
 
-  maj(e: { joueur: { x: number; y: number }; points: PointCarte[]; lunes: number; prix: number; objets: [ObjetNuitId, number][] }) {
-    const bourse = `${ic('nuit:lune')}<b>${e.lunes}</b><small class="${e.lunes >= e.prix ? 'assez' : ''}">coffre ${e.prix}</small>`;
+  maj(e: { joueur: { x: number; y: number }; points: PointCarte[]; lunes: number; prix: number; fureur: number; objets: [ObjetNuitId, number][] }) {
+    const bourse = `${ic('nuit:lune')}<b>${e.lunes}</b><small class="${e.lunes >= e.prix ? 'assez' : ''}">coffre ${e.prix}</small>${e.fureur ? `<em title="La nuit s’endurcit quand tu vas trop vite pour elle. Ses coffres aussi s’enrichissent.">Fureur ${e.fureur}</em>` : ''}`;
     if (bourse !== this.memo.bourse) this.bourse.innerHTML = this.memo.bourse = bourse;
     const objets = e.objets.map(([id, n]) => `<span title="${OBJET_NUIT[id].nom} : ${OBJET_NUIT[id].desc}" style="--r:${COULEUR_RARETE[OBJET_NUIT[id].rarete]}">${ic(`nuit:${id}`)}${n > 1 ? `<i>${n}</i>` : ''}</span>`).join('');
     if (objets !== this.memo.objets) this.objets.innerHTML = this.memo.objets = objets;

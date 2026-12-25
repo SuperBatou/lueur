@@ -618,7 +618,7 @@ export class Songe extends Phaser.Scene {
     const vague = this.songe.vagues.find((v) => sec >= v.de && sec < v.a);
     if (vague && this.tms >= this.prochaineVague) {
       this.prochaineVague = this.tms + vague.cadence;
-      const lot = Math.max(1, Math.round(vague.lot * this.songe.densite * (1 + this.veille * 0.06) * (1 + this.vie.regle.densite)));
+      const lot = Math.max(1, Math.round(vague.lot * this.songe.densite * (1 + this.veille * 0.06) * this.vie.densite()));
       const vivants = this.ennemis.length;
       for (let n = 0; n < lot && vivants + n < MAX_OMBRES; n++) this.creerEnnemi(OMBRE[Phaser.Utils.Array.GetRandom(vague.ombres)], sec);
     }
