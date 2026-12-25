@@ -11,7 +11,8 @@ import { CREATURES, GISEMENTS, RELIQUES, ROYAUME, ROYAUMES } from '../data/monde
 import { OUTIL_DU_METIER, OUTILS, outilDe } from '../data/outils.ts';
 import { PASSAGE, obscuriteDe } from '../data/passages.ts';
 import { PALIERS_MINES, etagesDuPalier, palierDeLEtage } from '../data/mines.ts';
-import { CHARME_MAX_EXEMPLAIRES, MEUBLE, PALIERS_CHARME } from '../data/meubles.ts';
+import { CHARME_MAX_EXEMPLAIRES, MEUBLE, PALIERS_CHARME, PIERRE_DES_SONGES, songeDeLaPierre } from '../data/meubles.ts';
+import { charmeDesEveils, eveilDe } from './pierre.ts';
 import { EPINGLES_MAX, PNJ, QUETES_SECONDAIRES, type ObjectifSecondaire, type QueteSecondaire } from '../data/pnj.ts';
 import {
   EMPLACEMENTS, EQUIPEMENTS, OMBRES_PAR_XP_ARCANES, PASSIFS_MAX, POUSSIERE_PAR_MINUTE, POUSSIERE_VICTOIRE, SAVOIR, SAVOIRS, SONGE, SONGES,
@@ -758,7 +759,7 @@ export class Jeu {
    */
   dejaPossede(produit: string): string | null {
     const r = RESSOURCE[produit];
-    if (!r || !OBJETS_UNIQUES.has(r.categorie)) return null;
+    if (!r || !this.objetUnique(produit)) return null;
     if (this.a(produit) > 0) return produit;
     if (r.outil) {
       const mieux = RESSOURCES.find((x) => x.outil?.type === r.outil!.type && x.outil.palier > r.outil!.palier && this.a(x.id) > 0);
@@ -772,8 +773,8 @@ export class Jeu {
     return ROYAUMES.some((k) => k.ouverture?.type === 'objet' && k.ouverture.objet === cle && this.etat.royaumesOuverts.includes(k.id));
   }
 
-  /** Outils, lampes, clés, équipement des Songes : un seul exemplaire sert. */
-  objetUnique(id: string) { return OBJETS_UNIQUES.has(RESSOURCE[id]?.categorie); }
+  /** Outils, lampes, clés, équipement des Songes, pierres à offrir : un seul exemplaire sert. */
+  objetUnique(id: string) { return OBJETS_UNIQUES.has(RESSOURCE[id]?.categorie) || !!songeDeLaPierre(id); }
 
   /** Une recette dont l'atelier est restauré et le savoir appris (son niveau de métier peut encore manquer). */
   recetteConnue(r: Recette) { return this.etat.stations.includes(r.station) && (!r.savoir || !!this.etat.songes.savoirs[r.savoir]); }
@@ -781,6 +782,8 @@ export class Jeu {
   /** `sansIngredients` : ne regarde que l'atelier, le savoir et le niveau (le sac est jugé ailleurs, voir fabrication.ts). */
   etatRecette(r: Recette, sansIngredients = false): { ok: boolean; raison?: string; deja?: boolean } {
     if (RESSOURCE[r.produit]?.categorie === 'cle' && this.portailDejaOuvert(r.produit)) return { ok: false, deja: true, raison: 'Portail déjà ouvert' };
+    const songe = songeDeLaPierre(r.produit);
+    if (songe && this.etat.songes.pierres.includes(songe)) return { ok: false, deja: true, raison: 'Déjà offerte à ta Pierre des songes' };
     const deja = this.dejaPossede(r.produit);
     if (deja) return { ok: false, deja: true, raison: deja === r.produit ? 'Déjà dans ton sac' : `Tu as mieux : ${RESSOURCE[deja].nom}` };
     if (!this.etat.stations.includes(r.station)) return { ok: false, raison: `Restaure ${STATIONS[r.station].lieu}` };
@@ -916,6 +919,12 @@ export class Jeu {
     this.bus.emit('royaume', id);
   }
 
+  /** Le joueur sait-il où mène ce portail ? Il est ouvert, ou sa clé est déjà passée entre ses mains. */
+  portailConnu(id: RoyaumeId): boolean {
+    const c = ROYAUME[id].ouverture;
+    return this.etat.royaumesOuverts.includes(id) || (c?.type === 'objet' && this.aEu(c.objet) > 0);
+  }
+
   /** Tente d'ouvrir le portail d'un royaume (consomme sa clé). */
   ouvrirPortail(id: RoyaumeId): { ok: boolean; message: string } {
     const roy = ROYAUME[id];
@@ -930,7 +939,8 @@ export class Jeu {
       this.ouvrirRoyaume(id);
       return { ok: true, message: '' };
     }
-    if (c?.type === 'objet') return { ok: false, message: `Ce portail est éteint. Il lui faut la ${RESSOURCE[c.objet].nom}.` };
+    // Pas de spoil : la clé porte le nom du royaume, on ne la nomme que si le joueur l'a déjà eue.
+    if (c?.type === 'objet') return { ok: false, message: this.portailConnu(id) ? `Ce portail est éteint. Il lui faut la ${RESSOURCE[c.objet].nom}.` : 'Ce portail dort encore. Sa clé se forge à l’Autel des portails.' };
     if (c?.type === 'chantier') return { ok: false, message: `Ce portail est éteint. Termine l’étape ${c.etape} : ${CHANTIER[c.chantier].nom}.` };
     return { ok: false, message: 'Ce portail est éteint.' };
   }
@@ -962,7 +972,7 @@ export class Jeu {
   charme(): number {
     const compte: Record<string, number> = {};
     for (const m of this.etat.meubles) if (!m.lieu) compte[m.id] = (compte[m.id] ?? 0) + 1;
-    return Object.entries(compte).reduce((s, [id, n]) => s + (MEUBLE[id]?.charme ?? 0) * Math.min(n, CHARME_MAX_EXEMPLAIRES), 0);
+    return Object.entries(compte).reduce((s, [id, n]) => s + (MEUBLE[id]?.charme ?? 0) * Math.min(n, CHARME_MAX_EXEMPLAIRES), compte[PIERRE_DES_SONGES] ? charmeDesEveils(this.etat) : 0);
   }
 
   /** Palier de Charme atteint (-1 : aucun). Les bonus suivent le charme actuel. */
@@ -984,10 +994,32 @@ export class Jeu {
   }
 
   pierreDesSonges() { return this.songesOuverts().length > 0; }
+  /** Une Pierre des songes dans le Bourg : c'est elle qui porte le charme des éveils (sinon, celle de la maison). */
+  private pierreDehors() { return this.etat.meubles.some((m) => m.id === PIERRE_DES_SONGES && !m.lieu); }
+  /** La forme de la Pierre des songes, de 1 à 6. */
+  eveilPierre() { return eveilDe(this.etat); }
+  /** Les pierres du sac que la Pierre des songes attend, dans l'ordre des songes. */
+  pierresAOffrir() { return SONGES.filter((s) => songeDeLaPierre(s.pierre) && this.a(s.pierre) > 0 && !this.etat.songes.pierres.includes(s.id)); }
+  /** Offre à la Pierre la première pierre qui l'attend dans le sac : un songe de plus s'ouvre, elle change de forme. */
+  offrirPierre(): SongeId | null {
+    const s = this.pierresAOffrir()[0];
+    if (!s || !this.pierreDesSonges()) return null;
+    this.retirer(s.pierre, 1);
+    this.etat.songes.pierres.push(s.id);
+    this.etat.songes.choisi = s.id;
+    if (this.pierreDehors()) this.annoncerCharme(); else this.annoncerConfort();
+    this.changer();
+    return s.id;
+  }
+  /** Meubles posés (d'une sorte, ou tous). Une pierre offerte à la Pierre des songes compte comme posée. */
+  meublesPoses(id?: string): number {
+    const offertes = this.etat.songes.pierres.filter((s) => !id || SONGE[s].pierre === id).length;
+    return this.etat.meubles.filter((m) => !id || m.id === id).length + offertes;
+  }
 
   poserMeuble(id: string, tx: number, ty: number, lieu?: 'maison'): boolean {
     const def = MEUBLE[id];
-    if (!def || this.a(id) < 1 || this.etat.royaume !== 'bourg') return false;
+    if (!def || songeDeLaPierre(id) || this.a(id) < 1 || this.etat.royaume !== 'bourg') return false;
     this.retirer(id, 1);
     this.etat.meubles.push({ id, tx, ty, ...(lieu ? { lieu } : {}), ...(def.usage?.type === 'production' ? { depuis: Date.now() } : {}) });
     if (lieu) this.annoncerConfort(); else this.annoncerCharme();
@@ -1079,7 +1111,7 @@ export class Jeu {
   confort(): number {
     const compte: Record<string, number> = {};
     for (const m of this.etat.meubles) if (m.lieu === 'maison') compte[m.id] = (compte[m.id] ?? 0) + 1;
-    return Object.entries(compte).reduce((s, [id, n]) => s + (MEUBLE[id]?.charme ?? 0) * Math.min(n, CHARME_MAX_EXEMPLAIRES), 0);
+    return Object.entries(compte).reduce((s, [id, n]) => s + (MEUBLE[id]?.charme ?? 0) * Math.min(n, CHARME_MAX_EXEMPLAIRES), compte[PIERRE_DES_SONGES] && !this.pierreDehors() ? charmeDesEveils(this.etat) : 0);
   }
 
   palierConfort(): number {
@@ -1648,9 +1680,10 @@ export class Jeu {
     this.changer();
   }
 
-  /** Songes dont la pierre est posée dans le Bourg. */
+  /** Songes ouverts : le Jardin dès que la Pierre des songes est posée, puis ceux qu'on y a éveillés. */
   songesOuverts(): SongeId[] {
-    return SONGES.filter((s) => this.etat.meubles.some((m) => m.id === s.pierre)).map((s) => s.id);
+    if (!this.etat.meubles.some((m) => m.id === PIERRE_DES_SONGES)) return [];
+    return SONGES.filter((s) => s.pierre === PIERRE_DES_SONGES || this.etat.songes.pierres.includes(s.id)).map((s) => s.id);
   }
 
   // ─── La Constellation ───────────────────────────────────────────────
@@ -2151,7 +2184,7 @@ export class Jeu {
       }
       case 'recolter': case 'fabriquer': case 'apaiser': case 'songe':
         return borne(e.secondaires[q.id]?.progres ?? 0, o.n);
-      case 'meuble': return borne(e.meubles.filter((m) => !o.meuble || m.id === o.meuble).length, o.n);
+      case 'meuble': return borne(this.meublesPoses(o.meuble), o.n);
       case 'charme': return borne(this.charme(), o.n);
       case 'codex': return borne(RESSOURCES.filter((r) => r.categorie !== 'relique' && e.decouvert[r.id]).length, o.n);
       case 'relique': return borne(RELIQUES.filter((r) => e.decouvert[r.id]).length, o.n);
@@ -2326,7 +2359,7 @@ export class Jeu {
       }
       case 'passage': return { fait: this.passageOuvert(c.passage) ? 1 : 0, total: 1 };
       case 'meuble': {
-        const n = this.etat.meubles.filter((m) => !c.meuble || m.id === c.meuble).length;
+        const n = this.meublesPoses(c.meuble);
         return { fait: Math.min(c.n, n), total: c.n };
       }
       case 'songe': return { fait: Math.min(c.n, this.etat.songes.stats.songes), total: c.n };

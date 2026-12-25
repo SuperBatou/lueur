@@ -336,7 +336,7 @@ export class CarnetUI {
   private fiche(id: string): string {
     const j = this.jeu, r = this.recette(id), res = RESSOURCE[id];
     const retour = this.retours.length ? `<button class="retour-r" data-action="carnet-retour">← ${echapper(this.nom(this.retours[this.retours.length - 1]))}</button>` : '';
-    const poses = res.categorie === 'meuble' ? j.etat.meubles.filter((x) => x.id === id).length : 0;
+    const poses = res.categorie === 'meuble' ? j.meublesPoses(id) : 0;
     const fab = this.fabriques(id);
     const tete = `${retour}<div class="fiche-tete">${this.icone(id, 'grande')}<div><h3>${echapper(this.nom(id))}</h3>
       <small>Tu en as <b>${j.a(id)}</b>${poses ? ` · ${poses} posé${s(poses)}` : ''}${r ? ` · ${fab ? `fabriqué ${fab} fois` : 'jamais fabriqué'}` : ''}</small></div></div>`;
