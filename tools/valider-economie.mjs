@@ -3,7 +3,8 @@
 // 2. Chaque ressource a au moins une source et au moins un usage (sauf tisanes, clés, reliques, collections).
 // 3. Simulation de progression : depuis le Bourg, tout le contenu doit être atteignable, sans cercle vicieux.
 //    Un gisement ne donne rien tant que l'outil de son palier n'est pas fabricable (ex. pas de fer sans pioche de cuivre).
-import { RUNES, BATONS, RANG_MAX, idRang, runeDe } from '../src/data/runes.ts';
+import { RUNES, BATONS, BATON_DE_BASE, RANG_MAX, idRang, lireTir, runeDe, suiteVersEntreDeux } from '../src/data/runes.ts';
+import { AMELIORATIONS_BATON, COUT_PAGE, NIVEAUX_POUR_EVEIL, PAGES_MAX, batonAmeliore } from '../src/data/batons.ts';
 import { RARETES, coutFusion, prixRune, produitFusion, rachatRune } from '../src/data/runier.ts';
 import { PNJ as PNJ_PAR_ID } from '../src/data/pnj.ts';
 import { RESSOURCES, RESSOURCE } from '../src/data/ressources.ts';
@@ -460,6 +461,30 @@ for (const r of RUNES) {
   }
 }
 for (const id of Object.keys(BATONS)) if (!EQUIPEMENTS[id]) err(`bâton runique ${id} : pas d’équipement « baton » dans songes.ts`);
+// Améliorations des bâtons et pages des grimoires (v1.8).
+for (const a of AMELIORATIONS_BATON) for (let n = 0; n < a.max; n++) for (const [x, q] of Object.entries(a.cout(n))) {
+  existe(x, `amélioration ${a.id}`); ajoute(usages, x, 'amélioration des bâtons');
+  if (!(q > 0)) err(`amélioration ${a.id} ${n + 1} : prix invalide pour ${x}`);
+}
+if (AMELIORATIONS_BATON.filter((a) => a.id !== 'eveil').reduce((t, a) => t + a.max, 0) < NIVEAUX_POUR_EVEIL) err('Éveil du bâton inatteignable');
+if (COUT_PAGE.length !== PAGES_MAX - 1) err('pages des grimoires : un prix par page en plus');
+for (const c of COUT_PAGE) for (const x of Object.keys(c)) existe(x, 'page de grimoire');
+if (batonAmeliore(BATON_DE_BASE, { case: 2, mana: 1 }, 1).emplacements !== BATON_DE_BASE.emplacements + 3) err('les cases gravées et les pages doivent s’ajouter au bâton');
+// Grammaire du bâton (v1.8) : un déclencheur entre deux sorts, et la reprise des suites d'avant.
+{
+  const R = { E: 'rune_etincelle', O: 'rune_onde', D: 'rune_dard', T: 'rune_testament', I: 'rune_declencheur', '2': 'rune_double', P: 'rune_puissance', S: 'rune_source', C: 'rune_choeur', _: null };
+  const court = Object.fromEntries(Object.entries(R).map(([k, v]) => [v, k]));
+  const suite = (t) => [...t].map((c) => R[c]);
+  const ecrire = (n) => (n.groupe ? `[${n.groupe.map(ecrire).join('')}]` : court[n.sort.id]) + (n.charge ? `>${ecrire(n.charge.noeud)}` : '');
+  const tirs = (t) => { const l = []; let i = 0; for (let k = 0; k < 9; k++) { const r = lireTir(suite(t), i, 1); l.push(r.noeuds.map(ecrire).join('')); i = r.index; if (r.boucle) break; } return l.join(' '); };
+  for (const [t, attendu] of [['ETO', 'E>O'], ['ETOID', 'E>O>D'], ['DETO', 'D E>O'], ['E_STPO', 'E>O'], ['2EDTO', '[E>OD>O]'], ['ET', 'E'], ['TEO', 'E O'], ['CEDO', '[EDO]'], ['CEIDO', '[E>DO]']]) {
+    if (tirs(t) !== attendu) err(`lecture du bâton « ${t} » : ${tirs(t)} au lieu de ${attendu}`);
+  }
+  for (const [t, attendu] of [['TEO', 'ETO'], ['T_EO', 'E_TO'], ['PTESO', 'PETSO'], ['T2EDO', '2EDTO'], ['TEIDO', 'ETDIO'], ['EO', 'EO'], ['ET', 'ET']]) {
+    const x = suiteVersEntreDeux(suite(t)).map((id) => court[id]).join('');
+    if (x !== attendu) err(`vieille suite « ${t} » : ${x} au lieu de ${attendu}`);
+  }
+}
 // Les Songes donnent poussière (Ombres), larmes (Ombres majeures) et cristal (Grand Cauchemar).
 for (const r of RESSOURCES) if (r.categorie === 'songe') ajoute(sources, r.id, 'les Songes');
 ajoute(usages, 'poussiere_songe', 'Constellation');

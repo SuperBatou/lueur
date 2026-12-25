@@ -10,11 +10,11 @@ import { CHIFFRE_RANG, COULEUR_TYPE, NOM_TYPE, runeDe, type StatsBaton } from '.
 import { GestesAtelier, etatAtelierNeuf, htmlAtelier, modeleNuit, type EtatAtelier, type ModeleAtelier } from './atelier.ts';
 
 /** Un choix de niveau. Renfort du bâton (« baton ») : mana, cadence, emplacement ou rang (cible : case du bâton). */
-export interface ChoixSonge { type: 'passif' | 'soin' | 'poussiere' | 'rune' | 'baton'; id?: string; niveau: number; cible?: number; rune?: string }
+export interface ChoixSonge { type: 'passif' | 'soin' | 'poussiere' | 'rune' | 'baton'; id?: string; niveau: number; cible?: number; rune?: string; /** Exemplaires déjà tenus cette nuit (fusion). */ tenues?: number }
 
 export interface EtatHudSonge {
   pv: number; pvMax: number; niveau: number; xp: number; xpBesoin: number; temps: number; ombres: number;
-  butin: Record<string, number>; sacoche: number; passifs: { id: PassifId; niveau: number }[];
+  butin: Record<string, number>; sacoche: number; fusions: number; passifs: { id: PassifId; niveau: number }[];
   boss: number | null; egide: boolean | null;
   nomBoss: string; tempsBoss: number;
   baton: { suite: (string | null)[]; index: number; mana: number; manaMax: number; alerte: string; sang?: boolean };
@@ -111,7 +111,7 @@ export class SongeUI {
       </div>
       ${e.boss !== null ? `<div class="songe-boss"><label>${echapper(e.nomBoss)}</label><div class="barre rouge"><div style="width:${e.boss * 100}%"></div></div></div>` : ''}
       <div class="songe-baton">
-        <div class="cases">${casesBaton(e.baton.suite, e.baton.index)}<button class="ouvrir-atelier" data-atelier title="Atelier du bâton (Tab)">Atelier ${touche('atelier')}${e.sacoche ? `<i>${e.sacoche}</i>` : ''}</button></div>
+        <div class="cases">${casesBaton(e.baton.suite, e.baton.index)}<button class="ouvrir-atelier" data-atelier title="Atelier du bâton (Tab)">Atelier ${touche('atelier')}${e.fusions ? '<i class="fusion">Fusion !</i>' : e.sacoche ? `<i>${e.sacoche}</i>` : ''}</button></div>
         ${e.baton.sang ? '<div class="mana sang"><small>Livre de sang : chaque tir coûte des PV</small></div>'
           : `<div class="mana"><div class="barre bleu"><div style="width:${Math.max(0, Math.min(100, e.baton.mana / Math.max(1, e.baton.manaMax) * 100))}%"></div></div><small>${Math.floor(e.baton.mana)} / ${e.baton.manaMax} mana</small></div>`}
         ${e.baton.alerte ? `<small class="alerte">${echapper(e.baton.alerte)}</small>` : ''}
@@ -163,7 +163,7 @@ export class SongeUI {
       } else {
         icone = 'poussiere_songe'; nom = 'Poignée de poussière'; desc = '+3 poussières de songe.'; etiquette = 'Butin';
       }
-      return `<button class="carte-choix ${o.type} ${o.niveau === 1 ? 'nouveau' : ''}" data-i="${i}" style="${style}"><kbd>${i + 1}</kbd>${ic(icone)}<small>${etiquette}</small><b>${echapper(nom)}</b><span>${echapper(desc)}</span></button>`;
+      return `<button class="carte-choix ${o.type} ${o.niveau === 1 ? 'nouveau' : ''}" data-i="${i}" style="${style}"><kbd>${i + 1}</kbd>${ic(icone)}<small>${etiquette}</small><b>${echapper(nom)}</b><span>${echapper(desc)}</span>${o.tenues ? `<em class="tenues ${o.tenues >= 2 ? 'pret' : ''}">${o.tenues >= 2 ? 'La troisième : fusion !' : `Tu en as ${o.tenues} sur 3 pour fusionner`}</em>` : ''}</button>`;
     }).join('');
     this.ouvrirModale(`<div class="songe-boite"><h2>Niveau ${niveau} !</h2><p>Choisis une lumière.</p><div class="cartes">${cartes}</div>
       ${relances > 0 ? `<button class="relance" data-relance>Relancer les choix (${relances})</button>` : ''}</div>`);
@@ -207,7 +207,7 @@ export class SongeUI {
     this.rendreAtelier = () => {
       if (!this.modeleAtelier) return;
       const defil = this.modale.querySelector('.songe-boite')?.scrollTop ?? 0;
-      this.ouvrirModale(`<div class="songe-boite atelier-songe"><h2>Atelier du bâton</h2><p class="petit">Le songe attend. Range tes runes de songe, change l’ordre, essaie : l’aperçu se met à jour.</p>
+      this.ouvrirModale(`<div class="songe-boite atelier-songe"><h2>Atelier du bâton</h2><p class="petit">Le songe attend. Range tes runes de songe, change l’ordre, fonds trois runes pareilles : l’aperçu se met à jour.</p>
         ${htmlAtelier(this.modeleAtelier, this.uiAtelier)}
         <div class="actions"><button data-a="reprendre" class="grand">Reprendre la nuit ${entrees.mode === 'tactile' ? '' : entrees.mode === 'manette' ? touche('retour') : '<kbd>Tab</kbd>'}</button></div></div>`);
       const boite = this.modale.querySelector('.songe-boite');

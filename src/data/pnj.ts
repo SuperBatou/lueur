@@ -193,7 +193,7 @@ export const PNJS: Pnj[] = [
   // v1.2 : ajouté en dernier, pour que les maisonnettes des autres habitants ne bougent pas.
   {
     id: 'barnabe', nom: 'Barnabé', espece: 'humain, marchand de runes ambulant', royaume: 'bourg', actif: true,
-    desc: 'Barnabé a fait le tour de l’archipel avec une charrette pleine de pierres qui grésillent. Il achète les runes qui dorment, vend celles qu’on ne grave nulle part, et fond trois runes pareilles en une seule, plus belle, dans un petit creuset qu’il ne prête à personne.',
+    desc: 'Barnabé a fait le tour de l’archipel avec une charrette pleine de pierres qui grésillent. Il achète les runes qui dorment, vend celles qu’on ne grave nulle part, et fond trois runes pareilles en une seule, plus belle, dans un petit creuset. Il t’a montré le geste : ça marche aussi à l’Atelier du bâton.',
     visuel: { cle: 'pnj_barnabe', chemin: 'habitants/barnabe.png', l: 48, h: 48, feuille: [288, 48], repos: [0, 1, 2, 3, 4, 5], tete: [13, 13, 22], fps: 5 },
     maison: 1,
     arrivee: { type: 'principale', quete: 'premier_songe' },
@@ -441,7 +441,7 @@ export const QUETES_SECONDAIRES: QueteSecondaire[] = [
     id: 'ysolde_elements', pnj: 'ysolde', titre: 'La braise et le givre', apres: 'ysolde_ombres', prerequis: { type: 'victoire', songe: 'jardin' },
     demande: 'Les Ombres n’aiment pas toutes les mêmes choses. Dans la Crypte des brumes, les morts rient des ronces et des pétales, mais la lumière les brûle, et leur Dormeur pâle porte une armure. Bats-le : tu verras qu’un bâton unique ne suffit pas.',
     rappel: 'Vaincre le Dormeur pâle de la Crypte des brumes',
-    merci: 'Tu as changé de bâton en route, avoue. C’est bien. Voici un déclencheur : le sort qui le suit part de l’endroit où le premier touche. C’est là que ça devient amusant.',
+    merci: 'Tu as changé de bâton en route, avoue. C’est bien. Voici un déclencheur : pose-le entre deux sorts, et le second part de l’Ombre que le premier touche. C’est là que ça devient amusant.',
     objectif: { type: 'victoire', songe: 'brumes' }, recompense: { eclat: 16, rune_declencheur: 1, eclat_runique: 2 },
   },
   {
