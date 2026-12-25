@@ -13,6 +13,7 @@ import { Boutique } from './monde/Boutique.ts';
 import { preparerIcones, urlIcone } from './ui/icones.ts';
 import { UI } from './ui/ui.ts';
 import { SongeUI } from './ui/songe-ui.ts';
+import { NuitUI } from './ui/nuit-ui.ts';
 import { pleinEcran, pleinEcranPossible } from './ui/tactile.ts';
 import { bruitages, catalogueBruitages, tamponsDe } from './son/sfx.ts';
 import { orchestre, preparerBatterie, rendreMusique } from './son/musique.ts';
@@ -45,6 +46,7 @@ async function demarrer() {
   const ui = new UI(jeu, (cle, v) => ctx.son(cle, v));
   ctx.ui = ui;
   ctx.songeUi = new SongeUI((cle, v) => ctx.son(cle, v));
+  ctx.nuitUi = new NuitUI((cle, v) => ctx.son(cle, v));
 
   // Accès pour les intégrations « vie réelle » et le débogage (voir skill lueur-vie-reelle).
   (window as any).lueur = {

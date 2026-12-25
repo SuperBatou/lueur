@@ -1,0 +1,83 @@
+/* La vie d'une nuit dans les Songes (src/ui/nuit-ui.ts) : petite carte, lunes, objets, événements, coffres. */
+#nuit-ui { position: absolute; inset: 0; pointer-events: none !important; color: #f4efff; }
+#nuit-ui.cache, .nuit-evenement.cache { display: none; }
+.nuit-cote { position: absolute; left: 12px; top: 98px; width: 152px; display: flex; flex-direction: column; gap: 5px; }
+.nuit-cote canvas { width: 152px; background: rgba(27, 22, 48, 0.72); border: 2px solid #6f58b8; border-radius: 8px; }
+.nuit-bourse { display: flex; align-items: center; gap: 5px; background: rgba(27, 22, 48, 0.82); border: 2px solid #6f58b8; border-radius: 8px; padding: 3px 7px; }
+.nuit-bourse .ic { width: 20px; height: 20px; }
+.nuit-bourse b { font-size: 18px; }
+.nuit-bourse small { margin-left: auto; white-space: nowrap; font-size: 12px; opacity: 0.75; }
+.nuit-bourse small.assez { color: #ffe08a; opacity: 1; font-weight: 700; }
+.nuit-bourse { flex-wrap: wrap; }
+.nuit-bourse em { width: 100%; font-style: normal; font-size: 13px; font-weight: 700; color: #ff8a7a; }
+.nuit-objets { display: flex; flex-wrap: wrap; gap: 3px; pointer-events: auto; }
+.nuit-objets span { position: relative; width: 26px; height: 26px; background: rgba(27, 22, 48, 0.82); border: 2px solid var(--r); border-radius: 6px; display: grid; place-items: center; }
+.nuit-objets .ic { width: 20px; height: 20px; }
+.nuit-objets i { position: absolute; right: -3px; bottom: -4px; font-style: normal; font-size: 11px; font-weight: 700; line-height: 12px; background: #1b1630; border-radius: 5px; padding: 0 3px; }
+.nuit-evenement { position: absolute; right: 12px; top: 98px; width: 250px; display: flex; align-items: center; gap: 8px; background: rgba(43, 28, 66, 0.92); border: 2px solid #ffb36b; border-radius: 10px; padding: 6px 9px; }
+.nuit-evenement .ic { width: 32px; height: 32px; }
+.nuit-evenement > div { flex: 1; min-width: 0; }
+.nuit-evenement b { font-size: 15px; color: #ffe08a; }
+.nuit-evenement em { float: right; font-style: normal; font-weight: 700; font-size: 14px; }
+.nuit-evenement small { display: block; font-size: 12px; line-height: 14px; opacity: 0.9; }
+.nuit-evenement strong { font-size: 16px; min-width: 32px; text-align: right; }
+.nuit-evenement .jauge { height: 5px; margin-top: 4px; background: #1b1630; border-radius: 3px; overflow: hidden; }
+.nuit-evenement .jauge div { height: 100%; background: #ffb36b; }
+.nuit-banniere { position: absolute; left: 0; right: 0; top: 27%; display: flex; justify-content: center; align-items: center; gap: 14px; padding: 10px; background: linear-gradient(90deg, transparent, rgba(43, 28, 66, 0.92) 25%, rgba(43, 28, 66, 0.92) 75%, transparent); animation: nuit-passe 2.6s ease both; }
+.nuit-banniere .ic { width: 48px; height: 48px; }
+.nuit-banniere b { display: block; font-size: 28px; line-height: 30px; color: #ffe08a; }
+.nuit-banniere span { font-size: 16px; }
+@keyframes nuit-passe { 0% { opacity: 0; transform: translateX(-60px); } 12%, 82% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateX(60px); } }
+.nuit-trouvailles { position: absolute; right: 12px; bottom: 128px; display: flex; flex-direction: column; gap: 5px; width: 250px; }
+.nuit-trouvaille { display: flex; align-items: center; gap: 8px; background: rgba(27, 22, 48, 0.93); border: 2px solid var(--r); border-radius: 10px; padding: 5px 9px; animation: monte 0.25s ease-out; }
+.nuit-trouvaille .ic { width: 34px; height: 34px; }
+.nuit-trouvaille b { font-size: 15px; color: var(--r); }
+.nuit-trouvaille small { font-size: 11px; margin-left: 6px; opacity: 0.75; }
+.nuit-trouvaille span { display: block; font-size: 13px; line-height: 15px; }
+.nuit-lots { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.nuit-objet { width: 124px; min-height: 146px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 6px; background: #3d3360; border: 3px solid var(--r, #6f58b8); border-radius: 12px; }
+.nuit-objet .ic { width: 48px; height: 48px; }
+.nuit-objet small { font-size: 12px; color: var(--r, #c9b6ff); }
+.nuit-objet b { font-size: 16px; line-height: 17px; }
+.nuit-objet span { font-size: 13px; line-height: 15px; }
+.nuit-objet.roue { opacity: 0.8; }
+.nuit-objet.neuf { animation: nuit-pop 0.3s ease-out; }
+.nuit-objet.r2, .nuit-objet.r3 { box-shadow: 0 0 16px var(--r); }
+@keyframes nuit-pop { 0% { transform: scale(0.7); } 60% { transform: scale(1.12); } 100% { transform: none; } }
+.nuit-coffre { width: min(760px, 96vw); }
+.carte-choix.faveur { border-color: var(--r); }
+.carte-choix.faveur small { color: var(--r); }
+.carte-choix:disabled { opacity: 0.45; }
+.carte-choix em { font-style: normal; font-weight: 700; color: #ffe08a; }
+.carte-choix.pacte { border-color: #c77bff; }
+.carte-choix .don { color: #a8f0b8; }
+.carte-choix .prix { color: #ff9a9a; }
+.nuit-marchand { width: min(900px, 96vw); }
+.nuit-marchand p .ic { width: 18px; height: 18px; vertical-align: middle; }
+body.tactile .nuit-evenement { right: 64px; }
+@media (max-height: 560px), (max-width: 760px) {
+  .nuit-cote { left: calc(6px + env(safe-area-inset-left, 0px)); top: 66px; width: 108px; gap: 3px; }
+  body.tactile .nuit-cote { left: calc(44px + env(safe-area-inset-left, 0px)); }
+  .nuit-cote canvas { width: 108px; border-width: 1px; }
+  .nuit-bourse { padding: 1px 5px; border-width: 1px; }
+  .nuit-bourse b { font-size: 14px; }
+  .nuit-bourse .ic { width: 16px; height: 16px; }
+  .nuit-bourse small { font-size: 10px; }
+  .nuit-objets span { width: 20px; height: 20px; border-width: 1px; }
+  .nuit-objets .ic { width: 16px; height: 16px; }
+  .nuit-evenement { top: 66px; width: 200px; padding: 3px 6px; gap: 5px; }
+  .nuit-evenement .ic { width: 22px; height: 22px; }
+  .nuit-evenement b { font-size: 12px; }
+  .nuit-evenement em, .nuit-evenement strong { font-size: 12px; min-width: 0; }
+  .nuit-evenement small { font-size: 10px; line-height: 11px; }
+  .nuit-banniere { display: none; } /* le suivi suffit : le centre reste libre */
+  .nuit-trouvailles { bottom: auto; top: 146px; width: 190px; right: 64px; }
+  .nuit-trouvaille { padding: 3px 6px; }
+  .nuit-trouvaille .ic { width: 24px; height: 24px; }
+  .nuit-trouvaille b { font-size: 12px; }
+  .nuit-trouvaille span { font-size: 11px; line-height: 12px; }
+  .nuit-objet { width: 104px; min-height: 0; padding: 6px 4px; }
+  .nuit-objet .ic { width: 32px; height: 32px; }
+  .nuit-objet b { font-size: 13px; line-height: 14px; }
+  .nuit-objet span { font-size: 11px; line-height: 12px; }
+}
