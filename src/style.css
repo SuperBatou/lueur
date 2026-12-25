@@ -479,6 +479,13 @@ body.en-songe #hud-gauche, body.en-songe #hud-droite, body.en-songe #menu, body.
 /* ─── Les quatre songes (panneau Songes) ───────────────────────────── */
 .songes-liste { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .carte-songe { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: #2b2346; color: #efe8ff; border-color: #4b3f78; padding: 8px 10px; }
+.carte-songe { position: relative; padding-right: 46px; }
+.carte-songe .pierre-songe { position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; image-rendering: pixelated; }
+.carte-songe .pierre-songe.mystere { filter: brightness(0); opacity: 0.5; }
+.eveil-pierre { display: flex; align-items: center; gap: 12px; margin: 8px 0; }
+.eveil-pierre img { width: 64px; height: 64px; image-rendering: pixelated; }
+.eveil-pierre span { display: flex; flex-direction: column; }
+.eveil-pierre small { opacity: 0.8; }
 .carte-songe b { font-size: 16px; color: #ffe08a; }
 .carte-songe .etoiles-diff { color: #ffcf5c; letter-spacing: 2px; font-size: 13px; }
 .carte-songe small { font-size: 12px; opacity: 0.85; }

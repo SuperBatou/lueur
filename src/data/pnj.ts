@@ -410,8 +410,8 @@ export const QUETES_SECONDAIRES: QueteSecondaire[] = [
   },
   {
     id: 'anselme_puits', pnj: 'anselme', titre: 'La dernière page', apres: 'anselme_ciel', prerequis: { type: 'principale', quete: 'la_fete' },
-    demande: 'La Lueur brille, le Bourg fait la fête… et moi, je ne dors toujours pas. Quelque chose boit encore nos rêves, tout au fond des Songes. La dernière page est là-bas. Taille une pierre de l’insomnie et pose-la dans le Bourg : elle ouvre le Puits.',
-    rappel: 'Poser une pierre de l’insomnie dans le Bourg',
+    demande: 'La Lueur brille, le Bourg fait la fête… et moi, je ne dors toujours pas. Quelque chose boit encore nos rêves, tout au fond des Songes. La dernière page est là-bas. Taille une pierre de l’insomnie et offre-la à ta Pierre des songes : elle ouvrira l’œil sur le Puits.',
+    rappel: 'Offrir une pierre de l’insomnie à ta Pierre des songes',
     merci: 'La pierre est noire comme une nuit blanche. Tiens, la dernière page : je l’avais gardée dans ma poche sans oser la relire. Maintenant, tu sais ce qui t’attend en bas.',
     objectif: { type: 'meuble', meuble: 'pierre_insomnie', n: 1 }, recompense: { eclat: 25, page_journal_7: 1, eclat_runique: 3 },
   },

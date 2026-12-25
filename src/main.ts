@@ -34,7 +34,7 @@ const PROMESSE_BOURG: [string, string, string] = ['coeur', 'Rencontre', 'des voi
 
 async function demarrer() {
   await document.fonts.load('16px "Pixelify Sans"');
-  await preparerIcones(asset('assets/icones/objets.png'), asset('assets/icones/retro.png'), asset('assets/icones/meubles.png'), asset('assets/ocean/poissons.png'), asset('assets/etendu/meubles_icones.png'), asset('assets/icones/ville.png'), asset('assets/succes/trophees_icones.png'), asset('assets/secrets/icones.png'));
+  await preparerIcones(asset('assets/icones/objets.png'), asset('assets/icones/retro.png'), asset('assets/icones/meubles.png'), asset('assets/ocean/poissons.png'), asset('assets/etendu/meubles_icones.png'), asset('assets/icones/ville.png'), asset('assets/succes/trophees_icones.png'), asset('assets/secrets/icones.png'), asset('assets/portes/icones.png'), asset('assets/portes/eveils.png'));
   const jeu = new Jeu();
   ctx.jeu = jeu;
 
