@@ -772,38 +772,47 @@ export class Jeu {
     return ROYAUMES.some((k) => k.ouverture?.type === 'objet' && k.ouverture.objet === cle && this.etat.royaumesOuverts.includes(k.id));
   }
 
-  etatRecette(r: Recette): { ok: boolean; raison?: string; deja?: boolean } {
+  /** Outils, lampes, clés, équipement des Songes : un seul exemplaire sert. */
+  objetUnique(id: string) { return OBJETS_UNIQUES.has(RESSOURCE[id]?.categorie); }
+
+  /** Une recette dont l'atelier est restauré et le savoir appris (son niveau de métier peut encore manquer). */
+  recetteConnue(r: Recette) { return this.etat.stations.includes(r.station) && (!r.savoir || !!this.etat.songes.savoirs[r.savoir]); }
+
+  /** `sansIngredients` : ne regarde que l'atelier, le savoir et le niveau (le sac est jugé ailleurs, voir fabrication.ts). */
+  etatRecette(r: Recette, sansIngredients = false): { ok: boolean; raison?: string; deja?: boolean } {
     if (RESSOURCE[r.produit]?.categorie === 'cle' && this.portailDejaOuvert(r.produit)) return { ok: false, deja: true, raison: 'Portail déjà ouvert' };
     const deja = this.dejaPossede(r.produit);
     if (deja) return { ok: false, deja: true, raison: deja === r.produit ? 'Déjà dans ton sac' : `Tu as mieux : ${RESSOURCE[deja].nom}` };
     if (!this.etat.stations.includes(r.station)) return { ok: false, raison: `Restaure ${STATIONS[r.station].lieu}` };
     if (r.savoir && !this.etat.songes.savoirs[r.savoir]) return { ok: false, raison: `Savoir des Songes : « ${SAVOIR[r.savoir].titre} »` };
     if (this.etat.metiers[r.metier].niveau < r.niveau) return { ok: false, raison: `${METIERS[r.metier].nom} niveau ${r.niveau}` };
-    if (!this.possede(r.entrees)) return { ok: false, raison: 'Il manque des ingrédients' };
+    if (!sansIngredients && !this.possede(r.entrees)) return { ok: false, raison: 'Il manque des ingrédients' };
     return { ok: true };
   }
 
   fabriquer(id: string, fois = 1): number {
     const r = RECETTE[id];
-    let faits = 0;
+    let faits = 0, epargnes = 0, bonus = 0;
     while (faits < fois && this.etatRecette(r).ok) {
       // Talent « Économe » : parfois, les ingrédients ne sont pas consommés.
       const econome = Math.random() < 0.03 * this.talent('a_econome');
       if (!econome) for (const [e, n] of Object.entries(r.entrees)) this.retirer(e, n);
-      else this.bus.emit('toast', { texte: 'Économe : les ingrédients sont restés dans ton sac !', icone: r.produit, type: 'info' });
+      else epargnes++;
       this.ajouter(r.produit, r.quantite, 'fabrication');
       // Maîtrise de l'artisanat : parfois un lot de plus, pour les matériaux seulement (et plus avec « Main d'or »).
       const cat = RESSOURCE[r.produit]?.categorie;
       const lot = cat === 'raffine' || cat === 'composant' || (this.talent('a_or') > 0 && (cat === 'rune' || cat === 'tisane' || cat === 'meuble'));
       if (lot && Math.random() < this.maitrise('artisanat').fabrication + 0.02 * this.talent('a_lot')) {
         this.ajouter(r.produit, r.quantite, 'fabrication');
-        this.bus.emit('toast', { texte: `Main sûre : ${r.quantite} ${RESSOURCE[r.produit].nom.toLowerCase()} de plus !`, icone: r.produit, type: 'info' });
+        bonus += r.quantite;
       }
       this.etat.stats.fabriques[id] = (this.etat.stats.fabriques[id] ?? 0) + 1;
       this.gagnerXp(r.metier, r.xp);
       this.progresser('fabriquer', id, 1);
       faits++;
     }
+    if (epargnes) this.bus.emit('toast', { texte: `Économe : les ingrédients sont restés dans ton sac${epargnes > 1 ? ` (${epargnes} fois)` : ''} !`, icone: r.produit, type: 'info' });
+    if (bonus) this.bus.emit('toast', { texte: `Main sûre : ${bonus} ${RESSOURCE[r.produit].nom.toLowerCase()} de plus !`, icone: r.produit, type: 'info' });
     if (faits) this.bus.emit('son', 'metalClick');
     return faits;
   }

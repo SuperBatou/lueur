@@ -36,6 +36,7 @@ import { casesForme } from '../src/jeu/boutique.ts';
 import { valeurDe } from '../src/data/valeurs.ts';
 import { CONTRATS, DEFIS_SEMAINE, DEFIS_PAR_SEMAINE, NB_PALIERS_SUCCES, RANGS_GLOIRE, RECOMPENSE_DEFI, RECOMPENSE_SEMAINE, SERIES, cibleContrat, recompenseContrat, recompensePalier } from '../src/data/succes.ts';
 import { Jeu } from '../src/jeu/jeu.ts';
+import { executer, planRecette } from '../src/jeu/fabrication.ts';
 import { etatInitial } from '../src/jeu/etat.ts';
 import { TALENTS } from '../src/data/talents.ts';
 
@@ -739,6 +740,26 @@ for (const g of GISEMENTS) if ((g.outil ?? 0) > palierDispo(g.metier)) err(`gise
 for (const rc of RECETTES) if (!stations.has(rc.station)) err(`recette ${rc.id} : station ${rc.station} jamais construite`);
 for (const p of PASSAGES) if (!passages.has(p.id)) err(`passage jamais ouvrable : ${p.nom}`);
 for (const q of QUETES_SECONDAIRES) if (!secondaires.has(q.id)) err(`quête secondaire jamais faisable : ${q.titre}`);
+
+// ── Fabrication en chaîne (src/jeu/fabrication.ts) : ce que le carnet dit de récolter doit suffire, et un plan prêt doit aller au bout ──
+{
+  const j = new Jeu();
+  j.etat.stations = Object.keys(STATIONS);
+  j.etat.royaumesOuverts = ROYAUMES.map((r) => r.id);
+  for (const m of Object.values(j.etat.metiers)) m.niveau = 99;
+  for (const sv of SAVOIRS) j.etat.songes.savoirs[sv.id] = 1;
+  for (const r of RECETTES) {
+    j.etat.inventaire = {};
+    if (j.etatRecette(r).deja) continue; // une clé dont le portail est ouvert
+    const vide = planRecette(j, r);
+    if (vide.ok) { err(`recette ${r.id} : gratuite`); continue; }
+    j.etat.inventaire = { ...vide.manques };
+    const plan = planRecette(j, r);
+    if (!plan.ok) { err(`recette ${r.id} : les matières annoncées par le carnet ne suffisent pas (${JSON.stringify(plan.manques)})`); continue; }
+    const voulu = plan.etapes.reduce((n, e) => n + e.fois, 0);
+    if (executer(j, plan) !== voulu || j.a(r.produit) < r.quantite) err(`recette ${r.id} : la fabrication en chaîne ne va pas au bout`);
+  }
+}
 
 // ── Rapport ──
 const parCat = {};

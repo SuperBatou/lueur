@@ -1,14 +1,14 @@
 // Interface en HTML par-dessus le canvas : HUD, panneaux, dialogues, notifications.
-import { PRIX_FINAL, SECRETS } from '../data/secrets.ts';
+import { SECRETS } from '../data/secrets.ts';
 import { lignesMaitrise } from '../data/maitrise.ts';
 import { DECORATION, MURS, NIVEAUX_MAISON, PALIERS_CONFORT, SOLS } from '../data/maison.ts';
 import { AMELIORATIONS, EAUX, type AmeliorationId, type EauId } from '../data/peche.ts';
 import { ECHOPPE } from '../data/echoppe.ts';
 import { HEROS, HEROS_PAR_ID, type HerosId } from '../data/heros.ts';
 import type { Interface } from '../contexte.ts';
-import { CHANTIER, CHANTIERS } from '../data/chantiers.ts';
-import { CREATURES, GISEMENT, GISEMENTS, RELIQUES, ROYAUME, ROYAUMES } from '../data/monde.ts';
-import { CHARME_MAX_EXEMPLAIRES, MEUBLE, MEUBLES, PALIERS_CHARME } from '../data/meubles.ts';
+import { CHANTIER } from '../data/chantiers.ts';
+import { CREATURES, RELIQUES, ROYAUME, ROYAUMES } from '../data/monde.ts';
+import { CHARME_MAX_EXEMPLAIRES, MEUBLE, PALIERS_CHARME } from '../data/meubles.ts';
 import { EPINGLES_MAX, PNJ, PNJS, QUETE_SECONDAIRE, QUETES_SECONDAIRES } from '../data/pnj.ts';
 import { EMPLACEMENTS, EQUIPEMENTS, NOM_EMPLACEMENT, OMBRE, SAVOIR, SAVOIRS, SONGE, SONGES, type SongeId } from '../data/songes.ts';
 import * as ABYSSE from '../data/abysse.ts';
@@ -17,7 +17,7 @@ import { CielUI } from './ciel-ui.ts';
 import { METIERS, PALIERS_SERIE, QUETES_PRINCIPALES, xpPourNiveau } from '../data/quetes.ts';
 import { RECETTE, RECETTES, STATIONS } from '../data/recettes.ts';
 import { RESSOURCE, RESSOURCES } from '../data/ressources.ts';
-import type { Categorie, MetierId, QuetePrincipale, StationId } from '../data/types.ts';
+import type { Categorie, MetierId, QuetePrincipale } from '../data/types.ts';
 import { NIVEAUX_ZOOM, type Offrande } from '../jeu/etat.ts';
 import { OBJETS_UNIQUES, OFFRANDES_RECOMPENSEES_PAR_JOUR, type Jeu } from '../jeu/jeu.ts';
 import { jourLocal } from '../jeu/outils.ts';
@@ -36,8 +36,11 @@ import { entrees } from '../entrees.ts';
 import { NavigationManette } from './navigation.ts';
 import { Tactile, pleinEcran, pleinEcranPossible, type PreferenceTactile } from './tactile.ts';
 import { FAMILLES_NOTIFS, PileDiscrete, familleNotif } from './affichage.ts';
-import { adapterInvite, adapterTexte, geste, glyphe, nomBouton, touche } from './touches.ts';
+import { adapterInvite, adapterTexte, glyphe, nomBouton, touche } from './touches.ts';
 import { SuccesUI } from './succes-ui.ts';
+import { CarnetUI, sansAccents } from './carnet-ui.ts';
+import { indexObjets } from './provenance.ts';
+import { combienDeFois, planBesoins, recettesDe } from '../jeu/fabrication.ts';
 import { VilleUI, estPanneauVille, type OngletBoutique, type PanneauVille } from './ville-ui.ts';
 import { OBJETS_VILLE } from '../data/ville-planche.ts';
 import { asset } from '../assets.ts';
@@ -67,47 +70,15 @@ const FILTRES_SAC: { id: FiltreSac; nom: string; categories: Categorie[] }[] = [
   { id: 'arcanes', nom: 'Arcanes', categories: ['arcane', 'rune'] },
   { id: 'collections', nom: 'Collections', categories: ['collection', 'relique'] },
 ];
+const ETAGERES: Record<Categorie, string> = {
+  bois: 'Bois', mineral: 'Minéraux', vegetal: 'Plantes', animal: 'Produits animaux', essence: 'Essences', raffine: 'Objets raffinés', composant: 'Composants', tisane: 'Tisanes',
+  cle: 'Clés de portail', outil: 'Outils', equipement: 'Équipement', meuble: 'Meubles', arcane: 'Tenue des Songes', songe: 'Matières des Songes', relique: 'Reliques', collection: 'Collections', monnaie: 'Monnaie', rune: 'Runes', machine: 'Pièces des Ateliers',
+};
 const NOM_CATEGORIE: Record<Categorie, string> = {
   bois: 'Bois', mineral: 'Minéral', vegetal: 'Végétal', animal: 'Produit animal', essence: 'Essence', raffine: 'Objet raffiné',
   composant: 'Composant', tisane: 'Tisane', cle: 'Clé de portail', outil: 'Outil', equipement: 'Équipement', meuble: 'Meuble',
   arcane: 'Équipement des Songes', songe: 'Matière des Songes', relique: 'Relique', collection: 'Collection', monnaie: 'Monnaie', rune: 'Rune du bâton', machine: 'Pièce des Ateliers',
 };
-
-/** D'où vient chaque objet et à quoi il sert : calculé une fois depuis les données. */
-let index: { sources: Map<string, string[]>; usages: Map<string, string[]>; produits: Map<string, string[]> } | null = null;
-function indexObjets() {
-  if (index) return index;
-  const sources = new Map<string, string[]>(), usages = new Map<string, string[]>(), produits = new Map<string, string[]>();
-  const ajout = (m: Map<string, string[]>, id: string, v: string) => { const l = m.get(id) ?? []; if (!l.includes(v)) l.push(v); m.set(id, l); };
-  for (const g of GISEMENTS) {
-    for (const b of g.butin) ajout(sources, b.ressource, `${g.nom} · ${ROYAUME[g.royaume].nom}`);
-    for (const b of g.rares ?? []) ajout(sources, b.ressource, `${g.nom} (rare) · ${ROYAUME[g.royaume].nom}`);
-  }
-  for (const c of CREATURES) ajout(sources, c.essence, `Apaiser : ${c.nom} · ${ROYAUME[c.royaume].nom}`);
-  for (const r of RELIQUES) ajout(sources, r.id, `Rare : ${GISEMENT[r.source]?.nom ?? r.source} · ${ROYAUME[r.royaume].nom}`);
-  for (const r of RECETTES) {
-    ajout(sources, r.produit, `Fabriqué : ${STATIONS[r.station].nom}`);
-    for (const e of Object.keys(r.entrees)) ajout(produits, e, r.produit);
-  }
-  for (const m of MEUBLES) if (m.usage?.type === 'production') ajout(sources, m.usage.ressource, `${RESSOURCE[m.id].nom} (à poser dans le Bourg)`);
-  for (const p of PASSAGES) {
-    for (const id of Object.keys(p.coffre.objets)) ajout(sources, id, `Coffre : ${p.nom}`);
-    if ('objet' in p.requis) ajout(usages, p.requis.objet, `Ouvre : ${p.nom}`);
-  }
-  for (const r of RESSOURCES) if (r.categorie === 'songe') ajout(sources, r.id, 'Les Songes (Pierre des songes)');
-  for (const c of CHANTIERS) for (const e of c.etapes) for (const id of Object.keys(e.cout)) ajout(usages, id, `Chantier : ${c.nom}`);
-  for (const roy of ROYAUMES) if (roy.ouverture?.type === 'objet') ajout(usages, roy.ouverture.objet, `Ouvre le portail : ${roy.nom}`);
-  ajout(usages, 'poussiere_songe', 'La Constellation des Songes');
-  for (const s of SECRETS) { ajout(sources, s.recompense, `Secret : ${s.nom}`); ajout(usages, s.recompense, s.effet); }
-  ajout(sources, PRIX_FINAL.objet, 'Tous les secrets de l’archipel');
-  index = { sources, usages, produits };
-  return index;
-}
-
-/** Recettes épinglées dans le HUD, au plus. */
-const RECETTES_EPINGLEES_MAX = 3;
-/** Pour chercher sans se soucier des accents ni des majuscules. */
-const sansAccents = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 const MENU: { id: Panneau; nom: string; touche: string; icone: string }[] = [
   { id: 'sac', nom: 'Sac', touche: 'I', icone: 'sac' },
@@ -129,11 +100,7 @@ export class UI implements Interface {
   private selectionSac: string | null = null;
   private presPierre: SongeId | null = null;  // pierre touchée : on peut partir d'ici
   private ciel: CielUI;
-  private carnetFaisable = false;
-  private ongletCarnet: string | null = null;
-  private rechercheCarnet = '';
-  /** Recette mise en avant un instant (après « Aller à la recette »). */
-  private surligne: string | null = null;
+  private rechercheSac = '';
   /** L'Éveil demande un second clic. */
   private confirmeEveil = false;
   /** Atelier du bâton (v1.2) : onglet, état de l'atelier (case choisie, filtre…), rune regardée dans le catalogue. */
@@ -159,6 +126,8 @@ export class UI implements Interface {
   private aConfirmer: { cle: string; fin: number } | null = null;
   /** v1.6 : les panneaux de Port-Fanal (Ateliers, machines, Boutique, Bazar). */
   private villeUI: VilleUI;
+  /** v1.9 : le carnet d'artisan et « Ma liste ». */
+  private carnetUI: CarnetUI;
   /** v1.7 : les succès et les défis. */
   private succesUI: SuccesUI;
   /** Les notifications une par une (au tactile, ou selon les Options). */
@@ -182,6 +151,11 @@ export class UI implements Interface {
       () => this.uiAtelier, () => { this.son('bip_1', 0.25); this.rendrePanneau(); });
     $('#dialogue').addEventListener('click', () => this.fermerDialogue());
     this.villeUI = new VilleUI(jeu, son, () => this.rendrePanneau(), (t, i) => this.toast(t, i, 'info'), () => this.panneau);
+    this.carnetUI = new CarnetUI(jeu, son, {
+      redessiner: () => { this.rendreHud(); this.rendrePanneau(); },
+      toast: (t, i) => this.toast(t, i, 'info'),
+      ouvrir: () => { if (this.panneau !== 'carnet') this.ouvrir('carnet'); else this.rendrePanneau(); },
+    });
     this.succesUI = new SuccesUI(jeu, son, () => this.rendrePanneau(), (t, i) => this.toast(t, i, 'rare'));
     window.addEventListener('keydown', (e) => this.surTouche(e));
     for (const id of ['#hud-gauche', '#hud-droite']) $(id).addEventListener('click', (e) => this.surClicHud(e));
@@ -474,14 +448,6 @@ export class UI implements Interface {
       return `<div class="carte-hud secondaire ${fini ? 'pret' : ''}"><h4>${ic('carnet')} ${echapper(sq.titre)}</h4>
         <p>${fini ? `C’est prêt : va voir ${echapper(nom)} !` : echapper(sq.rappel)}</p><div class="ligne-sec">${barre(pr.fait / pr.total, 'rose')}<b class="compte">${pr.fait}/${pr.total}</b></div></div>`;
     }).join('');
-    const recettes = e.recettesEpinglees.map((id) => RECETTE[id]).filter(Boolean).map((r) => {
-      const ok = j.etatRecette(r).ok;
-      const lignes = Object.entries(r.entrees).map(([id, n]) => {
-        const a = j.a(id);
-        return `<li class="${a >= n ? 'fait-ingr' : ''}">${ic(id, e.decouvert[id] ? '' : 'ombre')}<span>${e.decouvert[id] ? echapper(RESSOURCE[id].nom) : '???'}</span><b>${Math.min(a, 9999)}/${n}</b></li>`;
-      }).join('');
-      return `<div class="carte-hud recette-hud ${ok ? 'pret' : ''}"><h4>${ic(r.produit)} <span>${echapper(r.nom ?? RESSOURCE[r.produit].nom)}${this.dejaEnSac(r.produit)}</span>${ok ? ' <small>prête !</small>' : ''}</h4><ul>${lignes}</ul></div>`;
-    }).join('');
     const suivi = this.suiviQuetes();
     const commandes = this.tactile.actif() || suivi !== 'tout';
     // Réduit, on ne garde que la quête principale (à défaut, celle de Port-Fanal) ; le reste est compté sous un bouton.
@@ -491,7 +457,7 @@ export class UI implements Interface {
     const pli = commandes ? ' pliable" data-hud="reduit' : '';
     const carteMira = q ? `<div class="carte-hud${pli}"><h4>${ic('quete')} ${echapper(q.titre)}${chevron}</h4><p>${echapper(q.objectif)}</p>${this.detailHabitant(q.condition) || barre(p.fait / p.total, 'vert')}</div>` : '';
     const principale = carteMira || carteVille;
-    const autres = `${carteMira ? carteVille : ''}${epinglees}${recettes}${succesSuivis}${carteJour}`;
+    const autres = `${carteMira ? carteVille : ''}${epinglees}${this.carnetUI.hud()}${succesSuivis}${carteJour}`;
     const nbAutres = autres.split('class="carte-hud').length - 1;
     const prets = autres.split(/class="(?:carte-hud [\w -]*|suivi )?pret"/).length - 1;
     const marque = prets ? ` <b class="prets" title="Prêt à rendre ou à réclamer">${prets} !</b>` : '';
@@ -504,9 +470,12 @@ export class UI implements Interface {
         : `${principale}${suite}${suivi === 'tout' ? autres : ''}`;
     if (droite !== this.hudRendu.droite) { this.hudRendu.droite = droite; $('#hud-droite').innerHTML = droite; }
     $('#hud-droite').classList.toggle('deplie', commandes && suivi === 'tout');
-    // La pastille du menu : combien de récompenses de succès et de défis attendent.
-    const bouton = document.querySelector('#menu [data-panneau="succes"]');
-    const n = j.succes.aReclamer();
+    // Les pastilles du menu : récompenses qui attendent, et recettes de ta liste prêtes à fabriquer.
+    this.pastilleMenu('succes', j.succes.aReclamer());
+    this.pastilleMenu('carnet', this.carnetUI.nbPrets());
+  }
+  private pastilleMenu(panneau: Panneau, n: number) {
+    const bouton = document.querySelector(`#menu [data-panneau="${panneau}"]`);
     let pastille = bouton?.querySelector<HTMLElement>('.pastille-menu');
     if (bouton && n && !pastille) { pastille = document.createElement('b'); pastille.className = 'pastille-menu'; bouton.appendChild(pastille); }
     if (pastille) { if (n) pastille.textContent = n > 99 ? '99+' : `${n}`; else pastille.remove(); }
@@ -561,7 +530,7 @@ export class UI implements Interface {
     if (!p) return;
     let html = '';
     if (p === 'sac') html = this.panneauSac();
-    else if (p === 'carnet') html = this.panneauCarnet();
+    else if (p === 'carnet') html = this.carnetUI.rendre();
     else if (p === 'quetes') html = this.panneauQuetes();
     else if (p === 'succes') html = this.succesUI.rendre();
     else if (p === 'codex') html = this.panneauCodex();
@@ -580,7 +549,7 @@ export class UI implements Interface {
     else if (p.startsWith('chantier:')) html = this.panneauChantier(p.slice(9));
     else if (estPanneauVille(p)) html = this.villeUI.rendrePanneau(p);
     const el = $('#panneau');
-    el.classList.toggle('large', p === 'atelier' || p === 'runier' || p === 'boutique' || p === 'succes');
+    el.classList.toggle('large', p === 'atelier' || p === 'runier' || p === 'boutique' || p === 'succes' || p === 'carnet' || p === 'sac');
     // On garde le défilement quand le même panneau se redessine, pas d'un panneau à l'autre.
     const defil = this.dernierRendu === p ? el.querySelector('.contenu')?.scrollTop ?? 0 : 0;
     this.dernierRendu = p;
@@ -603,18 +572,21 @@ export class UI implements Interface {
       .sort((a, b) => (ordre.get(a.categorie) ?? 99) - (ordre.get(b.categorie) ?? 99) || a.palier - b.palier || a.nom.localeCompare(b.nom));
     const dans = (f: (typeof FILTRES_SAC)[number]) => presents.filter((r) => !f.categories.length || f.categories.includes(r.categorie));
     const filtre = FILTRES_SAC.find((f) => f.id === this.filtreSac)!;
-    const liste = dans(filtre);
+    const cherche = sansAccents(this.rechercheSac.trim());
+    const liste = cherche ? presents.filter((r) => sansAccents(r.nom).includes(cherche)) : dans(filtre);
     if (!this.selectionSac || !liste.some((r) => r.id === this.selectionSac)) this.selectionSac = liste[0]?.id ?? null;
     const onglets = FILTRES_SAC.map((f) => {
       const n = dans(f).length;
-      return `<button data-action="filtre-sac" data-id="${f.id}" class="${f.id === this.filtreSac ? 'actif' : ''}" ${n || f.id === 'tout' ? '' : 'disabled'}>${f.nom} <small>${n}</small></button>`;
+      return `<button data-action="filtre-sac" data-id="${f.id}" class="${!cherche && f.id === this.filtreSac ? 'actif' : ''}" ${n || f.id === 'tout' ? '' : 'disabled'}>${f.nom} <small>${n}</small></button>`;
     }).join('');
-    const cases = liste.map((r) => `<button class="case palier-${r.palier} ${r.id === this.selectionSac ? 'choisie' : ''}" data-action="choisir" data-id="${r.id}" title="${echapper(r.nom)}">${ic(r.id)}<b class="nb">${inv[r.id]}</b>${this.equipeQuelquePart(r.id) ? '<i class="pastille" title="Équipé">✦</i>' : ''}</button>`).join('');
+    const uneCase = (r: (typeof RESSOURCES)[number]) => `<button class="case palier-${r.palier} ${r.id === this.selectionSac ? 'choisie' : ''}" data-action="choisir" data-id="${r.id}" title="${echapper(r.nom)}">${ic(r.id)}<b class="nb">${inv[r.id]}</b>${this.equipeQuelquePart(r.id) ? '<i class="pastille" title="Équipé">✦</i>' : ''}</button>`;
+    // Rangé par étagères : les bois ensemble, les minéraux ensemble…
+    const etageres = [...new Set(liste.map((r) => r.categorie))].map((c) => { const l = liste.filter((r) => r.categorie === c); return `<section><h3>${ETAGERES[c]} <small>${l.length}</small></h3><div class="etagere">${l.map(uneCase).join('')}</div></section>`; }).join('');
     const charme = this.filtreSac === 'meubles' ? this.blocCharme() : '';
     const vide = presents.length ? '<p class="vide">Rien dans cette poche.</p>' : `<p class="vide">Ton sac est vide. Approche-toi d’un arbre ou d’un rocher et ${entrees.mode === 'tactile' ? 'touche le bouton d’action' : `appuie sur ${touche('agir')}`}.</p>`;
-    return `<h2>${ic('sac')} Sac <span class="entete-sac">${ic('eclat')}<b>${j.a('eclat')}</b> éclats</span></h2>
+    return `<h2>${ic('sac')} Sac <span class="eclats-sac">${ic('eclat')}<b>${j.a('eclat')}</b></span> <span class="recherche-carnet"><input type="search" data-action="recherche-sac" placeholder="Chercher dans le sac…" value="${echapper(this.rechercheSac)}" autocomplete="off"></span></h2>
       <div class="onglets defilant">${onglets}</div>
-      <div class="sac"><div class="contenu">${charme}${liste.length ? `<div class="grille-sac">${cases}</div>` : vide}</div>
+      <div class="sac"><div class="contenu">${charme}${liste.length ? `<div class="etageres">${etageres}</div>` : vide}</div>
       <aside class="fiche">${this.selectionSac ? this.ficheObjet(this.selectionSac) : ''}</aside></div>`;
   }
 
@@ -638,7 +610,7 @@ export class UI implements Interface {
     const r = RESSOURCE[id];
     const idx = indexObjets();
     const sources = (idx.sources.get(id) ?? []).slice(0, 4);
-    const produits = idx.produits.get(id) ?? [];
+    const produits = [...new Set(idx.produits.get(id) ?? [])];
     const usages = idx.usages.get(id) ?? [];
     let action = '';
     let extra = '';
@@ -669,99 +641,43 @@ export class UI implements Interface {
       action = `<button class="grand" data-action="equiper" data-id="${id}">${porte ? 'Retirer' : 'Équiper'}</button>`;
     }
     const liste = (titre: string, l: string[]) => l.length ? `<h4>${titre}</h4><ul>${l.map((x) => `<li>${echapper(x)}</li>`).join('')}</ul>` : '';
-    const sert = produits.length ? `<h4>Sert à fabriquer</h4><div class="mini-icones">${produits.slice(0, 12).map((p) => `<span title="${echapper(j.etat.decouvert[p] ? RESSOURCE[p].nom : '???')}">${ic(p, j.etat.decouvert[p] ? '' : 'ombre')}</span>`).join('')}${produits.length > 12 ? `<small>+${produits.length - 12}</small>` : ''}</div>` : '';
+    const connus = produits.filter((p) => this.carnetUI.connu(p));
+    const sert = connus.length ? `<h4>Sert à fabriquer</h4><div class="mini-icones">${connus.map((p) => `<button data-action="aller-recette" data-id="${p}" title="${echapper(RESSOURCE[p].nom)}${j.a(p) ? ` (tu en as ${j.a(p)})` : ''}">${ic(p)}</button>`).join('')}</div>` : '';
+    const recette = recettesDe(id).some((x) => j.recetteConnue(x)) ? `<button class="suivre-r" data-action="aller-recette" data-id="${id}">${ic('carnet')} Voir sa recette</button>` : '';
     return `<div class="fiche-tete">${ic(id, 'grande')}<div><h3>${echapper(r.nom)}</h3><span class="etiquette palier-${r.palier}">${NOM_CATEGORIE[r.categorie]} · palier ${r.palier}</span></div></div>
       <p class="quantite">Dans ton sac : <b>${j.a(id)}</b></p>
-      <p class="desc">${echapper(r.desc)}</p>${extra}${action}
+      <p class="desc">${echapper(r.desc)}</p>${extra}${action}${recette}
       ${liste('Où le trouver', sources)}${sert}${liste('Sert aussi', usages.slice(0, 4))}`;
   }
 
-  /** « tu en as 12 », sous le nom d'un objet à fabriquer (inutile pour un outil ou un équipement, qu'on n'a qu'une fois). */
-  private dejaEnSac(id: string) {
-    return OBJETS_UNIQUES.has(RESSOURCE[id].categorie) ? '' : `<small class="possede">tu en as ${this.jeu.a(id)}</small>`;
-  }
-
+  /** Un ingrédient et son compte : orange s'il se fabrique avec ce qu'on a, rouge s'il manque ; un clic ouvre sa fiche. */
   private ingredient(id: string, besoin: number) {
     const a = this.jeu.a(id);
-    const connu = !!this.jeu.etat.decouvert[id];
-    const r = a < besoin ? this.recetteConnue(id) : null;
+    const connu = this.carnetUI.connu(id);
     const nom = connu ? RESSOURCE[id].nom : '???';
-    return r
-      ? `<span class="ingr manque lien" data-action="aller-recette" data-id="${r.id}" title="${echapper(nom)} : clic pour aller à sa recette">${ic(id, connu ? '' : 'ombre')}${Math.min(a, 999)}/${besoin}</span>`
-      : `<span class="ingr ${a >= besoin ? '' : 'manque'}" title="${echapper(nom)}">${ic(id, connu ? '' : 'ombre')}${Math.min(a, 999)}/${besoin}</span>`;
+    const classe = a >= besoin ? '' : planBesoins(this.jeu, { [id]: besoin }).ok ? 'route' : 'manque';
+    const dedans = `${ic(id, connu ? '' : 'ombre')}${Math.min(a, 999)}/${besoin}`;
+    return classe && connu
+      ? `<span class="ingr ${classe} lien" data-action="aller-recette" data-id="${id}" title="${echapper(nom)} : ${classe === 'route' ? 'se fabrique avec ce que tu as' : 'voir comment l’obtenir'}">${dedans}</span>`
+      : `<span class="ingr ${classe}" title="${echapper(nom)}">${dedans}</span>`;
   }
 
-  /** Une recette connue (atelier restauré, savoir appris) qui fabrique cet objet. */
-  private recetteConnue(id: string) {
-    const j = this.jeu;
-    return RECETTES.find((r) => r.produit === id && j.etat.stations.includes(r.station) && (!r.savoir || j.etat.songes.savoirs[r.savoir])) ?? null;
-  }
-
-  private recetteVisible(r: (typeof RECETTES)[number]) {
-    const j = this.jeu;
-    return (j.etat.stations.includes(r.station) && (!r.savoir || j.etat.songes.savoirs[r.savoir])) || !!j.etat.decouvert[r.produit];
-  }
-
-  /** Va à une recette dans le carnet : bon onglet, recherche vidée, ligne mise en avant. */
-  private allerRecette(id: string) {
-    const r = RECETTE[id];
-    if (!r) return;
-    this.rechercheCarnet = '';
-    this.carnetFaisable = false;
-    this.ongletCarnet = this.jeu.etat.stations.includes(r.station) ? r.station : 'avenir';
-    this.surligne = id;
-    if (this.panneau !== 'carnet') this.ouvrir('carnet'); else this.rendrePanneau();
-    requestAnimationFrame(() => document.getElementById(`recette-${id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
-    setTimeout(() => { if (this.surligne === id) { this.surligne = null; if (this.panneau === 'carnet') this.rendrePanneau(); } }, 2500);
-  }
-
-  basculerEpingleRecette(id: string) {
-    const l = this.jeu.etat.recettesEpinglees;
-    const i = l.indexOf(id);
-    if (i >= 0) l.splice(i, 1);
-    else {
-      if (l.length >= RECETTES_EPINGLEES_MAX) l.shift();
-      l.push(id);
-      this.toast(`Épinglée : ${RECETTE[id].nom ?? RESSOURCE[RECETTE[id].produit].nom}. ${this.suiviQuetes() === 'tout' ? 'Ses ingrédients restent affichés à l’écran' : 'Ses ingrédients sont avec les autres quêtes, à droite de l’écran'}.`, RECETTE[id].produit);
-    }
-    this.jeu.sauvegarder();
-    this.rafraichir();
-  }
-
+  /** Clic droit ou appui long sur un objet du carnet : fabriquer ou ajouter à la liste sans ouvrir sa fiche. */
   private surClicDroit(e: MouseEvent) {
-    const ligne = (e.target as HTMLElement).closest<HTMLElement>('.recette[data-recette]');
-    if (!ligne) return;
-    e.preventDefault();
-    const r = RECETTE[ligne.dataset.recette!];
+    const ligne = (e.target as HTMLElement).closest<HTMLElement>('[data-recette]');
+    const r = RECETTE[ligne?.dataset.recette ?? ''];
     if (!r) return;
+    e.preventDefault();
     const j = this.jeu;
-    const etat = j.etatRecette(r);
-    const prod = RESSOURCE[r.produit];
-    const connu = this.recetteVisible(r);
-    const epinglee = j.etat.recettesEpinglees.includes(r.id);
-    const items: string[] = [];
-    if (etat.ok) {
-      items.push(`<button data-menu="fabriquer" data-id="${r.id}" data-n="1">${ic(r.produit)} Fabriquer</button>`);
-      if (!OBJETS_UNIQUES.has(prod.categorie)) items.push(`<button data-menu="fabriquer" data-id="${r.id}" data-n="5">${ic(r.produit)} Fabriquer ×5</button>`);
-    }
-    if (connu && !etat.deja) items.push(`<button data-menu="epingler" data-id="${r.id}">${ic('quete')} ${epinglee ? 'Retirer l’épingle' : 'Épingler à l’écran'}</button>`);
-    const manquants = Object.entries(r.entrees).filter(([id, n]) => j.a(id) < n);
-    if (manquants.length) items.push('<hr>');
-    for (const [id, n] of manquants) {
-      const nom = j.etat.decouvert[id] ? RESSOURCE[id].nom : '???';
-      const rc = this.recetteConnue(id);
-      const manque = n - j.a(id);
-      if (rc) items.push(`<button data-menu="aller" data-id="${rc.id}">${ic(id)} Fabriquer ${echapper(nom)} <small>il en manque ${manque}</small></button>`);
-      else {
-        const ou = indexObjets().sources.get(id)?.[0];
-        items.push(`<div class="info">${ic(id, j.etat.decouvert[id] ? '' : 'ombre')} ${echapper(nom)} <small>il en manque ${manque}${ou && j.etat.decouvert[id] ? ` · ${echapper(ou)}` : ''}</small></div>`);
-      }
-    }
+    const max = combienDeFois(j, r);
+    const items = [...new Set([1, 5, max])].filter((n) => n && n <= max).map((n) =>
+      `<button data-menu="fabriquer" data-id="${r.id}" data-n="${n}">${ic(r.produit)} Fabriquer${j.objetUnique(r.produit) ? '' : ` ×${n * r.quantite}`}${n === max && n > 1 ? ' <small>tout</small>' : ''}</button>`);
+    if (!j.etatRecette(r).deja) items.push(`<button data-menu="suivre" data-id="${r.id}">${ic('carnet')} ${this.carnetUI.suivie(r.id) ? 'Retirer de ma liste' : 'Ajouter à ma liste'}</button>`);
     if (!items.length) return;
     this.fermerMenuContextuel();
     const menu = document.createElement('div');
     menu.id = 'menu-contextuel';
-    menu.innerHTML = `<h5>${connu ? `${echapper(r.nom ?? prod.nom)}${this.dejaEnSac(r.produit)}` : '???'}</h5>${items.join('')}`;
+    menu.innerHTML = `<h5>${echapper(RESSOURCE[r.produit].nom)}</h5>${items.join('')}`;
     document.body.appendChild(menu);
     const l = menu.offsetWidth, h = menu.offsetHeight;
     menu.style.left = `${Math.min(e.clientX, innerWidth - l - 8)}px`;
@@ -769,84 +685,14 @@ export class UI implements Interface {
     menu.addEventListener('click', (ev) => {
       const b = (ev.target as HTMLElement).closest<HTMLElement>('button[data-menu]');
       if (!b) return;
-      const id = b.dataset.id!;
       this.fermerMenuContextuel();
-      if (b.dataset.menu === 'fabriquer') this.fabriquer(id, Number(b.dataset.n ?? 1));
-      else if (b.dataset.menu === 'epingler') this.basculerEpingleRecette(id);
-      else if (b.dataset.menu === 'aller') this.allerRecette(id);
+      if (b.dataset.menu === 'fabriquer') this.carnetUI.fabriquer(b.dataset.id!, Number(b.dataset.n ?? 1));
+      else this.carnetUI.basculerRecette(b.dataset.id!);
     });
     this.son('bip_1', 0.3);
   }
 
-  private fabriquer(id: string, fois: number) {
-    const produit = RECETTE[id].produit;
-    const avant = this.jeu.a(produit);
-    if (!this.jeu.fabriquer(id, fois)) return;
-    // Le nombre d'objets reçus, pas de fabrications : une recette peut en donner plusieurs d'un coup.
-    const total = this.jeu.a(produit);
-    const unique = OBJETS_UNIQUES.has(RESSOURCE[produit].categorie);
-    this.toast(`Fabriqué : ${RESSOURCE[produit].nom}${unique ? '' : ` ×${total - avant} (tu en as ${total})`}`, produit, 'info');
-  }
-
   private fermerMenuContextuel() { document.getElementById('menu-contextuel')?.remove(); }
-
-  private panneauCarnet() {
-    const j = this.jeu;
-    const parStation = new Map<StationId, typeof RECETTES>();
-    for (const r of RECETTES) {
-      if (!parStation.has(r.station)) parStation.set(r.station, []);
-      parStation.get(r.station)!.push(r);
-    }
-    const stations = [...parStation.keys()];
-    const ouvertes = stations.filter((st) => j.etat.stations.includes(st));
-    const faisables = (st: string) => parStation.get(st as never)!.filter((r) => j.etatRecette(r).ok).length;
-    if (!this.ongletCarnet || (this.ongletCarnet !== 'avenir' && !ouvertes.includes(this.ongletCarnet as never))) {
-      this.ongletCarnet = ouvertes.find((st) => faisables(st)) ?? ouvertes[0] ?? 'avenir';
-    }
-    const fermees = stations.filter((st) => !j.etat.stations.includes(st));
-    const cherche = sansAccents(this.rechercheCarnet.trim());
-    const onglets = ouvertes.map((st) => {
-      const n = faisables(st);
-      return `<button data-action="onglet-carnet" data-id="${st}" class="${!cherche && this.ongletCarnet === st ? 'actif' : ''}">${echapper(STATIONS[st].nom)}${n ? ` <small class="pastille">${n}</small>` : ''}</button>`;
-    }).join('') + (fermees.length ? `<button data-action="onglet-carnet" data-id="avenir" class="${!cherche && this.ongletCarnet === 'avenir' ? 'actif' : ''}">À restaurer <small>${fermees.length}</small></button>` : '');
-    const montrees = cherche ? stations : this.ongletCarnet === 'avenir' ? fermees : [this.ongletCarnet as (typeof stations)[number]];
-    // Recherche : le nom de l'objet fabriqué ou d'un de ses ingrédients (seulement ce qui est déjà connu).
-    const trouve = (r: (typeof RECETTES)[number]) => {
-      if (!cherche) return true;
-      const noms = [this.recetteVisible(r) ? r.nom ?? RESSOURCE[r.produit].nom : '', ...Object.keys(r.entrees).filter((id) => j.etat.decouvert[id]).map((id) => RESSOURCE[id].nom)];
-      return noms.some((n) => n && sansAccents(n).includes(cherche));
-    };
-    let compte = 0;
-    const blocs = [...parStation.entries()].filter(([st]) => montrees.includes(st)).map(([st, toutes]) => {
-      const construite = j.etat.stations.includes(st);
-      const recettes = toutes.filter(trouve);
-      if (!recettes.length) return '';
-      if (this.carnetFaisable && !recettes.some((r) => j.etatRecette(r).ok)) return '';
-      const lignes = recettes.map((r) => {
-        const etat = j.etatRecette(r);
-        if (this.carnetFaisable && !etat.ok) return '';
-        compte++;
-        const prod = RESSOURCE[r.produit];
-        const connu = this.recetteVisible(r);
-        const epinglee = j.etat.recettesEpinglees.includes(r.id);
-        return `<div class="recette ${etat.ok ? 'ok' : ''} ${etat.deja ? 'deja' : ''} ${this.surligne === r.id ? 'surligne' : ''}" id="recette-${r.id}" data-recette="${r.id}" title="Clic droit : plus d’options">
-          <div class="produit" title="${echapper(prod.desc)}">${ic(r.produit, connu ? '' : 'ombre')}<span>${connu ? echapper(r.nom ?? prod.nom) : '???'}${r.quantite > 1 ? ` ×${r.quantite}` : ''}${connu ? this.dejaEnSac(r.produit) : ''}</span>${epinglee ? '<button class="epingle actif" data-action="epingler-recette" data-id="' + r.id + '" title="Épinglée à l’écran (clic pour retirer)">◆</button>' : ''}</div>
-          <div class="ingrs">${Object.entries(r.entrees).map(([id, n]) => this.ingredient(id, n)).join('')}</div>
-          <div class="actions">${etat.ok
-            ? `<button data-action="fabriquer" data-id="${r.id}" data-n="1">Fabriquer</button>${OBJETS_UNIQUES.has(prod.categorie) ? '' : `<button data-action="fabriquer" data-id="${r.id}" data-n="5">×5</button>`}`
-            : etat.deja ? `<small class="deja">✓ ${echapper(etat.raison ?? '')}</small>` : `<small>${echapper(etat.raison ?? '')}</small>`}</div>
-        </div>`;
-      }).join('');
-      return `<section class="station ${construite ? '' : 'verrou'}"><h3>${echapper(STATIONS[st].nom)} <small>${construite ? '' : `— restaure ${echapper(STATIONS[st].lieu)}`}</small></h3>${lignes}</section>`;
-    }).join('');
-    const vide = cherche ? `Aucune recette connue ne contient « ${echapper(this.rechercheCarnet.trim())} ».` : 'Rien à fabriquer ici pour l’instant : il manque des ingrédients.';
-    return `<h2>${ic('carnet')} Carnet d’artisan</h2>
-      <div class="recherche-carnet"><input type="search" data-action="recherche-carnet" placeholder="Rechercher une recette ou un ingrédient…" value="${echapper(this.rechercheCarnet)}" autocomplete="off">${cherche ? `<small>${compte} recette${compte > 1 ? 's' : ''}</small>` : ''}</div>
-      <div class="onglets defilant">${onglets}</div>
-      <label class="bascule"><input type="checkbox" data-action="carnet-faisable" ${this.carnetFaisable ? 'checked' : ''}> Seulement ce que je peux fabriquer maintenant</label>
-      <p class="astuce">${geste('droit', 'Appui long')} sur une recette : l’épingler à l’écran, ou aller fabriquer un ingrédient qui manque. ${entrees.mode === 'tactile' ? 'Touche' : 'Clic sur'} un ingrédient rouge souligné : sa recette.${entrees.mode === 'manette' ? ` ${glyphe('LT')} ${glyphe('RT')} : changer d’atelier.` : ''}</p>
-      <div class="contenu">${blocs || `<p class="vide">${vide}</p>`}</div>`;
-  }
 
   private panneauChantier(id: string) {
     const j = this.jeu;
@@ -873,7 +719,7 @@ export class UI implements Interface {
       const peutDeposer = Object.entries(et.cout).some(([res, n]) => (etat.depot[res] ?? 0) < n && j.a(res) > 0);
       corps = `<h3>Étape ${etat.etape + 1} : ${echapper(et.nom)}</h3>${lignes}
         <p class="recompense">${ic('eclat')} ${echapper(et.recompense)}</p>
-        <button class="grand" data-action="deposer" data-id="${id}" ${peutDeposer ? '' : 'disabled'}>Déposer ce que j’ai</button>`;
+        <button class="grand" data-action="deposer" data-id="${id}" ${peutDeposer ? '' : 'disabled'}>Déposer ce que j’ai</button>${this.carnetUI.piedChantier(id)}`;
     }
     return `<h2>${ic('chantier')} ${echapper(c.nom)}</h2><div class="contenu"><p class="desc">${echapper(c.desc)}</p><div class="etapes">${points}</div>${corps}
       <p class="petit">Lueur du Bourg : ${pct(j.lueur())} (${j.etapesFaites()} étapes restaurées)</p></div>`;
@@ -1518,7 +1364,7 @@ export class UI implements Interface {
   /** L'Atelier du bâton : composer, graver, et tout savoir des runes. */
   private panneauAtelier() {
     const j = this.jeu;
-    const gravables = this.recettesRunes().filter((r) => j.etatRecette(r).ok).length;
+    const gravables = this.recettesRunes().filter((r) => combienDeFois(j, r, 1)).length;
     const possedees = RUNES.filter((r) => j.etatRune(r.id).possedees > 0).length;
     const onglets = ([['baton', 'Le bâton'], ['ameliorer', 'Améliorer'], ['graver', 'Graver des runes'], ['runes', 'Toutes les runes']] as const).map(([id, nom]) =>
       `<button data-action="onglet-atelier" data-id="${id}" class="${this.ongletAtelier === id ? 'actif' : ''}">${nom}${id === 'graver' && gravables ? ` <small class="pastille">${gravables}</small>` : ''}${id === 'runes' ? ` <small>${possedees}/${RUNES.length}</small>` : ''}</button>`).join('');
@@ -1593,15 +1439,15 @@ export class UI implements Interface {
       groupes.get(t)!.push(r);
     }
     const blocs = (['vierge', ...ORDRE_TYPES] as const).map((t) => {
-      const liste = (groupes.get(t) ?? []).filter((r) => !this.graverFaisable || j.etatRecette(r).ok)
+      const liste = (groupes.get(t) ?? []).filter((r) => !this.graverFaisable || combienDeFois(j, r, 1))
         .sort((a, b) => a.niveau - b.niveau || RESSOURCE[a.produit].nom.localeCompare(RESSOURCE[b.produit].nom));
       if (!liste.length) return '';
       const lignes = liste.map((r) => {
-        const etat = j.etatRecette(r);
+        const etat = { ...j.etatRecette(r), ok: combienDeFois(j, r, 1) > 0 };
         const rune = runeDe(r.produit);
         const prod = RESSOURCE[r.produit];
         const infos = rune ? `${NOM_TYPE[rune.type]} · ${rune.mana >= 0 ? `${rune.mana} mana` : `rend ${-rune.mana} mana`} · ${'★'.repeat(rune.rarete)}` : 'la base de toutes les runes';
-        return `<div class="recette at-gravure ${etat.ok ? 'ok' : ''} ${this.surligne === r.id ? 'surligne' : ''}" id="recette-${r.id}" style="${rune ? `--c:${COULEUR_TYPE[rune.type]}` : ''}">
+        return `<div class="recette at-gravure ${etat.ok ? 'ok' : ''}" id="recette-${r.id}" style="${rune ? `--c:${COULEUR_TYPE[rune.type]}` : ''}">
           <div class="produit" title="${echapper(prod.desc)}">${ic(r.produit)}<span>${echapper(rune?.nom ?? prod.nom)}${r.quantite > 1 ? ` ×${r.quantite}` : ''}<small>${infos} · tu en as ${j.a(r.produit)}</small></span></div>
           <div class="ingrs">${Object.entries(r.entrees).map(([id, n]) => this.ingredient(id, n)).join('')}</div>
           <div class="actions">${etat.ok
@@ -1611,7 +1457,7 @@ export class UI implements Interface {
       const titre = t === 'vierge' ? 'Pierres runiques vierges' : NOM_TYPES[t as TypeRune];
       return `<section class="station"><h3 style="${t === 'vierge' ? '' : `color:${COULEUR_TYPE[t as TypeRune]}`}">${titre}</h3>${lignes}</section>`;
     }).join('');
-    return `<p class="astuce">Chaque rune se grave sur une pierre runique vierge, à l’Autel des portails ou à la Bibliothèque. Les plus rares demandent des éclats runiques (Ombres majeures, gardiens des songes). Un ingrédient rouge souligné : clique pour aller à sa recette.</p>
+    return `<p class="astuce">Chaque rune se grave sur une pierre runique vierge, à l’Autel des portails ou à la Bibliothèque. Les plus rares demandent des éclats runiques (Ombres majeures, gardiens des songes). Un ingrédient orange se fabrique tout seul en route ; un rouge manque : clique dessus pour savoir où le trouver.</p>
       <label class="bascule"><input type="checkbox" data-action="graver-faisable" ${this.graverFaisable ? 'checked' : ''}> Seulement ce que je peux graver maintenant</label>
       ${blocs || '<p class="vide">Rien à graver pour l’instant : il manque des ingrédients.</p>'}`;
   }
@@ -1772,10 +1618,10 @@ export class UI implements Interface {
     const j = this.jeu;
     const id = b.dataset.id ?? '';
     if (this.villeUI.clic(b.dataset.action ?? '', id, b)) return;
+    if (this.carnetUI.clic(b.dataset.action ?? '', id, b)) return;
     if (this.succesUI.clic(b.dataset.action ?? '', id)) return;
     switch (b.dataset.action) {
       case 'fermer': this.fermer(); break;
-      case 'onglet-carnet': this.ongletCarnet = id; this.rechercheCarnet = ''; this.rendrePanneau(); this.son('bip_1', 0.3); break;
       case 'onglet-echoppe': this.ongletEchoppe = id as typeof this.ongletEchoppe; this.rendrePanneau(); this.son('bip_1', 0.3); break;
       case 'acheter': this.toast(j.acheter(id).message, id, 'info'); break;
       case 'vendre': this.toast(j.vendre(id, Number(b.dataset.n ?? 1)).message, 'eclat', 'info'); break;
@@ -1813,8 +1659,6 @@ export class UI implements Interface {
       case 'petales': j.etat.options.petales = id === 'oui'; j.sauvegarder(); this.son('bip_1', 0.4); this.rendrePanneau(); break;
       case 'heros': j.etat.options.heros = id as HerosId; j.sauvegarder(); j.bus.emit('heros'); this.son('bip_1', 0.4); this.rendrePanneau(); break;
       case 'boire': j.boire(id); break;
-      case 'fabriquer': this.fabriquer(id, Number(b.dataset.n ?? 1)); break;
-      case 'aller-recette': this.allerRecette(id); break;
       case 'onglet-profil': this.ongletProfil = id as typeof this.ongletProfil; this.rendrePanneau(); this.son('bip_1', 0.3); break;
       case 'talent': j.apprendreTalent(id); break;
       case 'oublier-talents': if (this.confirme(`oublier:${id}`)) j.oublierTalents(id as MetierId); break;
@@ -1839,7 +1683,6 @@ export class UI implements Interface {
       case 'ecrire-page': j.ecrirePage(Number(b.dataset.n), id || null); this.uiAtelier.runeVue = null; break;
       case 'ajouter-page': j.ajouterPage(); break;
       case 'veille': j.choisirVeille(id as SongeId, Number(b.dataset.n)); break;
-      case 'epingler-recette': this.basculerEpingleRecette(id); break;
       case 'deposer': {
         const n = j.contribuer(id);
         if (n) this.toast(`${n} objet${n > 1 ? 's' : ''} déposé${n > 1 ? 's' : ''} au chantier.`, 'chantier', 'info');
@@ -1848,7 +1691,7 @@ export class UI implements Interface {
       case 'reclamer': j.reclamerQuete(id); break;
       case 'relancer-quete': j.relancerQuete(id); this.son('bip_1', 0.4); break;
       case 'onglet': this.ongletCodex = id as typeof this.ongletCodex; this.rendrePanneau(); break;
-      case 'filtre-sac': this.filtreSac = id as FiltreSac; this.selectionSac = null; this.rendrePanneau(); this.son('bip_1', 0.3); break;
+      case 'filtre-sac': this.filtreSac = id as FiltreSac; this.rechercheSac = ''; this.selectionSac = null; this.rendrePanneau(); this.son('bip_1', 0.3); break;
       case 'choisir': this.selectionSac = id; this.rendrePanneau(); this.son('bip_1', 0.3); break;
       case 'poser': this.fermer(); j.bus.emit('placer', id); break;
       case 'equiper': j.equiper(id); break;
@@ -1869,7 +1712,6 @@ export class UI implements Interface {
         j.eveiller();
         this.rendrePanneau();
         break;
-      case 'carnet-faisable': this.carnetFaisable = (b as HTMLInputElement).checked; this.rendrePanneau(); break;
       case 'entrer-songe': { const s = j.etat.songes.choisi; this.fermer(); j.bus.emit('songe:entrer', s); break; }
       case 'descendre-palier': this.fermer(); j.bus.emit('mines:descendre', Number(id)); break;
       case 'remonter-bourg': this.fermer(); j.bus.emit('mines:remonter'); break;
@@ -1901,11 +1743,12 @@ export class UI implements Interface {
   private surSaisie(e: Event) {
     const el = e.target as HTMLInputElement;
     if (this.villeUI.saisie(el)) return;
-    if (el.dataset.action === 'recherche-carnet') {
-      this.rechercheCarnet = el.value;
+    const sac = el.dataset.action === 'recherche-sac';
+    if (sac) this.rechercheSac = el.value;
+    if (sac || this.carnetUI.saisie(el)) {
       const pos = el.selectionStart ?? el.value.length;
       this.rendrePanneau();
-      const nouveau = document.querySelector<HTMLInputElement>('#panneau [data-action="recherche-carnet"]');
+      const nouveau = document.querySelector<HTMLInputElement>(`#panneau [data-action="${el.dataset.action}"]`);
       if (nouveau) { nouveau.focus(); nouveau.setSelectionRange(pos, pos); }
       return;
     }

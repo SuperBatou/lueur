@@ -156,7 +156,9 @@ export interface Etat {
   meubles: MeublePose[];                     // meubles posés dans le Bourg d'Aube
   secondaires: Record<string, EtatSecondaire>; // quêtes secondaires acceptées (src/data/pnj.ts)
   epinglees: string[];                       // quêtes secondaires affichées dans le HUD (3 au plus)
-  recettesEpinglees: string[];               // recettes affichées dans le HUD avec leurs ingrédients (3 au plus)
+  recettesEpinglees: string[];               // « Ma liste » (v1.9) : les recettes à fabriquer, dans l'ordre où on les a ajoutées
+  quantitesEpinglees: Record<string, number>; // combien d'objets on en veut encore (1 par défaut)
+  chantiersSuivis: string[];                 // « Ma liste » : les chantiers dont on veut finir l'étape en cours
   /** Arbres de talents : rang de chaque talent appris. */
   talents: Record<string, number>;
   /** Aptitudes : pratique cumulée (pixels marchés, souffle dépensé, dégâts encaissés, tirs du bâton). */
@@ -235,6 +237,8 @@ export function etatInitial(): Etat {
     secondaires: {},
     epinglees: [],
     recettesEpinglees: [],
+    quantitesEpinglees: {},
+    chantiersSuivis: [],
     talents: {},
     aptitudes: {},
     pnjRencontres: [],
