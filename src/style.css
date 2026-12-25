@@ -406,6 +406,8 @@ body.en-songe #hud-gauche, body.en-songe #hud-droite, body.en-songe #menu, body.
 #ciel .poussiere.scintille { animation: scintille 3.2s ease-in-out infinite; }
 @keyframes scintille { 0%, 100% { opacity: 0.15; } 50% { opacity: 0.95; } }
 #ciel .nom-figure { font-family: 'Pixelify Sans', sans-serif; font-size: 42px; letter-spacing: 6px; text-anchor: middle; opacity: 0.55; pointer-events: none; }
+#ciel .nom-figure.petit { font-size: 30px; letter-spacing: 3px; }
+#ciel .nom-figure.a-droite { text-anchor: start; } #ciel .nom-figure.a-gauche { text-anchor: end; }
 #ciel .anneau { fill: none; stroke: #8f7fe0; stroke-opacity: 0.25; stroke-width: 2; stroke-dasharray: 10 14; pointer-events: none; }
 #ciel .voile { fill: #05040f; opacity: 0.62; transition: opacity 0.8s; }
 #ciel .voile.leve { opacity: 0; pointer-events: none; }
@@ -414,6 +416,7 @@ body.en-songe #hud-gauche, body.en-songe #hud-droite, body.en-songe #menu, body.
 #ciel .lien { stroke: #6f64a8; stroke-opacity: 0.35; stroke-width: 2.5; stroke-linecap: round; }
 #ciel .lien.proche { stroke: #c9b6ff; stroke-opacity: 0.6; stroke-dasharray: 6 7; }
 #ciel .lien.allume { stroke: #ffe7a8; stroke-opacity: 0.95; stroke-width: 4; filter: url(#lueur-etoile); }
+#ciel .lien.allume[data-droit] { filter: none; }
 #ciel .etoile { cursor: pointer; }
 #ciel .etoile .corps { fill: #3a3360; stroke: var(--c); stroke-opacity: 0.45; stroke-width: 2; transition: fill 0.3s; }
 #ciel .etoile .cerne { fill: none; stroke: var(--c); stroke-opacity: 0.3; stroke-width: 2; }
@@ -423,6 +426,7 @@ body.en-songe #hud-gauche, body.en-songe #hud-droite, body.en-songe #menu, body.
 #ciel .etoile.possible .cerne { stroke: #ffe08a; stroke-opacity: 0.6; }
 @keyframes appel { 0%, 100% { stroke-width: 2; } 50% { stroke-width: 5; } }
 #ciel .etoile.trop_cher .corps { stroke-dasharray: 3 3; stroke-opacity: 0.8; }
+#ciel .etoile.verrou { opacity: 0.45; }
 #ciel .etoile.loin { opacity: 0.6; }
 #ciel .etoile.cache { opacity: 0.4; pointer-events: none; }
 #ciel .etoile.allumee .corps { fill: var(--c); stroke: #fff; stroke-opacity: 0.9; filter: url(#lueur-etoile); }
@@ -430,6 +434,9 @@ body.en-songe #hud-gauche, body.en-songe #hud-droite, body.en-songe #menu, body.
 #ciel .etoile.allumee .halo { opacity: 0.5; }
 #ciel .etoile.allumee.notable .halo, #ciel .etoile.allumee.cle .halo, #ciel .etoile.origine .halo { opacity: 0.85; }
 #ciel .etoile.origine .corps { fill: #fff4d6; stroke: #ffe08a; filter: url(#lueur-etoile); }
+#ciel .etoile.rang2 .corps, #ciel .etoile.rang3 .corps { stroke: #fff; stroke-width: 4; r: 9px; }
+#ciel .etoile.rang3 .corps { stroke: #ffe08a; r: 11px; }
+#ciel .etoile.renfort .halo { opacity: 0.75; }
 #ciel .etoile.eclot .corps { animation: eclot 0.7s ease-out; }
 @keyframes eclot { 0% { transform: scale(2.2); } 100% { transform: scale(1); } }
 #ciel .etoile:hover .corps { stroke: #fff; stroke-opacity: 1; }
@@ -449,6 +456,11 @@ body.en-songe #hud-gauche, body.en-songe #hud-droite, body.en-songe #menu, body.
 #ciel .anneaux-ciel small, #ciel .figures small { display: block; opacity: 0.75; font-size: 12px; }
 #ciel .figures li { border-left: 4px solid var(--c); padding-left: 7px; display: grid; grid-template-columns: 1fr auto; }
 #ciel .figures li small { grid-column: 1 / -1; }
+#ciel .figures li > button[data-c='voir'] { all: unset; font-weight: 700; cursor: pointer; }
+#ciel .figures li > button[data-c='voir']:hover, #ciel .figures li > button[data-c='voir']:focus-visible { text-decoration: underline; }
+#ciel .voies li { opacity: 0.75; } #ciel .voies li.suivie { opacity: 1; background: rgba(255, 224, 138, 0.1); padding-block: 4px; }
+#ciel .voies .quitter { grid-column: 1 / -1; justify-self: start; margin-top: 4px; font-size: 12px; padding: 2px 8px; }
+#ciel .ciel-bulle .suivant { color: #6b5a8e; font-size: 13px; }
 #ciel .eteindre { margin-top: 14px; width: 100%; }
 #ciel .aide { margin-top: 10px; text-align: center; }
 #ciel .ciel-commandes { position: absolute; left: 14px; top: 14px; display: flex; gap: 6px; }
@@ -906,7 +918,7 @@ body:not(.mode-clavier) #menu button kbd, body:not(.mode-clavier) .carte-choix >
 .choix-tactile { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; font-size: 14px; }
 .choix-tactile button.actif { background: var(--or); }
 button.confirmer { background: #f7c3b5 !important; border-color: #a0453a; color: #7a2a22; animation: secoue 0.25s; }
-#ciel .eteindre.confirmer { background: #f7c3b5; color: #7a2a22; }
+#ciel .eteindre.confirmer, #ciel .quitter.confirmer { background: #f7c3b5; color: #7a2a22; }
 @keyframes secoue { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
 
 /* Le curseur de la manette : un liseré doré qui ne bouge rien de la mise en page. */

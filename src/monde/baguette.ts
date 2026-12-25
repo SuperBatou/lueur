@@ -25,7 +25,7 @@ export interface CibleRune {
   def?: { boss?: boolean };
 }
 
-export interface CoupRune { element: Element; zone?: boolean; recul?: number; critique?: number; brulure?: boolean }
+export interface CoupRune { element: Element; zone?: boolean; recul?: number; critique?: number; brulure?: boolean; /** Né d'un pouvoir d'étoile : il n'en déclenche pas d'autre. */ etoile?: boolean }
 
 export interface HoteBaguette {
   scene: Phaser.Scene;
@@ -51,6 +51,8 @@ export interface HoteBaguette {
   /** Constellation et équipement : projectiles et Ombres traversées en plus pour les sorts en forme de projectile. */
   projectilesEnPlus?(): number;
   perceEnPlus?(): number;
+  /** Constellation : force en plus des réactions élémentaires (1 = +100 %). */
+  catalyse?(): number;
   /** Un bruitage, placé à gauche ou à droite selon x (et plus faible s'il est loin). */
   bruit?(id: IdBruitage, x?: number, y?: number): void;
 }
@@ -344,7 +346,7 @@ export class Baguette {
       e.marque = reaction ? undefined : { el: element, fin: t + DUREE_MARQUE };
       if (!reaction) this.pastille(e, element);
     }
-    const force = 1 + m.catalyse;
+    const force = 1 + m.catalyse + (this.h.catalyse?.() ?? 0);
     const mult = reaction?.id === 'fonte' ? 1 + 1.5 * force : 1;
     if (!zone) {
       jouerFx(this.h.scene, 'scintille', e.s.x + (Math.random() - 0.5) * 6, e.s.y - 8, { teinte: element, taille: 30, ajout: true });

@@ -12,7 +12,7 @@ import { CHARME_MAX_EXEMPLAIRES, MEUBLE, MEUBLES, PALIERS_CHARME } from '../data
 import { EPINGLES_MAX, PNJ, PNJS, QUETE_SECONDAIRE, QUETES_SECONDAIRES } from '../data/pnj.ts';
 import { EMPLACEMENTS, EQUIPEMENTS, NOM_EMPLACEMENT, OMBRE, SAVOIR, SAVOIRS, SONGE, SONGES, type SongeId } from '../data/songes.ts';
 import * as ABYSSE from '../data/abysse.ts';
-import { ETOILES } from '../data/constellation.ts';
+import { NB_ETOILES_LIBRES } from '../data/constellation.ts';
 import { CielUI } from './ciel-ui.ts';
 import { METIERS, PALIERS_SERIE, QUETES_PRINCIPALES, xpPourNiveau } from '../data/quetes.ts';
 import { RECETTE, RECETTES, STATIONS } from '../data/recettes.ts';
@@ -1369,14 +1369,15 @@ export class UI implements Interface {
       return `<div class="emplacement-songe"><label>${NOM_EMPLACEMENT[emp]}</label><b>${porte ? echapper(RESSOURCE[porte].nom) : '—'}</b>
         <div class="choix">${choix || '<small>Rien à équiper : fabrique-en un dans le Carnet.</small>'}</div></div>`;
     }).join('');
-    const signe = (v: number) => (v >= 0 ? `+${v}` : `−${-v}`);
-    const extras = [prof.protection ? `−${prof.protection} % de dégâts reçus` : '', prof.esquive ? `${prof.esquive} % d’esquive` : '', prof.critique ? `${prof.critique} % de coups doubles` : '',
-      prof.epines ? `${prof.epines} dégâts rendus` : '', prof.regen ? `${String(Math.round(prof.regen * 10) / 10).replace('.', ',')} PV/s` : '', prof.mana ? `${signe(prof.mana)} % de mana` : '',
+    const nb = (v: number) => String(Math.round(Math.abs(v) * 10) / 10).replace('.', ',');
+    const signe = (v: number) => (v >= 0 ? `+${nb(v)}` : `−${nb(v)}`);
+    const extras = [prof.protection ? `−${nb(prof.protection)} % de dégâts reçus` : '', prof.esquive ? `${nb(prof.esquive)} % d’esquive` : '', prof.critique ? `${nb(prof.critique)} % de coups doubles` : '',
+      prof.epines ? `${nb(prof.epines)} dégâts rendus` : '', prof.regen ? `${String(Math.round(prof.regen * 10) / 10).replace('.', ',')} PV/s` : '', prof.mana ? `${signe(prof.mana)} % de mana` : '',
       prof.zone ? `${signe(prof.zone)} % de zone` : '', prof.xp ? `${signe(prof.xp)} % de lumière` : '', prof.aimant ? `${signe(prof.aimant)} % de ramassage` : '',
       prof.chance ? `${signe(prof.chance)} % de butin` : '', prof.choix > 3 ? `${prof.choix} choix par niveau` : '', prof.relances ? `${prof.relances} relance${prof.relances > 1 ? 's' : ''}` : '',
       prof.secondeChance ? 'seconde chance' : '',
       ...Object.entries(prof.elements).filter(([, v]) => v).map(([el, v]) => `${signe(v!)} % ${NOM_ELEMENT[el as keyof typeof NOM_ELEMENT].toLowerCase()}`)].filter(Boolean);
-    const resume = `<div class="stats petites"><div><b>${prof.pv}</b>PV</div><div><b>${signe(prof.degats)} %</b>dégâts</div><div><b>−${prof.recharge} %</b>recharge</div><div><b>${signe(prof.vitesse)} %</b>vitesse</div></div>
+    const resume = `<div class="stats petites"><div><b>${prof.pv}</b>PV</div><div><b>${signe(prof.degats)} %</b>dégâts</div><div><b>${signe(-prof.recharge)} %</b>recharge</div><div><b>${signe(prof.vitesse)} %</b>vitesse</div></div>
       ${extras.length ? `<p class="petit">Et aussi : ${extras.map(echapper).join(' · ')}</p>` : ''}
       ${this.resumeBaton(prof.runesDepart)}`;
     const partir = this.presPierre
@@ -1384,9 +1385,9 @@ export class UI implements Interface {
         ? `<button class="grand" data-action="entrer-songe">Entrer dans ${echapper(art(choisi.nom))}</button>`
         : `<p class="petit">Pour entrer dans ${echapper(art(choisi.nom))}, pose d’abord sa ${echapper(RESSOURCE[choisi.pierre].nom)} dans le Bourg.</p>`)
       : `<p class="petit">${ouverts.length ? 'Touche une de tes Pierres des songes, dans le Bourg, pour partir.' : 'Pose ta Pierre des songes dans le Bourg (Sac → Meubles).'}</p>`;
-    const allumees = e.songes.constellation.length;
+    const allumees = e.songes.constellation.length, voies = j.voiesSuivies();
     const ciel = j.lunettePosee()
-      ? `<div class="resume-ciel"><span><b>${allumees}</b> étoiles allumées sur ${ETOILES.length - 1}</span><span>${ic('poussiere_songe')} ${j.a('poussiere_songe')}</span><button data-action="ouvrir-ciel">Regarder le ciel</button></div>`
+      ? `<div class="resume-ciel"><span><b>${allumees}</b> étoiles allumées${voies.length ? ` · ${voies.map((v) => echapper(v.nom)).join(', ')}` : ` sur ${NB_ETOILES_LIBRES}`}</span><span>${ic('poussiere_songe')} ${j.a('poussiere_songe')}</span><button data-action="ouvrir-ciel">Regarder le ciel</button></div>`
       : `<p class="petit">La Constellation se lit à la Lunette des songes. ${e.songes.savoirs.eveil ? 'Fabrique-la à la Forge (verre, cuivre, planches, poussière de songe), puis pose-la dans le Bourg.' : `Termine un premier songe : le savoir « ${echapper(SAVOIR.eveil.titre)} » t’apprendra à la fabriquer.`}</p>`;
     return `<h2>${ic('songes')} Les Songes</h2><div class="contenu songes">
       ${intro}
