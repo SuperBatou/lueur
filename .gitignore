@@ -1,4 +1,5 @@
 node_modules/
 dist/
+dist-essais/
 __pycache__/
 .claude/

@@ -1,0 +1,5 @@
+/* La barre de la page d'essai : une île par bouton. */
+#essai-barre { position: absolute; left: 50%; top: 46px; transform: translateX(-50%); z-index: 4; display: flex; gap: 5px; align-items: center; padding: 5px 8px; border-radius: 10px; background: rgba(42, 31, 46, 0.82); color: #fff6dc; font-size: 14px; white-space: nowrap; }
+#essai-barre button { font-size: 14px; padding: 4px 9px; color: var(--encre); }
+body.en-activite #essai-barre, body:has(#accueil:not(.cache)) #essai-barre, body:has(#panneau:not(.cache)) #essai-barre, body:has(#e-ecran:not(.cache)) #essai-barre, body.en-songe #essai-barre, body.en-peche #essai-barre { display: none; }
+body.tactile #essai-barre { left: 130px; transform: none; max-width: calc(100vw - 340px); overflow-x: auto; }

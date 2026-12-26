@@ -381,6 +381,22 @@ Les habitants (PNJ) vivent dans des maisonnettes Sprout Lands, posées près de 
 - **Habitants prévus** (12, `actif: false`, avec leur sprite repéré et des idées de quêtes) : Cocotte la poule postière, Tilio l’apprenti (Bourg) ; Neige la souris poétesse, Maître Coassin le crapaud (Cerisiers) ; Brumaille le petit fantôme, Filomène l’araignée tisserande (Brumes) ; Charbonnette la souris noire, Grisou le mineur (Mines) ; Flocon (Toundra), Capitaine Bigorneau (Rivage), Sélène (Plaine Astrale), le Marchand de sable (Songes).
 - Pour activer un habitant : remplir `visuel`, `maison`, `desc`, `bavardages`, passer `actif: true`, écrire ses quêtes, importer son sprite (`tools/importer-assets.py`), puis `npm run check:eco`. Un habitant hors du Bourg attendra que les maisonnettes existent dans les autres royaumes (et en vue de côté pour les Mines).
 
+### Les activités des îles (v1.10)
+Cinq îles ont un habitant dédié qui propose une activité et demande des récoltes. L’île et sa récolte à pied ne changent pas : l’activité est une autre façon d’aller chercher les mêmes ressources, et tout compte dans les mêmes quêtes.
+
+| Île | Habitant | Activité | Scène |
+|---|---|---|---|
+| Bois des Cerisiers | Maître Coassin | la troupe de grenouilles | `Troupe` |
+| Forêt des Brumes | Brumaille | l’enquête des esprits | `Enquete` |
+| Toundra Givrée | Tilda | la grande descente en luge | `Luge` |
+| Rivage Englouti | Malo | la mer à fouiller, en barque | `Barque` |
+| Plaine Astrale | Sélène | le billard de gravité | `Astres` |
+
+- **Quêtes** (`src/data/pnj.ts`) : quatre récoltes qui racontent une petite histoire, puis trois demandes qui reviennent sans fin (`repetable`), la moins souvent rendue d’abord. Celles-là ne se prennent que si on le veut, et ne comptent pas dans les totaux.
+- **Butin** (`src/monde/activites.ts`) : il va dans le vrai sac, avec un point d’expérience par objet et un peu d’harmonie. Les améliorations se paient avec le sac et restent dans `etat.activites`.
+- **Rien n’est dévoilé** : une matière qu’on ne sait pas encore récolter à pied est remplacée par sa cousine simple (`COUSINES`), un habitant de la mer pas encore rencontré n’a que son métier, et les sous gagnés avant Port-Fanal attendent dans une bourse.
+- **Essayer** : `npm run essais` ouvre le jeu sur une partie à part, avec une barre pour aller d’une île à l’autre.
+
 ### Ressources et recettes
 336 ressources en 18 catégories : outils, équipement, bois, minéraux, végétaux, produits animaux, essences, collections (poissons du Rivage, gemmes des Mines), objets raffinés, composants, tisanes, clés, monnaie (Éclats de Lueur), reliques, meubles, arcanes (équipement des Songes), matières des Songes et runes. 181 recettes réparties sur 8 stations : Établi, Autel des portails, Scierie, Herboristerie, Bibliothèque, Forge, Métier à tisser, Observatoire. 42 types de gisements. Règles et validateur : skill `lueur-economie`.
 
@@ -452,6 +468,7 @@ Phaser 4.3 + TypeScript + Vite. Moteur de règles indépendant de Phaser (`src/j
 - **v1.6 (faite)** : Port-Fanal. Le Port rebâti et le Lumen renfloué font la navette entre le Bourg et la ville ; une carte urbaine, l’Entrepôt comme nouvelle base, 18 nouvelles matières et 9 pièces d’usine, la Fonderie et l’Atelier mécanique, les Ateliers automatisés (foreuses, tapis roulants, machines), la Boutique (réserve à emboîter, étals, journée de vente avec clients et chapardeurs), le Bazar, le courrier de Cocotte, quatre habitants et 26 quêtes.
 - **v1.9 (en test)** : Carnet d’artisan refait, fabrication en chaîne, « Ma liste », sac rangé par étagères avec une recherche.
 - **v1.9, les mines sinueuses (en test)** : une mine neuve à chaque descente, bien plus profonde, avec plateformes, boyaux, éboulis, coffres et monte-charge.
+- **v1.10, les activités des îles (en test)** : une activité par île, son habitant et ses quêtes de récolte.
 - **v1.7 (en test)** : succès (156 séries, 673 paliers), rangs de Gloire à bonus permanents, cinq trophées, défis de la semaine et défis sans fin.
 - **v1.7, les secrets (en test)** : 21 secrets cachés dans tous les royaumes, dont 10 montages de meubles, avec leurs énigmes dans le Codex.
 - **Suite possible de la v1.6** : des meubles de ville pour la Boutique et la maison, d’autres mini-jeux en ville (livraisons à vélo, concours de vitrines), des commandes spéciales de clients, une deuxième ligne du Lumen vers d’autres îles.

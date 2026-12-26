@@ -10,6 +10,7 @@ import { CHANTIER } from '../data/chantiers.ts';
 import { CREATURE, ROYAUME } from '../data/monde.ts';
 import { PNJ, QUETE_SECONDAIRE } from '../data/pnj.ts';
 import { PNJ_RUNIER } from '../data/runier.ts';
+import { nomActivite, parlerActivite } from './activites.ts';
 import { MEUBLE, PIERRE_DES_SONGES, plancheMeuble, songeDeLaPierre } from '../data/meubles.ts';
 import { MOT_REUNION } from '../jeu/pierre.ts';
 import { dessinerPortail, eveillerPierre, parerPierre } from './portes.ts';
@@ -236,7 +237,8 @@ export class Monde extends Phaser.Scene {
     else if (retour) { px = retour.tx * TUILE + 8; py = (retour.ty + 2) * TUILE; }
     else if (this.sortieMaison && mj) { px = mj.tx * TUILE; py = (mj.ty + 1) * TUILE + 6; }
     else if (this.depuis === 'ville' && this.quai) { px = this.quai.x1 * TUILE; py = (this.quai.y1 - 1) * TUILE + 8; }
-    else if (jeu.etat.position) { px = jeu.etat.position.x; py = jeu.etat.position.y; }
+    // Une maisonnette arrivée avec une mise à jour a pu prendre la place où l'on dormait.
+    else if (jeu.etat.position && !this.carte.maisons.some((m) => { const t = jeu.etat.position!; return t.x > m.x0 * TUILE && t.x < (m.x0 + m.l) * TUILE && t.y > m.y0 * TUILE && t.y < (m.y0 + m.h) * TUILE; })) { px = jeu.etat.position.x; py = jeu.etat.position.y; }
     this.joueur = this.physics.add.sprite(px, py, 'joueur', 0);
     this.joueur.setOrigin(0.5, 0.65);
     (this.joueur.body as Phaser.Physics.Arcade.Body).setSize(9, 5).setOffset(19.5, 29);
@@ -1213,6 +1215,7 @@ export class Monde extends Phaser.Scene {
       x, y: y - 4, rayon: 22,
       libelle: () => {
         const etat = jeu.etatPnj(p.id);
+        if (p.activite && etat !== 'prete') return `E : parler à ${p.nom} (${etat === 'nouvelle' ? 'une demande pour toi' : nomActivite(p.activite)})`;
         if (p.id === PNJ_RUNIER && etat === 'rien') return `E : les runes de ${p.nom} (acheter, revendre, fondre)`;
         return etat === 'prete' ? `E : rendre la quête à ${p.nom}` : etat === 'nouvelle' ? `E : parler à ${p.nom} (une demande pour toi)` : `E : parler à ${p.nom}`;
       },
@@ -1220,6 +1223,7 @@ export class Monde extends Phaser.Scene {
         s.setFlipX(this.joueur.x < s.x !== (p.visuel!.l > 16));
         // Le marchand de runes : son étal, sauf s'il a une quête à confier ou à reprendre.
         if (p.id === PNJ_RUNIER && jeu.etatPnj(p.id) === 'rien') { ctx.ui.ouvrirRunier(); return; }
+        if (p.activite) { parlerActivite(this.hote(bloquants), p.id); return; }
         const r = jeu.parlerPnj(p.id);
         ctx.ui.dialogue(r.titre, r.texte, p.id);
       },

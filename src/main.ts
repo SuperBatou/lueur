@@ -10,6 +10,12 @@ import { rafraichirHeros } from './monde/commun.ts';
 import { Songe } from './monde/Songe.ts';
 import { Peche } from './monde/Peche.ts';
 import { Boutique } from './monde/Boutique.ts';
+import { brancherActivites } from './monde/activites.ts';
+import { Luge } from './activites/Luge.ts';
+import { Troupe } from './activites/Troupe.ts';
+import { Enquete } from './activites/Enquete.ts';
+import { Barque } from './activites/Barque.ts';
+import { Astres } from './activites/Astres.ts';
 import { preparerIcones, urlIcone } from './ui/icones.ts';
 import { UI } from './ui/ui.ts';
 import { SongeUI } from './ui/songe-ui.ts';
@@ -93,8 +99,9 @@ async function demarrer() {
       backgroundColor: '#9bd4c3',
       scale: { mode: Phaser.Scale.RESIZE, width: window.innerWidth, height: window.innerHeight },
       physics: { default: 'arcade', arcade: { debug: false } },
-      scene: [Boot, Monde, Galeries, Songe, Peche, Boutique],
+      scene: [Boot, Monde, Galeries, Songe, Peche, Boutique, Luge, Troupe, Enquete, Barque, Astres],
     });
+    brancherActivites(game);
     (window as any).lueur.game = game;
     (window as any).lueur.son = { bruitages, orchestre, rendreMusique, catalogueBruitages, tamponsDe };
     // Les bruitages des Songes sont synthétisés une fois, sur le contexte audio de Phaser.

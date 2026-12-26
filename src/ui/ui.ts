@@ -9,7 +9,7 @@ import type { Interface } from '../contexte.ts';
 import { CHANTIER } from '../data/chantiers.ts';
 import { CREATURES, RELIQUES, ROYAUME, ROYAUMES } from '../data/monde.ts';
 import { CHARME_MAX_EXEMPLAIRES, MEUBLE, PALIERS_CHARME, songeDeLaPierre } from '../data/meubles.ts';
-import { EPINGLES_MAX, PNJ, PNJS, QUETE_SECONDAIRE, QUETES_SECONDAIRES } from '../data/pnj.ts';
+import { EPINGLES_MAX, PNJ, PNJS, QUETE_SECONDAIRE, QUETES_SECONDAIRES, quetesUniques } from '../data/pnj.ts';
 import { EMPLACEMENTS, EQUIPEMENTS, NOM_EMPLACEMENT, OMBRE, SAVOIR, SAVOIRS, SONGE, SONGES, type SongeId } from '../data/songes.ts';
 import * as ABYSSE from '../data/abysse.ts';
 import { NB_ETOILES_LIBRES } from '../data/constellation.ts';
@@ -44,6 +44,7 @@ import { combienDeFois, planBesoins, recettesDe } from '../jeu/fabrication.ts';
 import { VilleUI, estPanneauVille, type OngletBoutique, type PanneauVille } from './ville-ui.ts';
 import { OBJETS_VILLE } from '../data/ville-planche.ts';
 import { asset } from '../assets.ts';
+import { page } from '../activites/page.ts';
 
 type Panneau = 'sac' | 'carnet' | 'quetes' | 'succes' | 'codex' | 'profil' | 'songes' | 'atelier' | 'runier' | 'abysse' | 'offrandes' | 'options' | 'echoppe' | 'maison' | 'pecheur' | 'mines' | 'moulin' | `chantier:${string}`
   | PanneauVille;
@@ -224,7 +225,7 @@ export class UI implements Interface {
     return false;
   }
   private enConfirmation(cle: string) { return this.aConfirmer?.cle === cle && Date.now() < this.aConfirmer.fin; }
-  panneauOuvert() { return !!this.panneau || this.dialogueOuvert || this.ciel.estOuvert(); }
+  panneauOuvert() { return page.ouvert || !!this.panneau || this.dialogueOuvert || this.ciel.estOuvert(); }
   ouvrirChantier(id: string) { this.ouvrir(`chantier:${id}`); }
   ouvrirEchoppe() { this.ouvrir('echoppe'); }
   ouvrirMoulin() { this.jeu.majAutomates(); this.ouvrir('moulin'); }
@@ -362,6 +363,7 @@ export class UI implements Interface {
   private surTouche(e: KeyboardEvent) {
     if (!$('#accueil').classList.contains('cache')) return;
     if (document.body.classList.contains('en-songe') || this.ciel.estOuvert()) return;
+    if (page.ouvert || document.body.classList.contains('en-activite')) return; // une activité d'île a ses propres touches
     // Dans un champ de texte, les touches servent à écrire ; sur un curseur ou une case, Échap ferme quand même le panneau.
     const cible = e.target as HTMLElement;
     const champ = cible.tagName === 'TEXTAREA' || (cible.tagName === 'INPUT' && !['range', 'checkbox'].includes((cible as HTMLInputElement).type));
@@ -794,11 +796,11 @@ export class UI implements Interface {
         <button data-action="epingler" data-id="${sq.id}" class="${epinglee ? 'actif' : ''}" title="${epinglee ? 'Retirer du HUD' : 'Afficher dans le HUD'}">${epinglee ? '📌 Désépingler' : 'Épingler'}</button></div>
       </div>`;
     }).join('');
-    const attendent = PNJS.filter((x) => j.pnjPresent(x.id) && j.queteProposee(x.id)).map((x) => echapper(x.nom));
-    const rendues = QUETES_SECONDAIRES.filter((x) => e.secondaires[x.id]?.etat === 'rendue').length;
-    const blocSec = `<section><h3>${ic('carnet')} Quêtes secondaires <small>${rendues} / ${QUETES_SECONDAIRES.length} rendues · ${e.epinglees.length} / ${EPINGLES_MAX} épinglées</small></h3>
-      ${secondaires || '<p class="petit">Aucune quête en cours. Parle aux habitants du Bourg : une bulle « ! » au-dessus de leur tête veut dire qu’ils ont besoin de toi.</p>'}
-      ${attendent.length ? `<p class="petit">${attendent.join(' et ')} ${attendent.length > 1 ? 'ont' : 'a'} quelque chose à te demander.</p>` : ''}
+    const attendent = PNJS.filter((x) => j.pnjPresent(x.id) && e.royaumesVisites.includes(x.royaume) && j.etatPnj(x.id) === 'nouvelle').map((x) => echapper(x.nom));
+    const rendues = quetesUniques().filter((x) => e.secondaires[x.id]?.etat === 'rendue').length;
+    const blocSec = `<section><h3>${ic('carnet')} Quêtes secondaires <small>${rendues} / ${quetesUniques().length} rendues · ${e.epinglees.length} / ${EPINGLES_MAX} épinglées</small></h3>
+      ${secondaires || '<p class="petit">Aucune quête en cours. Parle aux habitants du Bourg et des îles : une bulle « ! » au-dessus de leur tête veut dire qu’ils ont besoin de toi.</p>'}
+      ${attendent.length ? `<p class="petit">${[attendent.slice(0, -1).join(', '), attendent[attendent.length - 1]].filter(Boolean).join(' et ')} ${attendent.length > 1 ? 'ont' : 'a'} quelque chose à te demander.</p>` : ''}
       <p class="petit">Les quêtes épinglées s’affichent à droite de l’écran (${EPINGLES_MAX} au plus).</p></section>`;
     return `<h2>${ic('quete')} Quêtes</h2><div class="contenu">${principale}${ville}${blocSec}
       <section><h3>${ic('serie')} Quêtes du jour <small>${jourLocal()}</small></h3>${jour}
@@ -874,10 +876,10 @@ export class UI implements Interface {
       corps = `<p>${vus} / ${PNJS.length} habitants rencontrés</p>${barre(vus / PNJS.length, 'rose')}` + PNJS.map((x) => {
         const roy = ROYAUME[x.royaume];
         const vu = j.etat.pnjRencontres.includes(x.id);
-        const sesQuetes = QUETES_SECONDAIRES.filter((q) => q.pnj === x.id);
+        const sesQuetes = quetesUniques().filter((q) => q.pnj === x.id);
         const faites = sesQuetes.filter((q) => j.etat.secondaires[q.id]?.etat === 'rendue').length;
         const indice = !x.actif ? 'Quelqu’un vit dans ce royaume. Tu le rencontreras plus tard.'
-          : j.pnjPresent(x.id) ? 'Quelqu’un t’attend près de sa maisonnette, dans le Bourg.' : 'Une maisonnette attend son habitant : la suite de l’histoire le fera venir.';
+          : j.pnjPresent(x.id) ? 'Quelqu’un t’attend près de sa maisonnette.' : 'Une maisonnette attend son habitant : la suite de l’histoire le fera venir.';
         return `<div class="royaume-codex ${vu ? '' : 'inconnu'}" style="--c:${roy.couleur}"><h3>${vu ? `${echapper(x.nom)} <small>${echapper(x.espece)}</small>` : '???'}</h3>
           <p>${echapper(vu ? x.desc : indice)}</p><small>${echapper(roy.nom)}${vu && sesQuetes.length ? ` · quêtes rendues : ${faites} / ${sesQuetes.length}` : ''}</small></div>`;
       }).join('');

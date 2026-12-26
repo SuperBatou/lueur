@@ -2,6 +2,7 @@
 // Un habitant `actif` est dans le jeu : il a une maisonnette dans son royaume, des bavardages et des quêtes.
 // Les autres sont prévus : leur sprite est repéré dans les assets, leurs idées de quêtes sont notées pour plus tard.
 // Règles d'écriture : skill `lueur-univers`. Réglages et validation : skill `lueur-economie` (npm run check:eco).
+import type { ActiviteId } from './activites.ts';
 import type { Condition, RoyaumeId } from './types.ts';
 
 export interface Pnj {
@@ -14,6 +15,7 @@ export interface Pnj {
   /** Planche dans public/assets/sprout/ : taille d'une image, images de l'attente, vitesse. */
   visuel?: { cle: string; l: number; h: number; feuille: [number, number]; repos: number[]; fps: number; echelle?: number; chemin?: string; tete?: [number, number, number] };
   maison?: number;          // maison de l'habitant : index dans VUES_HABITANTS (src/data/maison.ts)
+  activite?: ActiviteId;    // l'activité de l'île qu'il propose (src/monde/activites.ts)
   arrivee?: Condition;      // quand il s'installe ; absent : dès le début
   bavardages: string[];     // ce qu'il dit quand il n'a rien à demander
   source?: string;          // habitants prévus : où trouver son sprite
@@ -52,7 +54,11 @@ export interface QueteSecondaire {
   prerequis?: Condition;    // ou une condition du monde (chantier, royaume, objet)
   objectif: ObjectifSecondaire;
   recompense: Record<string, number>;
+  repetable?: true;         // revient sans fin, une fois les autres quêtes de l'habitant rendues
 }
+
+/** Les quêtes de l'histoire des habitants : celles qui reviennent sans fin ne comptent pas dans les totaux. */
+export const quetesUniques = () => QUETES_SECONDAIRES.filter((q) => !q.repetable);
 
 /** On peut épingler au plus ce nombre de quêtes secondaires dans le HUD. */
 export const EPINGLES_MAX = 3;
@@ -171,12 +177,6 @@ export const PNJS: Pnj[] = [
   { id: 'neige', nom: 'Neige', espece: 'souris blanche, poétesse', royaume: 'cerisiers', actif: false, desc: '', bavardages: [],
     source: 'Sprout Sorry pack, halloween/mobs/little_white_mouse.png',
     idees: ['Pétales et teintures pour ses poèmes', 'Un poème par royaume ouvert (lore)'] },
-  { id: 'coassin', nom: 'Maître Coassin', espece: 'vieux crapaud chef de chœur', royaume: 'cerisiers', actif: false, desc: '', bavardages: [],
-    source: 'Sprout Sorry pack, Plant update 2/frog/frog_spritesheet2.png',
-    idees: ['Apaiser toutes les grenouilles pour reformer la chorale', 'Concert du soir : une tisane de cerisier en cadeau'] },
-  { id: 'brumaille', nom: 'Brumaille', espece: 'petit fantôme, cousin de Mira', royaume: 'brumes', actif: false, desc: '', bavardages: [],
-    source: 'Sprout Sorry pack, halloween/mobs/chost_spritesheet.png',
-    idees: ['Ses souvenirs perdus sont les reliques des Brumes', 'Lanterne des esprits : le guider dans la brume épaisse'] },
   { id: 'filomene', nom: 'Filomène', espece: 'araignée dorée, tisserande', royaume: 'brumes', actif: false, desc: '', bavardages: [],
     source: 'Sprout Sorry pack, halloween/mobs/lil_golden_spider_spritesheet.png',
     idees: ['Fil de soie et tissu pour l’Atelier de tissage', 'Récompense : une tenue des Songes unique'] },
@@ -186,8 +186,6 @@ export const PNJS: Pnj[] = [
   { id: 'grisou', nom: 'Grisou', espece: 'vieux mineur', royaume: 'mines', actif: false, desc: '', bavardages: [],
     source: 'S4M, s4m_ur4i_huge-assetpack-characters.png (style des Mines)',
     idees: ['Filons et gemmes taillées', 'Réparer le monte-charge entre les étages'] },
-  { id: 'selene', nom: 'Sélène', espece: 'astronome', royaume: 'astral', actif: false, desc: '', bavardages: [],
-    source: 'à choisir', idees: ['Constellations à relier dans la Plaine Astrale', 'Lentilles de verre pour l’Observatoire'] },
   { id: 'marchand_sable', nom: 'Le Marchand de sable', espece: 'voyageur des Songes', royaume: 'bourg', actif: false, desc: '', bavardages: [],
     source: 'à choisir (style 0x72 des Songes)', idees: ['Échange poussière de songe contre objets rares', 'Défis de songe : tenir sans tel sort'] },
   // v1.2 : ajouté en dernier, pour que les maisonnettes des autres habitants ne bougent pas.
@@ -241,6 +239,67 @@ export const PNJS: Pnj[] = [
       'Demandez la Gazette ! Le Lumen est revenu, et il a ramené un lapin !',
       'Les tanukis des toits gardent des étincelles dans leur fourrure. Approche doucement, avec un peu de souffle.',
       'Le café de mon oncle rouvrira quand la Centrale tournera. En attendant, je crie.',
+    ],
+  },
+  // ─── Les activités des îles (v1.10) : un habitant par île, qui ouvre son activité et demande des récoltes ───
+  {
+    id: 'coassin', nom: 'Maître Coassin', espece: 'vieux crapaud, chef de chœur', royaume: 'cerisiers', actif: true, activite: 'troupe',
+    desc: 'Maître Coassin dirigeait la grande chorale des mares, du temps où chaque soir finissait en chansons. La longue nuit a dispersé ses choristes. Il les rappelle une à une, et leur apprend à porter du bois en rythme : « Une grenouille qui travaille en chantant ne se fatigue jamais. »',
+    visuel: { cle: 'pnj_coassin', chemin: 'habitants/coassin.png', l: 16, h: 16, feuille: [224, 16], repos: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], fps: 8, echelle: 1.5 },
+    maison: 2,
+    bavardages: [
+      'Une voix, c’est joli. Vingt voix, ça déplace un cerisier.',
+      'Les roses coupent, les bleues nagent, les dorées sentent la magie. Moi, je bats la mesure.',
+      'Quand la tempête de pétales se lève, siffle tout le monde. On ne laisse jamais une choriste derrière.',
+      'Mon chapeau ? Un cadeau du premier Allumeur. Il est un peu petit, mais je ne le dis à personne.',
+    ],
+  },
+  {
+    id: 'brumaille', nom: 'Brumaille', espece: 'petit fantôme, cousin de Mira', royaume: 'brumes', actif: true, activite: 'enquete',
+    desc: 'Brumaille est le cousin de Mira. Il devait la rejoindre au Bourg, mais il a oublié le chemin, puis il a oublié qu’il cherchait un chemin. Il connaît tous les esprits de la forêt par leur petit nom, et il aimerait bien que quelqu’un les console.',
+    visuel: { cle: 'pnj_brumaille', chemin: 'habitants/brumaille.png', l: 16, h: 16, feuille: [160, 16], repos: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], fps: 6, echelle: 1.5 },
+    maison: 0,
+    bavardages: [
+      'Bouh ! … Pardon. C’est l’habitude.',
+      'La lumière violette leur rappelle les veilleuses. C’est pour ça qu’ils se calment.',
+      'Mira et moi, on est cousins. Elle, elle a de la mémoire. Moi, j’ai du charme.',
+      'Les esprits rouges chapardent l’huile des lanternes. Ils ne sont pas méchants, ils ont peur du noir.',
+    ],
+  },
+  {
+    id: 'tilda', nom: 'Tilda', espece: 'humaine, lugeuse des sommets', royaume: 'givre', actif: true, activite: 'luge',
+    desc: 'Tilda a passé la longue nuit tout en haut de la Toundra, parce que là-haut on voyait encore les étoiles. Pour redescendre chercher du bois, elle s’est fabriqué une luge. Depuis, elle ne sait plus marcher lentement.',
+    visuel: { cle: 'pnj_tilda', chemin: 'habitants/tilda.png', l: 48, h: 48, feuille: [288, 48], repos: [0, 1, 2, 3, 4, 5], tete: [13, 13, 22], fps: 6 },
+    maison: 3,
+    bavardages: [
+      'Freiner, c’est pour ceux qui n’ont pas vu l’arbre à temps.',
+      'Longe les pins sans les toucher, et frappe au bon moment. Le bois tombe tout seul dans le traîneau.',
+      'Un grand feu, une couverture, et on repart. Le froid court vite, mais pas plus que ma luge.',
+      'Flocon dit que je fais trop de bruit. Moi, je dis que la neige aime qu’on rie.',
+    ],
+  },
+  {
+    id: 'malo', nom: 'Malo', espece: 'humain, jeune marin du Rivage', royaume: 'rivage', actif: true, activite: 'barque',
+    desc: 'Malo a appris à naviguer avant d’apprendre à lire. Il a retapé une vieille barque avec du bois flotté et de la corde d’algue, et il la prête à qui sait tenir une barre. Il dessine une carte des îles du large, mais la brume efface ses repères chaque nuit.',
+    visuel: { cle: 'pnj_malo', chemin: 'habitants/malo.png', l: 48, h: 48, feuille: [288, 48], repos: [0, 1, 2, 3, 4, 5], tete: [13, 13, 22], fps: 6 },
+    maison: 4,
+    bavardages: [
+      'Range bien ta cale. Une cale en désordre, c’est la moitié du trésor qui reste à l’eau.',
+      'À marée basse, les récifs sortent. Approche-toi doucement, ils mordent la coque.',
+      'Souffle dans la conque : la mer répond toujours. Pas toujours poliment.',
+      'Le Capitaine Bigorneau dit que ma barque est une coquille de noix. C’est un crabe, il s’y connaît en coquilles.',
+    ],
+  },
+  {
+    id: 'selene', nom: 'Sélène', espece: 'astronome de la Plaine Astrale', royaume: 'astral', actif: true, activite: 'astres',
+    desc: 'Sélène a cousu son scaphandre elle-même pour aller regarder les étoiles de près. Elle saute d’astre en astre avec un carnet, relie les constellations et note tout. Elle dit que le ciel n’est pas loin, qu’il suffit de bien viser.',
+    visuel: { cle: 'pnj_selene', chemin: 'habitants/selene.png', l: 20, h: 20, feuille: [40, 20], repos: [0, 0, 1, 1], fps: 3, echelle: 1.25 },
+    maison: 8,
+    bavardages: [
+      'La gravité, c’est une main tendue. Il faut juste choisir laquelle tu attrapes.',
+      'J’ai un scaphandre à ta taille. Enfin… à peu près.',
+      'Relie les étoiles d’un seul vol, et tout ce que tu ramasses se multiplie. Je l’ai écrit trois fois dans mon carnet.',
+      'Les trous noirs ne sont pas méchants. Ils ne savent pas rendre, voilà tout.',
     ],
   },
 ];
@@ -627,6 +686,221 @@ export const QUETES_SECONDAIRES: QueteSecondaire[] = [
     rappel: 'Apporter 10 ampoules à Léo',
     merci: '« PORT-FANAL BRILLE DE NOUVEAU » ! En lettres grandes comme ça. Merci, Allumeur.',
     objectif: { type: 'livrer', objets: { ampoule: 10 } }, recompense: { sou: 600, eclat: 30 },
+  },
+  // ─── Maître Coassin : récoltes ───
+  {
+    id: 'coassin_petales', pnj: 'coassin', titre: 'Un tapis pour la scène',
+    demande: 'Une chorale sans tapis de pétales, c’est une réunion. Rapporte-moi quarante pétales, et mes choristes auront enfin une vraie scène.',
+    rappel: 'Récolter 40 × pétales de cerisier, à pied ou avec la troupe', merci: 'Quarante ! Écoute ce silence… C’est celui qui vient juste avant la musique.',
+    objectif: { type: 'recolter', ressource: 'petale', n: 40 }, recompense: { eclat: 8, essence_florale: 2 },
+  },
+  {
+    id: 'coassin_estrade', pnj: 'coassin', titre: 'L’estrade', apres: 'coassin_petales',
+    demande: 'Maintenant, il nous faut une estrade. Quarante bois de cerisier. Mes grenouilles coupent en cadence, si tu leur montres l’arbre.',
+    rappel: 'Récolter 40 × bois de cerisier, à pied ou avec la troupe', merci: 'Du beau bois, et pas une fausse note. Monte dessus, essaie : elle ne grince même pas.',
+    objectif: { type: 'recolter', ressource: 'bois_cerisier', n: 40 }, recompense: { eclat: 10, miel: 3 },
+  },
+  {
+    id: 'coassin_lampions', pnj: 'coassin', titre: 'Des lampions roses', apres: 'coassin_estrade',
+    demande: 'Les champignons roses luisent doucement, le soir. Vingt-cinq, et nous aurons des lampions tout autour de la mare.',
+    rappel: 'Récolter 25 × champignon rosé, à pied ou avec la troupe', merci: 'Oh… On dirait que la mare a rougi. C’est parfait.',
+    objectif: { type: 'recolter', ressource: 'champignon_rose', n: 25 }, recompense: { eclat: 12, fragment_runique: 2 },
+  },
+  {
+    id: 'coassin_gorges', pnj: 'coassin', titre: 'Du miel pour les gorges', apres: 'coassin_lampions',
+    demande: 'Grand concert demain ! Mais mes choristes ont la voix qui râpe. Dix miels, et la forêt entière nous entendra.',
+    rappel: 'Récolter 10 × miel, à pied ou avec la troupe', merci: 'Hum, hum… Coaaa ! Parfait. Le premier rang est pour toi, ce soir et tous les autres.',
+    objectif: { type: 'recolter', ressource: 'miel', n: 10 }, recompense: { eclat: 20, essence_florale: 4 },
+  },
+  {
+    id: 'coassin_encore_bois', pnj: 'coassin', titre: 'Du bois en rythme', apres: 'coassin_gorges', repetable: true,
+    demande: 'Il faut toujours du bois à une chorale qui grandit. Quatre-vingts, et une chanson pour la route ?',
+    rappel: 'Récolter 80 × bois de cerisier, à pied ou avec la troupe', merci: 'En mesure, et sans une écharde ! Bravo.',
+    objectif: { type: 'recolter', ressource: 'bois_cerisier', n: 80 }, recompense: { eclat: 4, essence_florale: 1 },
+  },
+  {
+    id: 'coassin_encore_petale', pnj: 'coassin', titre: 'Une pluie de pétales', apres: 'coassin_gorges', repetable: true,
+    demande: 'Pour le final, je veux une pluie de pétales. Cent, pas un de moins.',
+    rappel: 'Récolter 100 × pétales de cerisier, à pied ou avec la troupe', merci: 'Cent ! Le public va pleurer. Moi aussi, d’ailleurs.',
+    objectif: { type: 'recolter', ressource: 'petale', n: 100 }, recompense: { eclat: 4, essence_florale: 1 },
+  },
+  {
+    id: 'coassin_encore_fibre', pnj: 'coassin', titre: 'Des cordes pour les lyres', apres: 'coassin_gorges', repetable: true,
+    demande: 'Nos lyres perdent leurs cordes. Cinquante fibres, et elles rechanteront.',
+    rappel: 'Récolter 50 × fibre végétale, à pied ou avec la troupe', merci: 'Écoute ça : pling ! Presque juste.',
+    objectif: { type: 'recolter', ressource: 'fibre', n: 50 }, recompense: { eclat: 4, essence_florale: 1 },
+  },
+  // ─── Brumaille : récoltes ───
+  {
+    id: 'brumaille_cabane', pnj: 'brumaille', titre: 'Une cabane qui se souvient',
+    demande: 'J’oublie toujours où j’habite. Avec trente bois spectraux, je ferai une cabane qui se souvient de moi.',
+    rappel: 'Récolter 30 × bois spectral, à pied ou à la lanterne', merci: 'Elle m’a dit bonjour par mon prénom ! Enfin, je crois que c’est mon prénom.',
+    objectif: { type: 'recolter', ressource: 'bois_spectral', n: 30 }, recompense: { eclat: 8, essence_spectrale: 2 },
+  },
+  {
+    id: 'brumaille_feuilles', pnj: 'brumaille', titre: 'Des feuilles pour écrire', apres: 'brumaille_cabane',
+    demande: 'Je vais tout noter, pour ne plus rien oublier ! Il me faut quarante feuilles d’ambre. Je crois. Attends… oui, quarante.',
+    rappel: 'Récolter 40 × feuille d’ambre, à pied ou à la lanterne', merci: 'Première page : « Aujourd’hui, un ami m’a aidé. » Voilà, c’est écrit.',
+    objectif: { type: 'recolter', ressource: 'feuille_ambre', n: 40 }, recompense: { eclat: 10, champignon_brume: 4 },
+  },
+  {
+    id: 'brumaille_doudous', pnj: 'brumaille', titre: 'Des doudous pour les esprits', apres: 'brumaille_feuilles',
+    demande: 'Les petits esprits ont du mal à s’endormir. Vingt soies, et je leur couds des doudous.',
+    rappel: 'Récolter 20 × soie d’araignée, à pied ou à la lanterne', merci: 'Regarde, celui-là serre déjà le sien. Il ne chapardera plus. Enfin… moins.',
+    objectif: { type: 'recolter', ressource: 'soie', n: 20 }, recompense: { eclat: 12, fragment_runique: 2 },
+  },
+  {
+    id: 'brumaille_soupe', pnj: 'brumaille', titre: 'La soupe de Mira', apres: 'brumaille_doudous',
+    demande: 'Mira faisait une soupe de champignons de brume. Vingt, c’est bien ça ? Si je la réussis, je lui en porterai un bol.',
+    rappel: 'Récolter 20 × champignon brumeux, à pied ou à la lanterne', merci: 'Un peu trop de sel, comme la sienne. C’est exactement ça. Merci, vraiment.',
+    objectif: { type: 'recolter', ressource: 'champignon_brume', n: 20 }, recompense: { eclat: 20, essence_spectrale: 4 },
+  },
+  {
+    id: 'brumaille_encore_bois', pnj: 'brumaille', titre: 'Une pièce de plus', apres: 'brumaille_soupe', repetable: true,
+    demande: 'Ma cabane veut une pièce de plus. Soixante-dix bois spectraux, elle a dit.',
+    rappel: 'Récolter 70 × bois spectral, à pied ou à la lanterne', merci: 'Elle ronronne. C’est bon signe, pour une cabane.',
+    objectif: { type: 'recolter', ressource: 'bois_spectral', n: 70 }, recompense: { eclat: 4, essence_spectrale: 1 },
+  },
+  {
+    id: 'brumaille_encore_soie', pnj: 'brumaille', titre: 'Encore des doudous', apres: 'brumaille_soupe', repetable: true,
+    demande: 'Il arrive de nouveaux petits esprits chaque nuit. Quarante soies, tu veux bien ?',
+    rappel: 'Récolter 40 × soie d’araignée, à pied ou à la lanterne', merci: 'Tout le monde a le sien. Chut, ils dorment.',
+    objectif: { type: 'recolter', ressource: 'soie', n: 40 }, recompense: { eclat: 4, essence_spectrale: 1 },
+  },
+  {
+    id: 'brumaille_encore_feuille', pnj: 'brumaille', titre: 'Un nouveau carnet', apres: 'brumaille_soupe', repetable: true,
+    demande: 'Mon carnet est plein. Ou alors je l’ai perdu. Soixante-dix feuilles d’ambre, pour en faire un gros.',
+    rappel: 'Récolter 70 × feuille d’ambre, à pied ou à la lanterne', merci: 'Celui-là, je l’attache à ma manche.',
+    objectif: { type: 'recolter', ressource: 'feuille_ambre', n: 70 }, recompense: { eclat: 4, essence_spectrale: 1 },
+  },
+  // ─── Tilda : récoltes ───
+  {
+    id: 'tilda_luge', pnj: 'tilda', titre: 'Une luge à toute épreuve',
+    demande: 'Tu veux descendre ? Alors il faut une luge solide ! Rapporte-moi quarante bois de pin, et je te renforce la mienne.',
+    rappel: 'Récolter 40 × bois de pin, à pied ou en luge', merci: 'Quarante, et pas un tordu ! Tiens-toi bien, elle va filer.',
+    objectif: { type: 'recolter', ressource: 'bois_pin', n: 40 }, recompense: { eclat: 8, essence_givre: 2 },
+  },
+  {
+    id: 'tilda_piste', pnj: 'tilda', titre: 'Une piste comme un miroir', apres: 'tilda_luge',
+    demande: 'Ma piste est toute bosselée. Avec quarante glaces, je la rends lisse comme un miroir.',
+    rappel: 'Récolter 40 × glace pure, à pied ou en luge', merci: 'Hiii ! On s’y voit dedans ! Bon, on ne va pas s’y voir longtemps, on va trop vite.',
+    objectif: { type: 'recolter', ressource: 'glace', n: 40 }, recompense: { eclat: 10, resine: 4 },
+  },
+  {
+    id: 'tilda_gouter', pnj: 'tilda', titre: 'Le goûter des sommets', apres: 'tilda_piste',
+    demande: 'Là-haut, on a toujours faim. Quarante baies de givre, et je fais une tarte pour toute la Toundra. Même pour Flocon.',
+    rappel: 'Récolter 40 × baies de givre, à pied ou en luge', merci: 'Une part pour toi, une pour Flocon, et… oh. Il reste une demi-part. J’ai goûté.',
+    objectif: { type: 'recolter', ressource: 'baie_givre', n: 40 }, recompense: { eclat: 12, fragment_runique: 2 },
+  },
+  {
+    id: 'tilda_fanions', pnj: 'tilda', titre: 'Des fanions qui brillent', apres: 'tilda_gouter',
+    demande: 'Je veux que la piste se voie de nuit. Quinze cristaux de givre sur des fanions, ça brillera jusqu’au Bourg !',
+    rappel: 'Récolter 15 × cristal de givre, à pied ou en luge', merci: 'Regarde ça scintiller ! Maintenant, même les étoiles vont vouloir descendre.',
+    objectif: { type: 'recolter', ressource: 'cristal_givre', n: 15 }, recompense: { eclat: 20, essence_givre: 4 },
+  },
+  {
+    id: 'tilda_encore_bois', pnj: 'tilda', titre: 'Des bûches pour les feux', apres: 'tilda_fanions', repetable: true,
+    demande: 'Les feux de la piste mangent des arbres entiers. Cent vingt bois de pin, ça te tente ?',
+    rappel: 'Récolter 120 × bois de pin, à pied ou en luge', merci: 'Avec ça, personne n’aura froid aux moufles.',
+    objectif: { type: 'recolter', ressource: 'bois_pin', n: 120 }, recompense: { eclat: 4, essence_givre: 1 },
+  },
+  {
+    id: 'tilda_encore_glace', pnj: 'tilda', titre: 'Refaire la piste', apres: 'tilda_fanions', repetable: true,
+    demande: 'Trois descentes, et ma piste est déjà rayée. Soixante glaces, s’il te plaît !',
+    rappel: 'Récolter 60 × glace pure, à pied ou en luge', merci: 'Lisse. Parfaite. Je l’abîme tout de suite.',
+    objectif: { type: 'recolter', ressource: 'glace', n: 60 }, recompense: { eclat: 4, essence_givre: 1 },
+  },
+  {
+    id: 'tilda_encore_resine', pnj: 'tilda', titre: 'De la cire pour les patins', apres: 'tilda_fanions', repetable: true,
+    demande: 'La résine, c’est le secret de la vitesse. Quarante, et on battra le vent.',
+    rappel: 'Récolter 40 × résine de pin, à pied ou en luge', merci: 'Le vent boude. C’est qu’on a gagné.',
+    objectif: { type: 'recolter', ressource: 'resine', n: 40 }, recompense: { eclat: 4, essence_givre: 1 },
+  },
+  // ─── Malo : récoltes ───
+  {
+    id: 'malo_barque', pnj: 'malo', titre: 'Une barque pour deux',
+    demande: 'Ma barque est à toi quand tu veux, mais elle ne tient pas la mer à deux. Quarante bois flottés, et on embarquera un ami.',
+    rappel: 'Récolter 40 × bois flotté, à pied ou en barque', merci: 'Elle flotte ! Je veux dire… évidemment qu’elle flotte. Je n’ai jamais douté.',
+    objectif: { type: 'recolter', ressource: 'bois_flotte', n: 40 }, recompense: { eclat: 8, essence_marine: 2 },
+  },
+  {
+    id: 'malo_cordages', pnj: 'malo', titre: 'Des cordages neufs', apres: 'malo_barque',
+    demande: 'Mes cordes s’effilochent. L’algue séchée, bien tressée, c’est la meilleure. Il m’en faudrait quarante.',
+    rappel: 'Récolter 40 × algue, à pied ou en barque', merci: 'Tire dessus. Plus fort ! Tu vois ? Elle ne bouge pas.',
+    objectif: { type: 'recolter', ressource: 'algue', n: 40 }, recompense: { eclat: 10, coquillage: 4 },
+  },
+  {
+    id: 'malo_collier', pnj: 'malo', titre: 'Des repères pour la carte', apres: 'malo_cordages',
+    demande: 'Pour ma carte, je colle un coquillage sur chaque île. Il y en a plus que je pensais : vingt-cinq, au moins.',
+    rappel: 'Récolter 25 × coquillage, à pied ou en barque', merci: 'Voilà. Vingt-cinq îles, vingt-cinq coquillages. Et là, tout au bord… je ne sais pas encore.',
+    objectif: { type: 'recolter', ressource: 'coquillage', n: 25 }, recompense: { eclat: 12, fragment_runique: 2 },
+  },
+  {
+    id: 'malo_perles', pnj: 'malo', titre: 'Trois perles pour la nuit', apres: 'malo_collier',
+    demande: 'Les vieux marins accrochaient des perles à la proue, pour que la lune les reconnaisse. Trois me suffiraient.',
+    rappel: 'Récolter 3 × perle, à pied ou en barque', merci: 'Regarde, la lune est sortie. Elle t’a reconnu aussi.',
+    objectif: { type: 'recolter', ressource: 'perle', n: 3 }, recompense: { eclat: 20, essence_marine: 4 },
+  },
+  {
+    id: 'malo_encore_bois', pnj: 'malo', titre: 'Réparer après le grain', apres: 'malo_perles', repetable: true,
+    demande: 'Le grain a encore cassé un banc. Quatre-vingt-dix bois flottés, et j’en fais deux.',
+    rappel: 'Récolter 90 × bois flotté, à pied ou en barque', merci: 'Un banc pour ramer, un banc pour rêver.',
+    objectif: { type: 'recolter', ressource: 'bois_flotte', n: 90 }, recompense: { eclat: 4, essence_marine: 1 },
+  },
+  {
+    id: 'malo_encore_algue', pnj: 'malo', titre: 'Encore des cordages', apres: 'malo_perles', repetable: true,
+    demande: 'Une bonne corde s’use, c’est qu’elle a servi. Quatre-vingts algues ?',
+    rappel: 'Récolter 80 × algue, à pied ou en barque', merci: 'De quoi amarrer une baleine. Si elle est d’accord.',
+    objectif: { type: 'recolter', ressource: 'algue', n: 80 }, recompense: { eclat: 4, essence_marine: 1 },
+  },
+  {
+    id: 'malo_encore_sable', pnj: 'malo', titre: 'Du lest pour la cale', apres: 'malo_perles', repetable: true,
+    demande: 'Une barque trop légère, le vent la chahute. Soixante sables au fond de la cale, et elle se tiendra.',
+    rappel: 'Récolter 60 × sable fin, à pied ou en barque', merci: 'Bien lourde, bien sage. Merci, matelot.',
+    objectif: { type: 'recolter', ressource: 'sable', n: 60 }, recompense: { eclat: 4, essence_marine: 1 },
+  },
+  // ─── Sélène : récoltes ───
+  {
+    id: 'selene_lentille', pnj: 'selene', titre: 'Une lentille pour voir loin',
+    demande: 'Ma lunette voit flou. Il me faut vingt-cinq quartz stellaires pour tailler une lentille. Tu sais viser ?',
+    rappel: 'Récolter 25 × quartz stellaire, à pied ou d’astre en astre', merci: 'Ça y est, c’est net ! Il y a une étoile qui nous fait signe, là. Fais-lui signe aussi.',
+    objectif: { type: 'recolter', ressource: 'quartz_stellaire', n: 25 }, recompense: { eclat: 8, essence_astrale: 2 },
+  },
+  {
+    id: 'selene_encre', pnj: 'selene', titre: 'De l’encre qui brille', apres: 'selene_lentille',
+    demande: 'Dessiner des étoiles à l’encre noire, quelle idée ! Avec vingt spores lumineuses, je ferai de l’encre qui brille.',
+    rappel: 'Récolter 20 × spore lumineuse, à pied ou d’astre en astre', merci: 'Ma carte éclaire toute la pièce. Je ne pourrai plus jamais dormir. C’est merveilleux.',
+    objectif: { type: 'recolter', ressource: 'spore_lumineuse', n: 20 }, recompense: { eclat: 10, quartz_stellaire: 4 },
+  },
+  {
+    id: 'selene_trepied', pnj: 'selene', titre: 'Un trépied solide', apres: 'selene_encre',
+    demande: 'Ma lunette tremble quand je ris, et je ris beaucoup. Douze métaux stellaires pour un trépied bien lourd.',
+    rappel: 'Récolter 12 × métal stellaire, à pied ou d’astre en astre', merci: 'Ha ha ha ! Tu vois ? Elle ne bouge plus.',
+    objectif: { type: 'recolter', ressource: 'metal_stellaire', n: 12 }, recompense: { eclat: 12, fragment_runique: 2 },
+  },
+  {
+    id: 'selene_carte', pnj: 'selene', titre: 'La grande carte du ciel', apres: 'selene_trepied',
+    demande: 'Dernière étape : une carte du ciel aussi grande qu’un toit. Un quartz par étoile, et j’en ai compté soixante.',
+    rappel: 'Récolter 60 × quartz stellaire, à pied ou d’astre en astre', merci: 'Soixante étoiles, et une place vide au milieu. C’est la tienne.',
+    objectif: { type: 'recolter', ressource: 'quartz_stellaire', n: 60 }, recompense: { eclat: 20, essence_astrale: 4 },
+  },
+  {
+    id: 'selene_encore_quartz', pnj: 'selene', titre: 'De nouvelles étoiles', apres: 'selene_carte', repetable: true,
+    demande: 'J’ai trouvé un coin de ciel que je n’avais jamais dessiné ! Soixante quartz, vite !',
+    rappel: 'Récolter 60 × quartz stellaire, à pied ou d’astre en astre', merci: 'Et voilà un nouveau coin de ciel. Je te laisse lui donner un nom.',
+    objectif: { type: 'recolter', ressource: 'quartz_stellaire', n: 60 }, recompense: { eclat: 4, essence_astrale: 1 },
+  },
+  {
+    id: 'selene_encore_spore', pnj: 'selene', titre: 'Encore de l’encre', apres: 'selene_carte', repetable: true,
+    demande: 'Mon encrier est vide. Quarante-cinq spores, et je reprends où j’en étais.',
+    rappel: 'Récolter 45 × spore lumineuse, à pied ou d’astre en astre', merci: 'Attention, ça tache. Pour quelques siècles.',
+    objectif: { type: 'recolter', ressource: 'spore_lumineuse', n: 45 }, recompense: { eclat: 4, essence_astrale: 1 },
+  },
+  {
+    id: 'selene_encore_metal', pnj: 'selene', titre: 'Des coques pour les fusées', apres: 'selene_carte', repetable: true,
+    demande: 'J’ai une idée. Elle est bruyante. Il me faut vingt-cinq métaux stellaires.',
+    rappel: 'Récolter 25 × métal stellaire, à pied ou d’astre en astre', merci: 'Recule un peu. Encore un peu. Voilà, là c’est bien.',
+    objectif: { type: 'recolter', ressource: 'metal_stellaire', n: 25 }, recompense: { eclat: 4, essence_astrale: 1 },
   },
 ];
 export const QUETE_SECONDAIRE: Record<string, QueteSecondaire> = Object.fromEntries(QUETES_SECONDAIRES.map((q) => [q.id, q]));
