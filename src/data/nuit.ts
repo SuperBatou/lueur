@@ -125,8 +125,14 @@ export const CHAMPIONS: Champion[] = [
 
 // ─── La Fureur : la nuit répond à la force du joueur ─────────────────────
 /** Quand les Ombres fondent en moins de `vite` secondes, la Fureur monte ; quand elles tiennent plus de `lent`, elle retombe.
- *  Chaque point : PV des Ombres × `pv`, dégâts et nombre un peu plus hauts, mais lunes et chance aussi. Pas dans le Songe sans fond. */
+ *  Chaque point : PV des Ombres × `pv`, dégâts et nombre un peu plus hauts, mais lunes et chance aussi. */
 export const FUREUR = { debut: 45, toutes: 4000, vite: 6, lent: 13, pv: 1.12, degats: 0.04, densite: 0.03, lunes: 0.03, chance: 0.02 };
+/** La Fureur dans le Songe sans fond : elle commence plus tôt, mesure combien de temps une Ombre tient une fois à l'écran
+ *  (`vite` et `lent`, en secondes) et suit le lapin d'une profondeur à l'autre. Au-delà de `calme` Ombres vivantes elle ne monte plus ; sous la part `pvBas` de ses PV,
+ *  ou sous `pvFoule` avec plus de `trop` Ombres, elle retombe de `baisse`.
+ *  `parProfondeur` : points rendus pour chaque profondeur sautée (elle durcit déjà les Ombres).
+ *  `densiteMax` : Ombres en plus, au plus (l'écran reste lisible) ; `gardien` : part de la Fureur qui durcit un gardien. */
+export const FUREUR_SANS_FOND = { debut: 8, vite: 0.7, lent: 6, calme: 90, trop: 130, pvBas: 0.4, pvFoule: 0.7, baisse: 3, densiteMax: 0.3, gardien: 0.5, parProfondeur: 1 };
 
 // ─── Les événements ──────────────────────────────────────────────────────
 export type EvenementId = 'voleur' | 'etoiles' | 'ruee' | 'veilleuse' | 'eclipse' | 'chasse' | 'marchand';

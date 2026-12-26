@@ -4,7 +4,7 @@
 import Phaser from 'phaser';
 import { ctx } from '../contexte.ts';
 import {
-  CHAMPIONS, CLOCHE, CONTENU_CAISSE, FUREUR, EVENEMENT, EVENEMENTS, FAVEURS, FORCE_FAVEUR, LIEUX, LUNES, OBJET_NUIT, PACTES, PRIX_MARCHAND, RYTHME_EVENEMENTS,
+  CHAMPIONS, CLOCHE, CONTENU_CAISSE, FUREUR, FUREUR_SANS_FOND, EVENEMENT, EVENEMENTS, FAVEURS, FORCE_FAVEUR, LIEUX, LUNES, OBJET_NUIT, PACTES, PRIX_MARCHAND, RYTHME_EVENEMENTS,
   planDe, prixCoffre, tirerNombre, tirerObjet, tirerRarete,
   type CleEffet, type EffetNuit, type EvenementId, type LieuId, type ObjetNuitId, type RegleNuit,
 } from '../data/nuit.ts';
@@ -68,7 +68,7 @@ interface Danger { x: number; y: number; r: number; debut: number; quand: number
 interface EnCours { id: EvenementId; fin: number; duree: number; but: number; fait: number; lieu?: LieuPose; prochain: number }
 
 /** Ce que la nuit garde d'une profondeur à la suivante du Songe sans fond. */
-export interface EtatVie { objets: [ObjetNuitId, number][]; lunes: number; payes: number; acquis: Partial<Record<CleEffet, number>>; regle: RegleNuit; compteur: number }
+export interface EtatVie { objets: [ObjetNuitId, number][]; lunes: number; payes: number; acquis: Partial<Record<CleEffet, number>>; regle: RegleNuit; compteur: number; fureur: number }
 
 const hasard = Phaser.Math.FloatBetween;
 
@@ -81,6 +81,8 @@ export class VieSonge {
   /** La nuit s'endurcit quand le lapin la traverse trop facilement (FUREUR, src/data/nuit.ts). */
   fureur = 0;
   private prochaineFureur = FUREUR.debut * 1000;
+  /** Ombres dissipées depuis la dernière mesure, et le temps qu'elles ont tenu à l'écran (Songe sans fond). */
+  private tenue = { n: 0, ms: 0 };
   private payes = 0;
   private acquis: Partial<Record<CleEffet, number>> = {};
   private compteur = 0;                 // Ombres dissipées depuis le début de la nuit
@@ -106,10 +108,11 @@ export class VieSonge {
   constructor(private h: HoteVie, repris?: EtatVie) {
     if (repris) {
       this.objets = new Map(repris.objets); this.lunes = repris.lunes; this.payes = repris.payes; this.regle = { ...repris.regle };
-      this.acquis = { ...repris.acquis }; this.compteur = repris.compteur;
+      this.acquis = { ...repris.acquis }; this.compteur = repris.compteur; this.fureur = repris.fureur;
       for (const [k, v] of Object.entries(repris.acquis) as [CleEffet, number][]) this.ajouterProfil(k, v);
       if (this.nb('bulle')) h.donnerEgide();
     }
+    if (h.sansFond) this.prochaineFureur = FUREUR_SANS_FOND.debut * 1000;
     this.prochainEvenement = (h.sansFond ? 18 : RYTHME_EVENEMENTS.premier) * 1000;
     this.g = h.scene.add.graphics().setDepth(-120);
     this.fleches = h.scene.add.graphics().setDepth(90500);
@@ -117,7 +120,7 @@ export class VieSonge {
     ctx.nuitUi.montrer(h.zone.right + 7, h.zone.bottom + 7);
   }
 
-  etat(): EtatVie { return { objets: [...this.objets], lunes: this.lunes, payes: this.payes, acquis: { ...this.acquis }, regle: { ...this.regle }, compteur: this.compteur }; }
+  etat(): EtatVie { return { objets: [...this.objets], lunes: this.lunes, payes: this.payes, acquis: { ...this.acquis }, regle: { ...this.regle }, compteur: this.compteur, fureur: this.fureur }; }
   nb(id: ObjetNuitId) { return this.objets.get(id) ?? 0; }
 
   /** Le songe est gagné, ou le gardien vaincu : plus de dangers ni d'événements. */
@@ -132,24 +135,38 @@ export class VieSonge {
 
   private chance() { return this.h.chance() * (1 + FUREUR.chance * Math.min(40, this.fureur)); }
   /** Combien d'Ombres en plus : les pactes et la Fureur. */
-  densite() { return 1 + this.regle.densite + Math.min(1.2, FUREUR.densite * this.fureur); }
+  densite() { return 1 + this.regle.densite + Math.min(this.h.sansFond ? FUREUR_SANS_FOND.densiteMax : 1.2, FUREUR.densite * this.fureur); }
 
   /** Durée de vie moyenne des Ombres = celles qui vivent ÷ celles qui naissent par seconde. */
   private majFureur(t: number) {
-    if (this.h.sansFond || t < this.prochaineFureur) return;
+    if (t < this.prochaineFureur) return;
     this.prochaineFureur = t + FUREUR.toutes;
     const ombres = this.h.ennemis();
     if (ombres.some((e) => e.def.boss)) return;
+    if (this.h.sansFond) { this.majFureurSansFond(ombres.length); return; }
     const s = t / 1000, v = this.h.songe.vagues.find((x) => s >= x.de && s < x.a);
     if (!v) return;
     const vie = ombres.length / (Math.max(1, v.lot * this.h.songe.densite * this.densite()) * 1000 / v.cadence);
     if (vie < FUREUR.vite) {
       // Plus les Ombres fondent vite, plus la Fureur grimpe : de 1 à 5 points d'un coup.
-      const avant = this.fureur;
-      this.fureur += Math.round(Math.min(5, FUREUR.vite / Math.max(1.2, vie)));
-      if (avant < 3 && this.fureur >= 3) ctx.songeUi.annonce('Tu vas trop vite pour elle : la nuit entre en Fureur. Ombres plus fortes, coffres plus riches.');
-      else if (Math.floor(avant / 20) < Math.floor(this.fureur / 20)) ctx.songeUi.annonce(`Fureur ${this.fureur} !`);
+      this.monterFureur(Math.round(Math.min(5, FUREUR.vite / Math.max(1.2, vie))));
     } else if (vie > FUREUR.lent && this.fureur > 0) this.fureur = Math.max(0, this.fureur - 2);
+  }
+
+  /** Songe sans fond : ce qui compte, c'est le temps qu'une Ombre tient une fois à l'écran. */
+  private majFureurSansFond(foule: number) {
+    const f = FUREUR_SANS_FOND, { n, ms } = this.tenue, { pv, max } = this.h.pv();
+    this.tenue = { n: 0, ms: 0 };
+    const tient = n ? ms / n / 1000 : Infinity;
+    if (pv < max * (foule > f.trop ? f.pvFoule : f.pvBas) || (n >= 5 && tient > f.lent)) this.fureur = Math.max(0, this.fureur - f.baisse);
+    else if (n >= 5 && tient < f.vite && foule <= f.calme) this.monterFureur(Math.round(Math.min(5, f.vite / Math.max(f.vite / 5, tient))));
+  }
+
+  private monterFureur(points: number) {
+    const avant = this.fureur;
+    this.fureur += points;
+    if (avant < 3 && this.fureur >= 3) ctx.songeUi.annonce('Tu vas trop vite pour elle : la nuit entre en Fureur. Ombres plus fortes, coffres plus riches.');
+    else if (Math.floor(avant / 20) < Math.floor(this.fureur / 20)) ctx.songeUi.annonce(`Fureur ${this.fureur} !`);
   }
 
   // ─── La boucle ──────────────────────────────────────────────────────
@@ -518,7 +535,7 @@ export class VieSonge {
     const j = this.h.joueur();
     if (this.nb('lanterne') && t >= this.prochaineFoudre) {
       this.prochaineFoudre = t + 4000;
-      const cibles = this.h.ennemis().filter((e) => !e.mort && Math.hypot(e.s.x - j.x, e.s.y - j.y) < 190).sort((a, b) => b.pv - a.pv).slice(0, this.nb('lanterne'));
+      const cibles = this.h.ennemis().filter((e) => !e.mort && e.entree && Math.hypot(e.s.x - j.x, e.s.y - j.y) < 190).sort((a, b) => b.pv - a.pv).slice(0, this.nb('lanterne'));
       for (const e of cibles) {
         jouerFx(this.h.scene, 'nova', e.s.x, e.s.y - 8, { teinte: 'foudre', taille: 52, ajout: true, important: true });
         this.h.frapper(e, 45 * this.force());
@@ -528,7 +545,7 @@ export class VieSonge {
     if (this.nb('lune_poche') && t >= this.prochaineLune) {
       this.prochaineLune = t + 10_000;
       for (let k = 0; k < this.nb('lune_poche'); k++) {
-        const proches = this.h.ennemis().filter((e) => Math.hypot(e.s.x - j.x, e.s.y - j.y) < 200);
+        const proches = this.h.ennemis().filter((e) => e.entree && Math.hypot(e.s.x - j.x, e.s.y - j.y) < 200);
         if (!proches.length) break;
         const c = Phaser.Utils.Array.GetRandom(proches);
         this.menacer(c.s.x, c.s.y, 62, 700, 0, 90 * this.force(), 'givre', 0x9fd8ff, true);
@@ -560,7 +577,9 @@ export class VieSonge {
 
   /** Une Ombre naît : les pactes la changent, et de temps en temps c'est un champion. */
   surNaissance(e: Ennemi) {
-    e.pvMax = e.pv = Math.round(e.pv * (1 + this.regle.ombrePv) * FUREUR.pv ** this.fureur);
+    // Un gardien encaisse déjà tout le bâton à lui seul : dans le Songe sans fond, la Fureur ne le durcit qu'en partie.
+    const fureur = this.fureur * (this.h.sansFond && e.def.boss ? FUREUR_SANS_FOND.gardien : 1);
+    e.pvMax = e.pv = Math.round(e.pv * (1 + this.regle.ombrePv) * FUREUR.pv ** fureur);
     e.degats *= (1 + this.regle.ombreDegats) * (1 + FUREUR.degats * this.fureur);
     const t = this.h.tms();
     if (!this.finie && !e.def.boss && !e.def.majeure && t >= this.prochainChampion) {
@@ -585,6 +604,7 @@ export class VieSonge {
     if (this.finie) return;
     const { x, y } = e.s, h = this.h, chance = this.chance();
     this.compteur++;
+    if (e.vueA !== undefined) { this.tenue.n++; this.tenue.ms += this.h.tms() - e.vueA; }
     if (e.voleur) { h.lacherLunes(x, y, 8); this.finirEvenement(true); return; }
     if (e.def.boss) return;
     if (e.def.majeure) { h.lacherLunes(x, y, LUNES.majeure); this.offrir(x, y); }
