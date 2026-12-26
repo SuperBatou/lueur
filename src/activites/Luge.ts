@@ -7,7 +7,7 @@ import { GISEMENT, ROYAUME } from '../data/monde.ts';
 import { jouerFx } from '../monde/fx.ts';
 import { lueurDouce } from '../monde/commun.ts';
 import { LUGE_ATELIER, niveau } from './atelier.ts';
-import { page } from './page.ts';
+import { don, page, vrai } from './page.ts';
 import { urlIcone } from '../ui/icones.ts';
 import { Essai, auChoix, entier, hasard, melanger, morceau } from './socle.ts';
 
@@ -112,7 +112,7 @@ export class Luge extends Essai {
     const image = (id: string, t: string, c: 'bon' | 'mal') => `<figure class="${c}"><img src="${v(id)}" alt=""><figcaption>${t}</figcaption></figure>`;
     page.atelier({
       titre: 'Le stand de la luge', intro: 'Prépare ta luge avec ce que tu as rapporté. Tu repasses ici avant chaque descente.', groupes: [{ lignes: LUGE_ATELIER }], partir: 'Dévaler la pente',
-      avant: `<div class="e-images">${image('pin_enneige', 'Frappe-le en le longeant', 'bon')}${image('bloc_glace', 'Fonce dedans', 'bon')}${image('buisson_givre', 'Passe dessus', 'bon')}${image('cristaux_givre', 'Saute par une bosse', 'bon')}${image('glacier', 'Frappe plusieurs fois', 'bon')}${image('rocher', 'Évite-le !', 'mal')}</div>`,
+      avant: `<div class="e-images">${image('pin_enneige', 'Frappe-le en le longeant', 'bon')}${image('bloc_glace', 'Fonce dedans', 'bon')}${image('buisson_givre', 'Passe dessus', 'bon')}${image('cristaux_givre', 'Saute par une bosse', 'bon')}${vrai('glacier') === 'glacier' ? image('glacier', 'Frappe plusieurs fois', 'bon') : ''}${image('rocher', 'Évite-le !', 'mal')}</div>`,
       fini: () => {
         this.n = Object.fromEntries(Object.keys(this.n).map((k) => [k, niveau(`luge_${k}`)])) as typeof this.n;
         this.zoomer([360, 415, 485, 575][this.n.vue], true);
@@ -146,7 +146,7 @@ export class Luge extends Essai {
     else if (g === 'buisson') s = this.gisement('buisson_givre', x, y + 6).setScale(1.2);
     else if (g === 'rocher') s = this.gisement('rocher', x, y + 7).setTint(0xc4d2e0).setScale(1.3);
     else if (g === 'bosse') s = this.add.image(x, y, 'luge_bosse').setDepth(-450);
-    else if (g === 'glacier') { s = this.gisement('glacier', x, y + 12).setScale(1.6); pv = 5; }
+    else if (g === 'glacier') { s = this.gisement('glacier', x, y + 12).setScale(vrai('glacier') === 'glacier' ? 1.6 : 2.6); pv = 5; }
     else if (g === 'esprit') s = this.add.sprite(x, y, 'has_glace').play('esprit_givre_marche').setScale(1.4).setDepth(y);
     else { this.decors.push({ y, o: this.add.image(x, y + 8, 'luge_corniche').setOrigin(0.5, 1).setDepth(y) }); s = this.gisement('cristaux_givre', x, y - 24).setScale(1.3).setDepth(y + 1); }
     const c: Chose = { g, x, y, s, pv, fait: false };
@@ -217,7 +217,7 @@ export class Luge extends Essai {
       const o: Phaser.GameObjects.GameObject[] = [
         this.add.rectangle(x, y + 26, 86, 34, 0x4a3128).setDepth(y + 60), this.add.rectangle(x, y + 26, 82, 30, 0xf7ead0).setDepth(y + 60),
         this.add.text(x, y + 18, nom, { fontFamily: 'Pixelify Sans', fontSize: '10px', color: '#3b2a24' }).setOrigin(0.5).setResolution(8).setDepth(y + 61),
-        ...res.map((r, k) => this.add.image(x - 9 + k * 18, y + 32, `icone:${r}`).setScale(0.45).setDepth(y + 61)),
+        ...[...new Set(res.map(don))].map((r, k) => this.add.image(x - 9 + k * 18, y + 32, `icone:${r}`).setScale(0.45).setDepth(y + 61)),
         this.add.rectangle(x, y + 47, 4, 10, 0x4a3128).setDepth(y + 59),
         this.add.rectangle(x, y + 235, 150, 290, COULEUR[t], 0.32).setDepth(-890),
       ];
@@ -297,6 +297,7 @@ export class Luge extends Essai {
   }
 
   private prendre(id: string, n: number, x: number, y: number, rang = 0) {
+    id = don(id);
     const place = this.capacite - this.poids;
     if (place <= 0) { if (this.temps > this.plein) { this.plein = this.temps + 2.5; this.mot('Traîneau plein !', this.x, this.y - 34, '#ffb0a0', 12); page.annonce('Traîneau plein : le prochain feu le videra'); } return; }
     n = Math.min(n, place);
@@ -471,6 +472,6 @@ export class Luge extends Essai {
     const dans = this.y % LUGE.troncon, reste = LUGE.troncon - 354 - dans;
     if (reste < 0 || dans < 1500) { page.bas(''); return; }
     const ici = this.x < -83 ? 0 : this.x > 83 ? 2 : 1;
-    page.bas(`<b>Choisis ton chemin, dans ${Math.ceil(reste / 100) * 10} m</b><div>${this.fourche.map((t, k) => `<span class="${k === ici ? 'ici' : ''}" style="--t:#${COULEUR[t].toString(16)}">${['◀ ', '▼ ', ''][k]}${NOMS[t][0]}${k === 2 ? ' ▶' : ''}<i>${NOMS[t][1].map((r) => `<img src="${urlIcone(r)}" alt="">`).join('')}</i></span>`).join('')}</div>`, 'fourche');
+    page.bas(`<b>Choisis ton chemin, dans ${Math.ceil(reste / 100) * 10} m</b><div>${this.fourche.map((t, k) => `<span class="${k === ici ? 'ici' : ''}" style="--t:#${COULEUR[t].toString(16)}">${['◀ ', '▼ ', ''][k]}${NOMS[t][0]}${k === 2 ? ' ▶' : ''}<i>${[...new Set(NOMS[t][1].map(don))].map((r) => `<img src="${urlIcone(r)}" alt="">`).join('')}</i></span>`).join('')}</div>`, 'fourche');
   }
 }

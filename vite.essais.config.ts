@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 import { renameSync } from 'node:fs';
 
-// La page d'essai des cinq activités, seule (« npm run essais:build », dossier dist-essais). Le site public n'en sait rien :
+// La page d'essai : le jeu sur une partie à part (« npm run essais:build », dossier dist-essais). Le site public n'en sait rien :
 // il se construit toujours avec vite.config.ts, qui n'a que index.html pour entrée.
 const EMPREINTES = 'virtual:empreintes-assets';
 export default defineConfig({

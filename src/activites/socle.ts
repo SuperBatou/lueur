@@ -1,17 +1,18 @@
-// Les activités à essayer (branche de test) : ce que les cinq scènes ont en commun.
-// Elles ne touchent ni à la sauvegarde ni au reste du jeu : le butin va dans un panier de la page d'essai.
+// Les activités des îles : ce que les cinq scènes ont en commun.
+// Elles ne connaissent pas la sauvegarde : le butin et les paiements passent par `page.caisse`.
 // Trois gestes au plus (a, b, c) et une direction, au clavier, à la manette et au doigt.
 import Phaser from 'phaser';
 import { ctx } from '../contexte.ts';
 import { entrees, type Physique } from '../entrees.ts';
+import type { ActiviteId } from '../data/activites.ts';
 import { GISEMENT } from '../data/monde.ts';
 import type { SpriteDef } from '../data/types.ts';
 import { ajouterCadre, envolerIcone, jouerMusique, nomCadre } from '../monde/commun.ts';
 import { nomBouton } from '../ui/touches.ts';
-import { page } from './page.ts';
+import { chargerActivites, animerActivites } from './ressources.ts';
+import { don, page, vrai } from './page.ts';
 
 export type Geste = 'a' | 'b' | 'c';
-export type ActiviteId = 'luge' | 'troupe' | 'enquete' | 'barque' | 'astres';
 export interface GesteDef { nom: string | (() => string); visible?: () => boolean }
 export interface Jauge { nom: string; v: number; classe?: string }
 
@@ -32,6 +33,8 @@ export abstract class Essai extends Phaser.Scene {
   protected k!: Record<string, Phaser.Input.Keyboard.Key>;
   private appuis = new Set<Geste>();
 
+  preload() { chargerActivites(this); }
+
   /** Le zoom : environ `hauteur` pixels du monde à l'écran, en pixels entiers. */
   protected zoomer(hauteur = 340, fin = false) {
     if (fin) {
@@ -50,6 +53,7 @@ export abstract class Essai extends Phaser.Scene {
   }
 
   protected preparer() {
+    animerActivites(this);
     this.butin = {}; this.temps = 0; this.fini = false; this.enPause = false; this.appuis.clear();
     const clavier = this.input.keyboard!;
     this.k = clavier.addKeys('Q,D,A,Z,W,S,LEFT,RIGHT,UP,DOWN,E,SPACE,R,SHIFT,C', false) as Record<string, Phaser.Input.Keyboard.Key>;
@@ -76,6 +80,7 @@ export abstract class Essai extends Phaser.Scene {
       document.removeEventListener('visibilitychange', cachee);
       ctx.ui.invite(null);
     });
+    ctx.ui.invite(null); // l'invite de l'île que l'on quitte
     jouerMusique(this, this.musique);
     page.commencer(this.activite, this.butin);
   }
@@ -110,6 +115,7 @@ export abstract class Essai extends Phaser.Scene {
 
   protected gagner(id: string, n: number, x: number, y: number, rang = 0) {
     if (n <= 0) return;
+    id = don(id);
     this.butin[id] = (this.butin[id] ?? 0) + n;
     envolerIcone(this, id, x, y, rang, n);
     page.butin(this.butin);
@@ -134,7 +140,7 @@ export abstract class Essai extends Phaser.Scene {
     ajouterCadre(this, s);
     return this.add.image(x, y, s.cle, nomCadre(s)).setOrigin(0.5, 1).setDepth(y);
   }
-  protected gisement(id: string, x: number, y: number) { return this.poser(GISEMENT[id].sprite, x, y); }
+  protected gisement(id: string, x: number, y: number) { return this.poser(GISEMENT[vrai(id)].sprite, x, y); }
   /** Une image du jeu, pour l'interface en HTML. */
   protected vignette(s: SpriteDef) { ajouterCadre(this, s); return this.textures.getBase64(s.cle, nomCadre(s)); }
   /** Le code des couleurs dans le monde : un anneau d'or qui respire pour ce qui se prend, un anneau rouge barbelé pour un danger. */

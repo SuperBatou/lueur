@@ -7,7 +7,7 @@ import { ROYAUME } from '../data/monde.ts';
 import { jouerFx } from '../monde/fx.ts';
 import { lueurDouce } from '../monde/commun.ts';
 import { entrees } from '../entrees.ts';
-import { page } from './page.ts';
+import { don, page } from './page.ts';
 import { Essai, auChoix, entier, hasard, nomTouche } from './socle.ts';
 
 type Pouvoir = 'attire' | 'repousse' | 'double' | 'porte';
@@ -258,7 +258,7 @@ export class Astres extends Essai {
     for (const b of this.butins) {
       if (b.pris || Math.hypot(b.x - this.x, b.y - this.y) > b.r + 8) continue;
       let ligne = 0;
-      const plus = (id: string, n: number) => { this.vol[id] = (this.vol[id] ?? 0) + n; if (b.g !== 'nebuleuse') this.mot(`+${n} ${RESSOURCE[id].nom}`, b.x, b.y - 18 - 12 * ligne++, '#ffe28a', 11); };
+      const plus = (brut: string, n: number) => { const id = don(brut); this.vol[id] = (this.vol[id] ?? 0) + n; if (b.g !== 'nebuleuse') this.mot(`+${n} ${RESSOURCE[id].nom}`, b.x, b.y - 18 - 12 * ligne++, '#ffe28a', 11); };
       if (b.g === 'nebuleuse') { b.t += dt; if (b.t > 0.13) { b.t = 0; plus('poussiere_nebuleuse', 1); this.mot('+1', this.x, this.y - 12, '#ffb8e6'); b.s.alpha -= 0.16; if (b.s.alpha < 0.12) this.prendre(b); } continue; }
       if (v < this.seuil(b)) { const dx = this.x - b.x, dy = this.y - b.y, l = Math.hypot(dx, dy) || 1; this.vx = dx / l * v * 0.8; this.vy = dy / l * v * 0.8; this.x = b.x + dx / l * (b.r + 10); this.y = b.y + dy / l * (b.r + 10); this.mot('Pas assez d’élan', b.x, b.y - 20, '#ffb0a0'); ctx.son('metalClick', 0.5); continue; }
       this.prendre(b);

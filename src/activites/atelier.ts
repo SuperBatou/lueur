@@ -1,5 +1,5 @@
-// Les améliorations des activités à essayer : ce qu'elles font, ce qu'elles coûtent. Payées avec le panier d'essai.
-import { memoire, retenir } from './page.ts';
+// Les améliorations des activités à essayer : ce qu'elles font, ce qu'elles coûtent. Payées avec le sac du joueur.
+import { don, memoire, page, retenir } from './page.ts';
 
 export interface Amelioration { id: string; nom: string; icone: string; max: number; effet: (n: number) => string; cout: (n: number) => [string, number][];
   /** Un achat sans niveau (faire éclore, débloquer) : ce qu'il fait une fois payé. */
@@ -9,20 +9,31 @@ export interface Amelioration { id: string; nom: string; icone: string; max: num
 export interface Groupe { titre?: string; note?: string; couleur?: string; lignes: Amelioration[] }
 
 export const niveau = (id: string) => memoire.niveaux[id] ?? 0;
-/** Ce que l'on possède : le panier, plus ce que la sortie en cours a déjà rapporté. */
-export const solde = (id: string, course: Record<string, number>) => (memoire.butin[id] ?? 0) + (course[id] ?? 0);
+/** Ce que l'on possède : le sac, plus ce que la sortie en cours a déjà rapporté. */
+export const solde = (id: string, course: Record<string, number>) => page.caisse.a(id) + (course[id] ?? 0);
 export const payable = (cout: [string, number][], course: Record<string, number>) => cout.every(([id, n]) => solde(id, course) >= n);
-/** Le panier peut passer sous zéro le temps d'une sortie : son butin, versé à la fin, le remet à flot. */
+/** Le coût d'un niveau, sans les matières pas encore débloquées (leur cousine simple les remplace). */
+export function coutDe(a: Amelioration, n: number): [string, number][] {
+  const m = new Map<string, number>();
+  for (const [id, q] of a.cout(n)) m.set(don(id), (m.get(don(id)) ?? 0) + q);
+  return [...m];
+}
+/** On paie avec le sac d'abord, puis avec le butin de la sortie en cours. */
 export function payer(cout: [string, number][], course: Record<string, number>) {
   if (!payable(cout, course)) return false;
-  for (const [id, n] of cout) memoire.butin[id] = (memoire.butin[id] ?? 0) - n;
+  for (const [id, n] of cout) {
+    const sac = Math.min(n, page.caisse.a(id));
+    if (sac) page.caisse.retirer(id, sac);
+    if (n > sac) course[id] -= n - sac;
+  }
+  page.butin(course);
   retenir();
   return true;
 }
 export function ameliorer(a: Amelioration, course: Record<string, number>) {
-  if (a.achat) { if (!payer(a.cout(0), course)) return false; a.achat(); return true; }
+  if (a.achat) { if (!payer(coutDe(a, 0), course)) return false; a.achat(); return true; }
   const n = niveau(a.id);
-  if (n >= a.max || !payer(a.cout(n), course)) return false;
+  if (n >= a.max || !payer(coutDe(a, n), course)) return false;
   memoire.niveaux[a.id] = n + 1;
   retenir();
   return true;

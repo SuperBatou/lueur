@@ -2232,12 +2232,15 @@ export class Jeu {
   /** La quête qu'un habitant peut confier maintenant (la première de sa liste qui n'est pas encore acceptée et dont les prérequis sont remplis). */
   queteProposee(pnj: string): QueteSecondaire | null {
     for (const q of QUETES_SECONDAIRES) {
-      if (q.pnj !== pnj || this.etat.secondaires[q.id]) continue;
+      if (q.pnj !== pnj || q.repetable || this.etat.secondaires[q.id]) continue;
       if (q.apres && this.etat.secondaires[q.apres]?.etat !== 'rendue') return null;
       if (!this.conditionRemplie(q.prerequis ?? null)) return null;
       return q;
     }
-    return null;
+    // Son histoire est finie : ses demandes de tous les jours reviennent, la moins souvent rendue d'abord.
+    const fois = (q: QueteSecondaire) => this.etat.secondaires[q.id]?.fois ?? 0;
+    return QUETES_SECONDAIRES.filter((q) => q.pnj === pnj && q.repetable && (!q.apres || this.etat.secondaires[q.apres]?.etat === 'rendue'))
+      .sort((a, b) => fois(a) - fois(b))[0] ?? null;
   }
 
   queteActive(pnj: string): QueteSecondaire | null {
@@ -2315,7 +2318,9 @@ export class Jeu {
   etatPnj(id: string): 'nouvelle' | 'prete' | 'en_cours' | 'rien' {
     const active = this.queteActive(id);
     if (active) return this.queteSecondaireFinie(active) ? 'prete' : 'en_cours';
-    return this.queteProposee(id) ? 'nouvelle' : 'rien';
+    // Une demande qui revient n'appelle pas à grands signes : pas de « ! » pour elle.
+    const q = this.queteProposee(id);
+    return q && !q.repetable ? 'nouvelle' : 'rien';
   }
 
   /**
@@ -2336,7 +2341,7 @@ export class Jeu {
         return { titre: `${p.nom} · ${active.titre}`, texte: `${active.rappel} (${pr.fait}/${pr.total}).` };
       }
       if (active.objectif.type === 'livrer') for (const [o, n] of Object.entries(active.objectif.objets)) this.retirer(o, n);
-      this.etat.secondaires[active.id] = { etat: 'rendue', progres: 0 };
+      this.etat.secondaires[active.id] = { etat: 'rendue', progres: 0, ...(active.repetable ? { fois: (this.etat.secondaires[active.id].fois ?? 0) + 1 } : {}) };
       this.etat.epinglees = this.etat.epinglees.filter((x) => x !== active.id);
       this.donner(active.recompense, 'quete');
       this.bus.emit('toast', { texte: `Quête de ${p.nom} terminée : ${active.titre}`, icone: 'eclat', type: 'quete' });
@@ -2346,7 +2351,7 @@ export class Jeu {
     }
     const q = this.queteProposee(id);
     if (q) {
-      this.etat.secondaires[q.id] = { etat: 'active', progres: 0, depart: this.compteurVille(q.objectif) };
+      this.etat.secondaires[q.id] = { ...this.etat.secondaires[q.id], etat: 'active', progres: 0, depart: this.compteurVille(q.objectif) };
       const epinglee = this.etat.epinglees.length < EPINGLES_MAX;
       if (epinglee) this.etat.epinglees.push(q.id);
       this.bus.emit('toast', { texte: `Nouvelle quête de ${p.nom} : ${q.titre}${epinglee ? ' (épinglée)' : ''}`, icone: 'carnet', type: 'quete' });

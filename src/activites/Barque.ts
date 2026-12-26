@@ -13,7 +13,7 @@ import { urlIcone } from '../ui/icones.ts';
 import { entrees } from '../entrees.ts';
 import { BARQUE_ATELIER, niveau, payer, solde } from './atelier.ts';
 import { DECOR, THEMES, meubler, type IleMer, type Point } from './archipel.ts';
-import { page } from './page.ts';
+import { don, page } from './page.ts';
 import { Essai, auChoix, entier, hasard, morceau, nomTouche } from './socle.ts';
 
 interface Lieu { quoi: Point; x: number; y: number; s: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite | null; fait: boolean; bulle?: Phaser.GameObjects.Text }
@@ -37,14 +37,18 @@ for (const [id, chance] of POISSONS) FORMES[id] = { cases: chance < 3 ? [[0, 0],
 const PRIX: Record<string, number> = { bois_flotte: 1, planche: 4, algue: 1, sable: 1, coquillage: 2, perle: 12, corail: 5, piece_ancienne: 8, ...Object.fromEntries(POISSONS.map(([id, , p]) => [id, p])) };
 const poisson = (id: string) => POISSONS.some((p) => p[0] === id);
 /** Ce que chaque marchand paie moitié plus cher. */
-const AIME: Record<string, { nom: string; dit: string; test: (id: string) => boolean }> = {
-  barnabe: { nom: 'Barnabé', dit: 'Des perles, des pièces, de belles planches : ça, je le paie moitié plus.', test: (id) => ['perle', 'piece_ancienne', 'planche'].includes(id) },
-  hortense: { nom: 'Hortense', dit: 'Le poisson frais et le corail, je les paie moitié plus. Le reste, au prix juste.', test: (id) => poisson(id) || id === 'corail' },
+const AIME: Record<string, { dit: string; test: (id: string) => boolean }> = {
+  barnabe: { dit: 'Des perles, des pièces, de belles planches : ça, je le paie moitié plus.', test: (id) => ['perle', 'piece_ancienne', 'planche'].includes(id) },
+  hortense: { dit: 'Le poisson frais et le corail, je les paie moitié plus. Le reste, au prix juste.', test: (id) => poisson(id) || id === 'corail' },
 };
 const FOND: Record<string, string> = { bois_flotte: '#b98a5a', planche: '#d0a468', algue: '#6fae7a', sable: '#e6cf94', coquillage: '#f0b9a8', perle: '#dfe6f7', corail: '#ee8896', piece_ancienne: '#e8bd4a' };
 const VERBES: Record<Point, string> = { margot: 'Parler', barnabe: 'Vendre', hortense: 'Vendre', anselme: 'Parler', pipette: 'Parler', leo: 'Parler', feu: 'Réparer', tresor: 'Déterrer', coffre: 'Ouvrir', palmier: 'Couper', coquillage: 'Ramasser', bouteille: 'Lire' };
 /** Ce que la conque sait chercher. */
 const CONQUE: [string, Genre[]][] = [['bois_flotte', ['bois', 'epave']], ['planche', ['doree']], ['algue', ['algues']], ['corail', ['corail']], ['perle', ['huitres']], ['coquillage', ['coquillages', 'huitres']]];
+
+const NOMS_HABITANTS: Record<string, [string, string]> = { margot: ['Margot', 'La charpentière'], barnabe: ['Barnabé', 'Le marchand'], hortense: ['Hortense', 'La marchande'], anselme: ['Anselme', 'Le gardien du phare'], pipette: ['Pipette', 'Une fillette'], leo: ['Léo', 'Le crieur'] };
+/** Le nom d'un habitant de la mer, ou son métier si le joueur ne l'a pas encore rencontré. */
+const nomDe = (id: string) => NOMS_HABITANTS[id][page.caisse.connu(id) ? 0 : 1];
 
 export class Barque extends Essai {
   readonly activite = 'barque' as const;
@@ -84,7 +88,7 @@ export class Barque extends Essai {
     this.zoomer(330);
     this.choses = []; this.lots = []; this.tortues = []; this.prise = null; this.echo = null; this.main = null;
     this.derniere = this.cible = -1; this.lache = this.abri = this.prochainSon = this.rapporte = this.pleine = this.sableT = this.vx = this.vy = 0; this.relire(); this.coque = this.coqueMax; this.pied = null; this.peche = null; this.creuse = 0; this.lieux = []; this.bancs = []; this.iles = []; this.mouettes = []; this.betes = [];
-    this.demande = auChoix([{ id: 'coquillage', n: 5, faite: false }, { id: 'corail', n: 3, faite: false }, { id: 'perle', n: 1, faite: false }, { id: 'etoile_mer', n: 1, faite: false }]); this.vent = hasard(0, 7);
+    this.demande = auChoix([{ id: 'coquillage', n: 5, faite: false }, { id: don('corail'), n: 3, faite: false }, { id: 'perle', n: 1, faite: false }, { id: 'etoile_mer', n: 1, faite: false }]); this.vent = hasard(0, 7);
     this.verbe = 'Grappin';
     this.creerMer();
     this.dessiner();
@@ -183,7 +187,7 @@ export class Barque extends Essai {
 
   // ─── Les îles et leurs habitants ────────────────────────────────────
   private vivifier() {
-    const HAB: Partial<Record<Point, string>> = { margot: 'Margot : la barque', barnabe: 'Barnabé : achète', hortense: 'Hortense : achète', anselme: 'Anselme', pipette: 'Pipette', leo: 'Léo' };
+    const HAB: Partial<Record<Point, string>> = { margot: ' : la barque', barnabe: ' : achète', hortense: ' : achète', anselme: '', pipette: '', leo: '' };
     for (const ile of this.iles) {
       const plan = meubler(ile, (x, y) => this.sorte(ile.x + x, ile.y + y) === 'terre');
       for (const d of plan.decors) {
@@ -192,7 +196,7 @@ export class Barque extends Essai {
         if (d.mur) for (let b = y - d.mur[1]; b <= y; b += 8) for (let a = x - d.mur[0] / 2 + 4; a <= x + d.mur[0] / 2 - 4; a += 8) this.mur[Math.floor(b / TUILE) * BARQUE.l + Math.floor(a / TUILE)] = 1;
       }
       for (const q of plan.points) {
-        const x = ile.x + q.x, y = ile.y + q.y, nom = HAB[q.quoi];
+        const x = ile.x + q.x, y = ile.y + q.y, nom = q.quoi in HAB ? nomDe(q.quoi) + HAB[q.quoi] : undefined;
         const s = nom ? this.add.sprite(x, y + 12, `pnj_${q.quoi}`).setOrigin(0.5, 0.72).play(`pnj_${q.quoi}`)
           : q.quoi === 'palmier' ? this.poser(auChoix([DECOR.palmier, DECOR.palmier2]), x, y) : q.quoi === 'coquillage' ? this.gisement('coquillages', x, y) : q.quoi === 'coffre' ? this.poser(DECOR.coffre, x, y)
             : q.quoi === 'tresor' ? this.poser(DECOR.croix, x, y) : q.quoi === 'bouteille' ? this.add.image(x, y - 4, 'icone:bouteille_mer').setScale(0.55) : this.add.image(x, y, 'toundra_feu_camp', 10).setOrigin(0.5, 1).setScale(1.2);
@@ -287,27 +291,27 @@ export class Barque extends Essai {
     ctx.son('bookFlip1', 0.5);
     if (l.quoi === 'margot') {
       this.scene.pause();
-      page.atelier({ titre: 'Le chantier de Margot', intro: 'Margot renforce ta barque contre des sous et des matériaux déjà rapportés au ponton. Vends ta cale aux marchands pour gagner des sous.', groupes: [{ lignes: BARQUE_ATELIER }], partir: 'Reprendre la mer', fini: () => { const c = this.coqueMax; this.relire(); this.coque += this.coqueMax - c; this.scene.resume(); this.majCale(); } });
+      page.atelier({ titre: nomDe('margot') === 'Margot' ? 'Le chantier de Margot' : 'Le chantier naval', intro: 'On renforce ici ta barque contre des sous et des matériaux déjà rapportés au ponton. Vends ta cale aux marchands pour gagner des sous.', groupes: [{ lignes: BARQUE_ATELIER }], partir: 'Reprendre la mer', fini: () => { const c = this.coqueMax; this.relire(); this.coque += this.coqueMax - c; this.scene.resume(); this.majCale(); } });
     } else if (l.quoi === 'barnabe' || l.quoi === 'hortense') this.vendre(l.quoi);
     else if (l.quoi === 'anselme') {
-      if (l.bulle!.getData('vu')) { this.dire('Anselme', 'Du haut du phare, tu as déjà vu tout ce qu’il y avait à voir. Bon vent !'); return; }
-      this.dire('Anselme', 'Cent douze marches, et toute la mer à tes pieds. Tu montes jeter un œil ?', '<button data-e="oui" class="fort" data-premier>Monter au phare</button>', { oui: () => { l.bulle!.setData('vu', true); this.eclaircir(l.x, l.y, 46); this.fermer(); ctx.son('flute_4', 0.7); page.annonce('Du haut du phare, la brume se lève'); } });
+      if (l.bulle!.getData('vu')) { this.dire(nomDe('anselme'), 'Du haut du phare, tu as déjà vu tout ce qu’il y avait à voir. Bon vent !'); return; }
+      this.dire(nomDe('anselme'), 'Cent douze marches, et toute la mer à tes pieds. Tu montes jeter un œil ?', '<button data-e="oui" class="fort" data-premier>Monter au phare</button>', { oui: () => { l.bulle!.setData('vu', true); this.eclaircir(l.x, l.y, 46); this.fermer(); ctx.son('flute_4', 0.7); page.annonce('Du haut du phare, la brume se lève'); } });
     } else if (l.quoi === 'leo') {
-      if (l.bulle!.getData('vu')) { this.dire('Léo', 'Plus de nouvelles fraîches pour aujourd’hui ! Reviens demain.'); return; }
-      this.dire('Léo', 'Demandez la Gazette ! On dit qu’un trésor dort sous une croix, pas loin. Pour dix sous, je te montre où.', '<button data-e="oui" class="fort" data-premier>Payer 10 sous</button>', { oui: () => {
-        if (payer([['sou', 10]], this.butin)) { l.bulle!.setData('vu', true); this.fermer(); this.annoncerTresor('Léo pointe le large'); } else { this.fermer(); page.annonce('Il te manque des sous. Vends un peu de ta cale'); }
+      if (l.bulle!.getData('vu')) { this.dire(nomDe('leo'), 'Plus de nouvelles fraîches pour aujourd’hui ! Reviens demain.'); return; }
+      this.dire(nomDe('leo'), 'Demandez la Gazette ! On dit qu’un trésor dort sous une croix, pas loin. Pour dix sous, je te montre où.', '<button data-e="oui" class="fort" data-premier>Payer 10 sous</button>', { oui: () => {
+        if (payer([['sou', 10]], this.butin)) { l.bulle!.setData('vu', true); this.fermer(); this.annoncerTresor(`${nomDe('leo')} pointe le large`); } else { this.fermer(); page.annonce('Il te manque des sous. Vends un peu de ta cale'); }
       } });
     } else {
       const q = this.demande, nom = RESSOURCE[q.id].nom, ai = this.enCale(q.id);
-      if (q.faite) { this.dire('Pipette', 'Mon cabinet de curiosités n’a jamais été aussi beau. Merci !'); return; }
-      this.dire('Pipette', `Pour ma collection, il me faudrait <b>${q.n} × ${nom}</b>. Tu en as ${ai} dans ta cale.`, ai >= q.n ? '<button data-e="oui" class="fort" data-premier>Donner</button>' : '', { oui: () => { this.retirer(q.id, q.n); q.faite = true; this.fermer(); this.gagner('sou', 35, l.x, l.y - 20); this.gagner('essence_marine', 3, l.x, l.y - 20, 1); page.annonce('Pipette saute de joie : 35 sous et trois essences'); ctx.son('flute_3', 0.7); } });
+      if (q.faite) { this.dire(nomDe('pipette'), 'Mon cabinet de curiosités n’a jamais été aussi beau. Merci !'); return; }
+      this.dire(nomDe('pipette'), `Pour ma collection, il me faudrait <b>${q.n} × ${nom}</b>. Tu en as ${ai} dans ta cale.`, ai >= q.n ? '<button data-e="oui" class="fort" data-premier>Donner</button>' : '', { oui: () => { this.retirer(q.id, q.n); q.faite = true; this.fermer(); this.gagner('sou', 35, l.x, l.y - 20); this.gagner('essence_marine', 3, l.x, l.y - 20, 1); page.annonce(`${nomDe('pipette')} saute de joie : 35 sous et trois essences`); ctx.son('flute_3', 0.7); } });
     }
   }
   private vendre(qui: 'barnabe' | 'hortense') {
     const m = AIME[qui], ids = [...new Set(this.lots.map((l) => l.id))], prix = (id: string) => Math.round((PRIX[id] ?? 1) * (m.test(id) ? 1.5 : 1)), total = ids.reduce((s, id) => s + prix(id) * this.enCale(id), 0);
     if (!page.ouvert) this.scene.pause();
     const vente = (l: string[]) => { let s = 0; for (const id of l) { const n = this.enCale(id); s += n * prix(id); this.retirer(id, n); } this.butin.sou = (this.butin.sou ?? 0) + s; ctx.son('handleCoins', 0.8); this.vendre(qui); };
-    page.fenetre(`<div class="e-boite" style="--c:#2f9fb0"><h2>${m.nom}</h2><p>${m.dit}</p><p class="e-bourse"><img src="${urlIcone('sou')}" alt=""> Tu as <b>${solde('sou', this.butin)}</b> sous.</p>
+    page.fenetre(`<div class="e-boite" style="--c:#2f9fb0"><h2>${nomDe(qui)}</h2><p>${m.dit}</p><p class="e-bourse"><img src="${urlIcone('sou')}" alt=""> Tu as <b>${solde('sou', this.butin)}</b> sous.</p>
       <div class="e-ventes">${ids.map((id, k) => `<button data-e="v:${id}" ${k ? '' : 'data-premier'} class="${m.test(id) ? 'aime' : ''}"><img src="${urlIcone(id)}" alt=""><span><b>${RESSOURCE[id].nom} ×${this.enCale(id)}</b><small>${prix(id)} sou${prix(id) > 1 ? 's' : ''} pièce</small></span><em>+${prix(id) * this.enCale(id)}</em></button>`).join('') || '<p>Ta cale est vide. Reviens avec quelque chose à vendre.</p>'}</div>
       <p class="e-boutons">${ids.length ? `<button data-e="tout">Tout vendre, +${total}</button>` : ''}<button data-e="non" class="fort" ${ids.length ? '' : 'data-premier'}>Au revoir</button></p></div>`,
     { non: this.fermer, tout: () => vente(ids), ...Object.fromEntries(ids.map((id) => [`v:${id}`, () => vente([id])])) });
@@ -431,6 +435,7 @@ export class Barque extends Essai {
 
   /** Range un lot tout seul : d'abord sur une pile du même genre, sinon à la première place qui convient. */
   private embarquer(id: string, n: number, x: number, y: number): boolean {
+    id = don(id);
     const f = FORMES[id];
     let reste = n;
     for (const l of this.lots) if (l.id === id && l.n < f.pile) { const q = Math.min(reste, f.pile - l.n); l.n += q; reste -= q; if (!reste) break; }
@@ -564,8 +569,9 @@ export class Barque extends Essai {
   private sonner() {
     if (this.temps < this.prochainSon) return;
     this.prochainSon = this.temps + 0.5;
-    this.cible = (this.cible + 1) % CONQUE.length;
-    const [id, genres] = CONQUE[this.cible];
+    const connus = CONQUE.filter(([id]) => don(id) === id);
+    this.cible = (this.cible + 1) % connus.length;
+    const [id, genres] = connus[this.cible];
     ctx.son('flute_1', 0.7);
     const c = this.choses.filter((q) => genres.includes(q.g)).sort((a, b) => Math.hypot(a.x - this.x, a.y - this.y) - Math.hypot(b.x - this.x, b.y - this.y))[0];
     if (!c) { page.annonce(`Plus de ${RESSOURCE[id].nom.toLowerCase()} dans ces eaux`); return; }
@@ -657,7 +663,7 @@ export class Barque extends Essai {
     ctx.ui.invite(this.peche ? `${t ? `[${t}] ` : ''}Ferre quand le trait blanc est dans le vert, trois fois` : this.prise ? 'Garde appuyé pour tirer, relâche avant que la corde soit rouge' : pres ? `${t ? `[${t}] ` : ''}${ici ? VERBES[ici.quoi] : but[this.verbe]}` : null);
     page.jauges([{ nom: 'Avant la nuit', v: 1 - this.temps / this.duree, classe: this.temps > this.duree - 80 ? 'rouge' : 'or' }, { nom: 'Coque', v: this.coque / this.coqueMax, classe: this.coque < 3 ? 'rouge' : '' }, { nom: haute ? 'Marée haute' : 'Marée basse : récifs à nu', v: Math.round(n * 20) / 20, classe: 'bleu' }]);
     const fleche = `<span title="Vent" style="display:inline-block;transform:rotate(${Math.round(this.vent * 57.3)}deg)">➤</span>`;
-    page.but(`<span>Vent ${fleche}</span><span><img src="${urlIcone('sou')}" alt="sous"> ${this.butin.sou ?? 0}</span><span>Cale ${places}/${COTE * this.H}</span>${this.rapporte ? `<span class="multi">${this.rapporte} rapportées</span>` : ''}`);
+    page.but(`<span>Vent ${fleche}</span><span><img src="${urlIcone('sou')}" alt="sous"> ${solde('sou', this.butin)}</span><span>Cale ${places}/${COTE * this.H}</span>${this.rapporte ? `<span class="multi">${this.rapporte} rapportées</span>` : ''}`);
   }
 }
 

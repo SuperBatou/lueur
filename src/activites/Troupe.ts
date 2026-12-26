@@ -2,14 +2,14 @@
 // Rose : coupe deux fois plus vite. Bleue : nage et repêche. Dorée : réveille les runes et les arbres éternels.
 import Phaser from 'phaser';
 import { ctx } from '../contexte.ts';
-import { ROYAUME } from '../data/monde.ts';
+import { GISEMENT, ROYAUME } from '../data/monde.ts';
 import type { Gisement } from '../data/types.ts';
 import { jouerFx } from '../monde/fx.ts';
 import { TUILE, lueurDouce, nomCadre, ajouterCadre } from '../monde/commun.ts';
 import { entrees } from '../entrees.ts';
 import { Ile } from './ile.ts';
 import { COULEURS, ORDRE, ameliorationsDe, niveau, type Amelioration, type Couleur } from './atelier.ts';
-import { memoire, page, retenir } from './page.ts';
+import { don, memoire, page, retenir, vrai } from './page.ts';
 import { Essai, auChoix, entier, hasard, melanger, morceau, nomTouche } from './socle.ts';
 
 type Etat = 'suit' | 'vole' | 'travaille' | 'porte' | 'attend' | 'sonnee' | 'dort' | 'sauvage' | 'avalee';
@@ -129,7 +129,8 @@ export class Troupe extends Essai {
     lueurDouce(this, x, y - 10, 0xffd9a0, 46, y - 1);
   }
 
-  private planter(g: Gisement, tx: number, ty: number) {
+  private planter(g0: Gisement, tx: number, ty: number) {
+    const g = GISEMENT[vrai(g0.id)];
     const x = (tx + 0.5) * TUILE, y = (ty + 1) * TUILE - 1;
     const c = ty * this.ile.carte.l + tx;
     if (g.bloque) this.ile.pris[c] = 1;
@@ -159,7 +160,7 @@ export class Troupe extends Essai {
   }
 
   private creerLot(x: number, y: number, butin: [string, number][], besoin: number, nom: string, eau = false): Cible {
-    const s = this.add.image(x, y, `icone:${butin[0][0]}`).setOrigin(0.5, 0.8).setScale(besoin >= 5 ? 1.15 : besoin >= 3 ? 0.95 : besoin === 2 ? 0.8 : 0.6).setDepth(y);
+    const s = this.add.image(x, y, `icone:${don(butin[0][0])}`).setOrigin(0.5, 0.8).setScale(besoin >= 5 ? 1.15 : besoin >= 3 ? 0.95 : besoin === 2 ? 0.8 : 0.6).setDepth(y);
     const label = this.add.text(x, y - 24, '', { fontFamily: 'Pixelify Sans', fontSize: '10px', color: '#fff6dc', stroke: '#2a1f2e', strokeThickness: 3 }).setOrigin(0.5).setResolution(8).setDepth(70000);
     const lot: Cible = { x, y, genre: 'lot', nom, pv: 1, pvMax: 1, besoin, eau, rune: false, butin, equipe: new Set(), s, label, fini: false, bois: false };
     this.cibles.push(lot);
