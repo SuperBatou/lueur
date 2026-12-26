@@ -32,7 +32,7 @@ La Lueur s’est éteinte et le Bourg d’Aube est tombé en ruines. Le joueur e
 
 **Signes dans le monde.** Une bulle « … » flotte au-dessus d’une créature encore agitée quand on s’en approche, un cœur une fois qu’elle est apaisée. Des étoiles surgissent au-dessus du lapin quand un métier gagne un niveau. Un « ! » rouge se balance au-dessus d’un chantier dès que le sac contient tout ce qu’il faut pour finir l’étape en cours.
 
-**Mines Profondes (vue de côté).** Six étages de galeries creusés dans la montagne, reliés par des puits à échelles, générés à partir de la graine de la sauvegarde. Plus on descend, plus les filons rares sont fréquents : le fer apparaît à partir du deuxième étage, l’or et les géodes à partir du quatrième. Graphismes du pack HUGE de s4m_ur4i (tuiles de 8 px).
+**Mines Profondes (vue de côté).** Une mine neuve à chaque descente, sinueuse et profonde : voir « Les Mines Profondes ». Graphismes du pack HUGE de s4m_ur4i (tuiles de 8 px).
 
 ## 3. Boucles
 **Boucle d’action (secondes)** : se déplacer → viser un gisement → appuyer sur E (ou garder E) → butin qui s’envole, XP, Codex.
@@ -193,12 +193,20 @@ Trente étages en six paliers de cinq (`src/data/mines.ts`). Chaque palier a sa 
 | Les Salles d’argent | 16–20 | pioche de fer | roche dure, filons d’argent |
 | La Forge enfouie | 21–25 | pioche d’or sertie | coulées d’obsidienne, roche de braise (braises qui montent) |
 | Le Cœur de la montagne | 26–30 | lanterne de cristal | cœurs de cristal (quartz, gemmes, opales, cœur de la montagne) |
+- **Une mine neuve à chaque descente (v1.9)** : chaque départ du Bourg tire une graine (`mines.descente` dans la sauvegarde), et rien ne bouge jusqu’à la remontée, même si l’on ferme le jeu. `src/monde/plan-galeries.ts` creuse une galerie principale qui serpente (couloirs en pente, gouffres à passerelles, grandes salles à plateformes, cheminées, puits à échelles), un raccourci, puis des boyaux sans issue. Les lanternes suivent la galerie principale ; les boyaux restent sombres.
+- **Toujours praticable** : le générateur vérifie qu’on atteint le fond et qu’on revient de partout (`parcours`), et recommence sinon. `npm run check:eco` trace 480 mines.
+- **Filons** : en poches d’une même matière, plus nombreuses et plus rares en descendant (environ 85 filons par palier). Ils ne repoussent pas : la descente suivante en apporte d’autres. « Patience de la roche » donne 3 % de filons en plus par rang.
+- **Boyaux** : une belle poche au bout, parfois un petit coffre (deux matières du palier et 1 à 3 éclats). Certains sont bouchés par un éboulis à dégager en trois coups.
+- **Remonter** : la porte du haut, ou le monte-charge tout en bas du palier. De retour au Bourg, une ligne résume ce qu’on remonte.
+- **Sous le trentième étage** : la dernière porte donne sur une galerie inexplorée, puis une autre, sans fin (+10 % de filons à chaque fois, 50 % au plus).
+- **Sauts** : on peut encore sauter juste après avoir quitté un bord, « bas » traverse une planche, et « haut » et le côté tenus ensemble sortent d’un puits.
 - **Portes** : en haut de chaque palier, une porte remonte au Bourg ; une fois un deuxième palier atteint, elle ouvre le panneau des Mines (remonter, ou changer de palier). Tout en bas, une porte scellée mène au palier suivant ; son invite dit ce qui manque. Rien n’est consommé.
+- **Un portail par royaume (v1.9)** (`src/monde/portes.ts`, images de `tools/portes.py`) : chaque portail ouvert a sa forme, son paysage, ses particules et un panneau à son pied. Éteint, c’est une arche nue marquée « ??? » : son nom n’apparaît qu’une fois sa clé obtenue.
 - **Choisir où descendre** : au portail des Mines, le panneau liste les six paliers. Ceux déjà atteints sont des points de départ ; le suivant montre ce qu’il faut ; les plus profonds restent « ??? ».
 - **Nouvelles matières** : quartz laiteux, minerai et lingot d’argent, obsidienne, pierre de braise ; opale de lune et larme de volcan pour la collection. Recettes de Forge : lingot d’argent, verre de quartz (3 verres pour 1 quartz), lingots de fer à la braise (3 lingots pour 5 minerais et 1 braise), lanterne de cristal (quartz, argent, obsidienne, braise). L’Échoppe échange 3 obsidiennes contre 2 gemmes brutes.
 - **Palier riche** : chaque jour, un palier (jamais le premier) a 30 % de filons en plus ; le Flair du prospecteur le montre dans le panneau.
 - Un numéro est gravé au début de chaque étage, et le bandeau du haut affiche « palier · étage n sur 30 ».
-- Sauvegarde : `mines.atteint` et `mines.actuel`. Qui avait déjà éclairé les anciennes Profondeurs retrouve les Grottes d’encre.
+- Sauvegarde : `mines.atteint`, `mines.actuel` et `mines.descente`. Qui avait déjà éclairé les anciennes Profondeurs retrouve les Grottes d’encre.
 
 ### Port-Fanal, la ville de l’autre côté de la mer (v1.6)
 - **Le prétexte** : une fois les voiles revenues (« Des voiles à l’horizon »), Bigorneau veut renflouer le Lumen. Le Port gagne deux étapes : « La cale de radoub » (à la grande marée, on remorque l’épave jusqu’à la cale) puis « Le Lumen renfloué ». Un chemin de terre descend du Port jusqu’à une jetée de planches ; aucune maisonnette ne se pose dessus, et le bateau amarré reste toujours entier dans la carte.
@@ -292,7 +300,8 @@ Une survie en arène, façon « survivors » : le lapin se déplace, son **bâto
 
   Chaque boss vaincu donne le savoir qui débloque la pierre suivante (et le Dormeur, le Miroir des étoiles). Records par songe (victoires, nuits, meilleur temps et niveau) dans le panneau des Songes.
 - **23 Ombres** (pack 0x72) : 10 d’origine, 7 nouvelles (rôdeur, boue, grande limace, tisseur qui tire, citrouille, brute, grinche), 2 majeures, 4 boss (teintés et agrandis). Le chaman et le tisseur lancent des éclats.
-- **Entrée** : fabriquer une pierre (Autel), la poser dans le Bourg, la toucher. Le panneau montre les six songes ; on choisit celui où entrer, et sa **Veille**.
+- **La Pierre des songes (v1.9)** (`src/jeu/pierre.ts`, `src/monde/portes.ts`) : une seule pierre au Bourg. Les pierres des autres songes ne se posent plus : on touche la Pierre avec elles dans le sac, elle les boit, grandit et change de forme (stèle, niche au feu follet, cristaux, arche à l’étoile, œil cornu, pierre brisée autour du vide). Son charme compte celui des pierres offertes. Les anciennes stèles posées s’y réunissent au chargement ; les exemplaires en double rendent leurs ingrédients.
+- **Entrée** : fabriquer la Pierre des songes (Autel), la poser dans le Bourg, la toucher. Le panneau montre les six songes ; on choisit celui où entrer, et sa **Veille**.
 - **Veilles (v1.0)** : chaque songe gagné ouvre la Veille suivante (jusqu’à 10). Chaque Veille ajoute +25 % de PV, +15 % de dégâts, +6 % d’Ombres, +20 % de boucliers et de l’armure, et plus d’éclats runiques au butin.
 - **8 passifs** (bottes, cœur, anneau-aimant, sablier, prisme, trèfle, puits de mana, célérité). Les 8 sorts automatiques de la v0.4 (Étincelle, Onde, Orbes…) sont devenus des runes (v1.2). Chaque **grimoire** équipé offre une rune de songe au début de chaque nuit (Orbe gardien, Pétale tranchant, Brume glacée, Luciole, Éclat de cristal, Étoile filante). Un bâton sans rune de sort reçoit une Étincelle pour la nuit.
 - **Équipement** fabriqué dans le Bourg, **six emplacements** depuis la v1.3 : bâton ou livre, chapeau, robe, bottes, amulette, grimoire (`EQUIPEMENTS` dans `src/data/songes.ts`). Chaque pièce peut toucher tout le profil : PV, vitesse, dégâts, recharge, régénération, protection, mana, zone, coups doubles, esquive, épines, ramassage, lumière, poussière, butin, soin, choix et relances par niveau, dégâts d’un élément, seconde chance. Le panneau des Songes résume tout (« Et aussi : … »).
@@ -442,6 +451,7 @@ Phaser 4.3 + TypeScript + Vite. Moteur de règles indépendant de Phaser (`src/j
 - **v1.5 (faite)** : les salles des Songes deviennent des îles de rêve qui flottent dans le vide (Jardin, Crypte, Grottes de cristal, Nef, Puits), et tout le son des Songes est refait : 67 bruitages synthétisés (chaque sort fait du bruit), une musique rythmée par salle qui monte avec la nuit, change pour le boss et finit en fanfare.
 - **v1.6 (faite)** : Port-Fanal. Le Port rebâti et le Lumen renfloué font la navette entre le Bourg et la ville ; une carte urbaine, l’Entrepôt comme nouvelle base, 18 nouvelles matières et 9 pièces d’usine, la Fonderie et l’Atelier mécanique, les Ateliers automatisés (foreuses, tapis roulants, machines), la Boutique (réserve à emboîter, étals, journée de vente avec clients et chapardeurs), le Bazar, le courrier de Cocotte, quatre habitants et 26 quêtes.
 - **v1.9 (en test)** : Carnet d’artisan refait, fabrication en chaîne, « Ma liste », sac rangé par étagères avec une recherche.
+- **v1.9, les mines sinueuses (en test)** : une mine neuve à chaque descente, bien plus profonde, avec plateformes, boyaux, éboulis, coffres et monte-charge.
 - **v1.7 (en test)** : succès (156 séries, 673 paliers), rangs de Gloire à bonus permanents, cinq trophées, défis de la semaine et défis sans fin.
 - **v1.7, les secrets (en test)** : 21 secrets cachés dans tous les royaumes, dont 10 montages de meubles, avec leurs énigmes dans le Codex.
 - **Suite possible de la v1.6** : des meubles de ville pour la Boutique et la maison, d’autres mini-jeux en ville (livraisons à vélo, concours de vitrines), des commandes spéciales de clients, une deuxième ligne du Lumen vers d’autres îles.

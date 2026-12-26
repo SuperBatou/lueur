@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { NIVEAU_ELAN, dureeRecharge } from '../data/talents.ts';
 import { entrees } from '../entrees.ts';
 import { glyphe } from '../ui/touches.ts';
-import type { SongeId } from '../data/songes.ts';
+import { SONGE, type SongeId } from '../data/songes.ts';
 import { ctx } from '../contexte.ts';
 import { LAC } from '../data/givre.ts';
 import { creerPlaine, creerRivage, creerToundra, dessinerLac, dessinerSolRivage, gererMaree, neigeALEnvers, type Hote, type SolRivage } from './royaumes.ts';
@@ -10,7 +10,9 @@ import { CHANTIER } from '../data/chantiers.ts';
 import { CREATURE, ROYAUME } from '../data/monde.ts';
 import { PNJ, QUETE_SECONDAIRE } from '../data/pnj.ts';
 import { PNJ_RUNIER } from '../data/runier.ts';
-import { MEUBLE, plancheMeuble } from '../data/meubles.ts';
+import { MEUBLE, PIERRE_DES_SONGES, plancheMeuble, songeDeLaPierre } from '../data/meubles.ts';
+import { MOT_REUNION } from '../jeu/pierre.ts';
+import { dessinerPortail, eveillerPierre, parerPierre } from './portes.ts';
 import { RESSOURCE, RESSOURCES } from '../data/ressources.ts';
 import { MOTS_FINALE, MOT_ETENDU } from '../data/astral.ts';
 import type { MeublePose } from '../jeu/etat.ts';
@@ -267,6 +269,10 @@ export class Monde extends Phaser.Scene {
           ? `Ça ne passait plus devant la porte ! J’ai rangé dans ton sac : ${deplaces.join(', ')}.`
           : `Le Bourg a changé de visage ! J’ai rangé dans ton sac ce qui gênait les travaux : ${deplaces.join(', ')}.`;
         this.time.delayedCall(1500, () => ctx.ui.dialogue('Mira', mot));
+      }
+      if (jeu.etat.songes.reunies) {
+        delete jeu.etat.songes.reunies;
+        this.time.delayedCall(2000, () => ctx.ui.dialogue('Mira', MOT_REUNION));
       }
       if (!this.interieur) this.creerAnimaux();
       // Des meubles déjà côte à côte (avant la v1.7, ou depuis la pose) : le secret s'ouvre au retour.
@@ -867,27 +873,12 @@ export class Monde extends Phaser.Scene {
     const def = ROYAUME[vers];
     const x = tx * TUILE + 8, y = ty * TUILE + 12;
     const ouvert = jeu.etat.royaumesOuverts.includes(vers);
-    const couleur = Phaser.Display.Color.HexStringToColor(def.couleur).color;
-    // Arche de pierre (Sprout Lands) et voile coloré du royaume à l'intérieur.
-    this.add.ellipse(x, y + 1, 30, 9, 0x3b2a24, 0.18).setDepth(y - 30);
-    const voile = this.add.ellipse(x, y - 9, 16, 17, ouvert ? couleur : 0x55556a, ouvert ? 0.7 : 0.35).setDepth(y - 1);
-    this.add.image(x, y + 2, 'arche').setOrigin(0.5, 1).setDepth(y);
-    if (ouvert) {
-      voile.setBlendMode(Phaser.BlendModes.ADD);
-      this.tweens.add({ targets: voile, scaleX: 0.86, alpha: 0.95, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-      this.add.particles(x, y - 9, 'icone:eclat', {
-        speed: { min: 4, max: 14 }, angle: { min: 240, max: 300 }, lifespan: 1400, frequency: 260,
-        scale: { start: 0.22, end: 0 }, alpha: { start: 0.9, end: 0 }, tint: couleur,
-      }).setDepth(y + 1);
-    } else {
-      // Un liseré de la couleur du royaume rappelle où mène ce portail éteint.
-      this.add.ellipse(x, y - 9, 16, 17).setStrokeStyle(1, couleur, 0.6).setDepth(y - 1);
-    }
+    dessinerPortail(this, vers, x, y, ouvert, vers === 'bourg' || jeu.portailConnu(vers), () => this.joueur);
     this.interactifs.push({
       x, y: y - 4, rayon: 16,
       libelle: () => {
         if (vers === 'bourg') return 'E : Rentrer au Bourg d’Aube';
-        return jeu.etat.royaumesOuverts.includes(vers) ? `E : Portail — ${def.nom}` : `E : Portail éteint — ${def.nom}`;
+        return jeu.etat.royaumesOuverts.includes(vers) ? `E : Portail — ${def.nom}` : jeu.portailConnu(vers) ? `E : Portail éteint — ${def.nom}` : 'E : Portail éteint';
       },
       agir: () => this.voyager(vers),
     });
@@ -1406,18 +1397,26 @@ export class Monde extends Phaser.Scene {
     return true;
   }
 
+  /** La planche et le cadre d'un meuble ; la Pierre des songes prend la forme de son éveil. */
+  private imageMeuble(id: string) {
+    const pl = plancheMeuble(MEUBLE[id].cadre);
+    return id === PIERRE_DES_SONGES ? { ...pl, cadre: ctx.jeu.eveilPierre() - 1 } : pl;
+  }
+
   private creerMeuble(m: MeublePose) {
     const jeu = ctx.jeu;
     const def = MEUBLE[m.id];
     if (!def) return;
     const x = (m.tx + def.pieds.l / 2) * TUILE, y = (m.ty + def.pieds.h) * TUILE;
     const objets: Phaser.GameObjects.GameObject[] = [];
-    const pl = plancheMeuble(def.cadre);
+    const pl = this.imageMeuble(m.id);
     const img = this.add.image(x, y, pl.cle, pl.cadre).setOrigin(0.5, 1).setDepth(def.traversable ? -4 : y);
     objets.push(img);
-    if (def.lueur) objets.push(lueurDouce(this, x, y - 8, Phaser.Display.Color.HexStringToColor(def.lueur).color, 18));
+    const pierre = m.id === PIERRE_DES_SONGES ? parerPierre(this, img, x, y, () => this.joueur) : null;
+    if (pierre) objets.push(...pierre.objets);
+    else if (def.lueur) objets.push(lueurDouce(this, x, y - 8, Phaser.Display.Color.HexStringToColor(def.lueur).color, 18));
     if (!def.traversable) {
-      const z = this.add.zone(x, y - def.pieds.h * 6, def.pieds.l * TUILE - 4, def.pieds.h * TUILE - 6);
+      const z = this.add.zone(x, y - def.pieds.h * 6, pierre?.pied ?? def.pieds.l * TUILE - 4, def.pieds.h * TUILE - 6);
       this.meublesCorps.add(z);
       objets.push(z);
     }
@@ -1427,13 +1426,16 @@ export class Monde extends Phaser.Scene {
     const index = () => jeu.etat.meubles.indexOf(m);
     const u = def.usage;
     const interactif: Interactif = {
-      x, y: y - 4, rayon: 12 + def.pieds.l * 4,
+      x, y: y - 4, rayon: 12 + def.pieds.l * 4 + (pierre ? pierre.pied / 4 : 0),
       libelle: () => {
         const r = `R : ranger`;
         if (!u) return `E : admirer · ${r}`;
         if (u.type === 'repos') return u.lit ? `E : faire une sieste · ${r}` : `E : t’asseoir · ${r}`;
         if (u.type === 'avis') return `E : lire le panneau des avis · ${r}`;
-        if (u.type === 'songes') return `E : toucher ${nom.replace(/^Pierre/, 'la Pierre')} · ${r}`;
+        if (u.type === 'songes') {
+          const offre = jeu.pierresAOffrir()[0];
+          return offre ? `E : offrir ${RESSOURCE[offre.pierre].nom.replace(/^Pierre/, 'la Pierre')} · ${r}` : `E : toucher la Pierre des songes · ${r}`;
+        }
         if (u.type === 'ciel') return `E : regarder dans la Lunette · ${r}`;
         if (u.type === 'secret') return `E : ${u.verbe} · ${r}`;
         const n = jeu.produitPret(index());
@@ -1450,7 +1452,10 @@ export class Monde extends Phaser.Scene {
         } else if (u.type === 'avis') {
           ctx.ui.message(jeu.changerQueteDuJour().message);
         } else if (u.type === 'songes') {
-          ctx.ui.ouvrirSonges(u.songe);
+          if (jeu.pierresAOffrir().length) { this.offrirPierre(img); return; }
+          // Une seule pierre pour tous les songes : elle rouvre sur le dernier choisi.
+          const choisi = jeu.etat.songes.choisi;
+          ctx.ui.ouvrirSonges(jeu.songesOuverts().includes(choisi) ? choisi : u.songe);
         } else if (u.type === 'ciel') {
           ctx.ui.ouvrirCiel();
         } else if (u.type === 'secret') {
@@ -1471,6 +1476,26 @@ export class Monde extends Phaser.Scene {
     this.meublesVivants.set(m, { objets, interactif });
   }
 
+  /** La Pierre des songes boit une pierre du sac et change de forme sous nos yeux. */
+  private offrirPierre(img: Phaser.GameObjects.Image) {
+    const songe = ctx.jeu.offrirPierre();
+    if (!songe) return;
+    this.occupe = true;
+    (this.joueur.body as Phaser.Physics.Arcade.Body).setVelocity(0, 0);
+    eveillerPierre(this, songe, img, this.joueur, () => {
+      let neuve: Phaser.GameObjects.Image | null = null;
+      for (const m of [...this.meublesVivants.keys()].filter((k) => k.id === PIERRE_DES_SONGES)) {
+        const ici = this.meublesVivants.get(m)!.objets[0] === img;
+        this.retirerMeuble(m);
+        this.creerMeuble(m);
+        if (ici) neuve = this.meublesVivants.get(m)!.objets[0] as Phaser.GameObjects.Image;
+      }
+      this.occupe = false;
+      ctx.ui.message(`Ta Pierre des songes change de forme ! Un nouveau songe s’ouvre : ${SONGE[songe].nom}.`);
+      return neuve;
+    });
+  }
+
   private retirerMeuble(m: MeublePose) {
     const v = this.meublesVivants.get(m);
     if (!v) return;
@@ -1484,8 +1509,9 @@ export class Monde extends Phaser.Scene {
     if (!def || this.royaume !== 'bourg') return;
     if (def.ou === 'dedans' && !this.interieur) { ctx.ui.message(`${RESSOURCE[id]?.nom ?? id} va dans ta maison : entre chez toi pour le poser.`); return; }
     if (def.ou === 'dehors' && this.interieur) { ctx.ui.message(`${RESSOURCE[id]?.nom ?? id} se pose dehors, dans le Bourg.`); return; }
+    if (songeDeLaPierre(id)) { ctx.ui.message(`${RESSOURCE[id]?.nom ?? id} ne se pose pas : touche ta Pierre des songes pour la lui offrir.`); return; }
     this.finirPlacement();
-    const pl = plancheMeuble(def.cadre);
+    const pl = this.imageMeuble(id);
     const fantome = this.add.image(0, 0, pl.cle, pl.cadre).setOrigin(0.5, 1).setAlpha(0.75).setDepth(99000);
     const cases: Phaser.GameObjects.Rectangle[] = [];
     for (let k = 0; k < def.pieds.l * def.pieds.h; k++) cases.push(this.add.rectangle(0, 0, TUILE - 2, TUILE - 2, 0x8fc46a, 0.35).setOrigin(0).setDepth(98999).setStrokeStyle(1, 0xffffff, 0.8));

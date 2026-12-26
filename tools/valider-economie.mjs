@@ -384,7 +384,7 @@ for (const p of PASSAGES) {
   const attendues = { cerisiers: ['ronde'], brumes: ['veilleuses'], givre: ['bonhomme'], rivage: ['bouteille', 'croix'], astral: ['etoile'], ville: ['porte'] };
   for (const etendu of [false, true]) {
     let murs = 0;
-    for (let n = 1; n <= 25; n++) if (!murCreux(genererGaleries('mines', n * 104729 + 7, 0, n % 6 === 0, etendu), n * 104729 + 7)) murs++;
+    for (let n = 1; n <= 25; n++) if (!murCreux(genererGaleries('mines', n * 104729 + 7, 0, { riche: n % 6 === 0, etendu }), n * 104729 + 7)) murs++;
     if (murs) err(`secret mur_creux : pas de place sur ${murs} mine(s) sur 25`);
     for (const [roy, cles] of Object.entries(attendues)) for (const cle of cles) {
       let ratees = 0;
@@ -508,6 +508,19 @@ for (const [k, p] of PALIERS_MINES.entries()) {
   if ('objet' in p.requis) { existe(p.requis.objet, `palier ${k} des Mines`); ajoute(usages, p.requis.objet, `porte du palier ${k} des Mines`); }
   else if (!outilDe(p.requis.outil, p.requis.palier)) err(`palier ${k} des Mines : aucun outil « ${p.requis.outil} » de palier ${p.requis.palier}`);
   else ajoute(usages, outilDe(p.requis.outil, p.requis.palier).id, `porte du palier ${k} des Mines`);
+}
+// Des mines neuves à chaque descente : chacune doit pouvoir se tracer (le générateur refuse un plan d'où l'on ne revient pas).
+for (const etendu of [false, true]) for (let k = 0; k < PALIERS_MINES.length; k++) {
+  let ratees = 0, maigres = 0;
+  for (let n = 1; n <= 40; n++) {
+    try {
+      const plan = genererGaleries('mines', n * 15485863 + k, k, { etendu });
+      const ids = new Set(plan.objets.map((o) => o.gisement.id));
+      if (!plan.tresors.length || plan.objets.length < 45 || ids.size < 4) maigres++;
+    } catch { ratees++; }
+  }
+  if (ratees) err(`palier ${k} des Mines${etendu ? ' (étendu)' : ''} : ${ratees} mine(s) impraticable(s) sur 40`);
+  if (maigres) err(`palier ${k} des Mines${etendu ? ' (étendu)' : ''} : ${maigres} mine(s) trop pauvre(s) sur 40`);
 }
 // Chaque palier a de quoi miner, et chaque filon des Mines a une tranche d'étages valable.
 for (const g of GISEMENTS.filter((x) => x.royaume === 'mines')) {

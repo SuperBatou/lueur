@@ -10,8 +10,9 @@ import { CHANTIER, CHANTIERS, NB_ETAPES_TOTAL, NB_ETAPES_VILLE, chantiersDe } fr
 import { CREATURES, GISEMENTS, RELIQUES, ROYAUME, ROYAUMES } from '../data/monde.ts';
 import { OUTIL_DU_METIER, OUTILS, outilDe } from '../data/outils.ts';
 import { PASSAGE, obscuriteDe } from '../data/passages.ts';
-import { PALIERS_MINES, etagesDuPalier, palierDeLEtage } from '../data/mines.ts';
-import { CHARME_MAX_EXEMPLAIRES, MEUBLE, PALIERS_CHARME } from '../data/meubles.ts';
+import { ETAGES_PAR_PALIER, PALIERS_MINES, etagesDuPalier, palierDeLEtage, palierRiche } from '../data/mines.ts';
+import { CHARME_MAX_EXEMPLAIRES, MEUBLE, PALIERS_CHARME, PIERRE_DES_SONGES, songeDeLaPierre } from '../data/meubles.ts';
+import { charmeDesEveils, eveilDe } from './pierre.ts';
 import { EPINGLES_MAX, PNJ, QUETES_SECONDAIRES, type ObjectifSecondaire, type QueteSecondaire } from '../data/pnj.ts';
 import {
   EMPLACEMENTS, EQUIPEMENTS, OMBRES_PAR_XP_ARCANES, PASSIFS_MAX, POUSSIERE_PAR_MINUTE, POUSSIERE_VICTOIRE, SAVOIR, SAVOIRS, SONGE, SONGES,
@@ -23,7 +24,7 @@ import {
   RECOMPENSE_QUETE, RECOMPENSE_TOUTES, xpPourNiveau,
 } from '../data/quetes.ts';
 import type { Chantier, Condition, Creature, Gisement, MetierId, ModeleQuete, Passage, QuetePrincipale, Recette, Ressource, RoyaumeId } from '../data/types.ts';
-import { CLE_SAUVEGARDE, chargerEtat, etatInitial, sauverEtat, type Etat, type Offrande, type QueteJour } from './etat.ts';
+import { CLE_SAUVEGARDE, chargerEtat, etatInitial, sauverEtat, type Descente, type Etat, type Offrande, type QueteJour } from './etat.ts';
 import { maitrise, type Maitrise } from '../data/maitrise.ts';
 import { DECORATION, NIVEAUX_MAISON, PALIERS_CONFORT } from '../data/maison.ts';
 import { ACHATS, ECHOPPE, RACHAT_PAR_CATEGORIE, TROCS, VITRINE, type Troc } from '../data/echoppe.ts';
@@ -42,6 +43,8 @@ export type Origine = 'recolte' | 'fabrication' | 'quete' | 'offrande' | 'apaise
 
 const MINUTE = 60_000;
 const HEURE = 60 * MINUTE;
+/** Dans les Mines, un filon épuisé le reste toute la descente (une date lointaine : la sauvegarde n'accepte pas l'infini). */
+const JUSQU_A_LA_REMONTEE = Date.UTC(2100, 0, 1);
 
 /** Ce que la scène des Songes rend à la fin d'un songe. */
 export interface ResultatSonge {
@@ -553,7 +556,7 @@ export class Jeu {
   /** Choisir où descendre, parmi les paliers déjà atteints. */
   choisirPalier(p: number): boolean {
     if (!Number.isInteger(p) || p < 0 || p > this.palierAtteint()) return false;
-    this.etat.mines = { atteint: this.palierAtteint(), actuel: p };
+    this.etat.mines = { ...this.etat.mines, atteint: this.palierAtteint(), actuel: p };
     this.etat.position = null;
     this.changer();
     return true;
@@ -565,7 +568,7 @@ export class Jeu {
     const manque = this.manqueAuPalier(p);
     if (manque) return { ok: false, manque };
     const nouveau = p > this.palierAtteint();
-    this.etat.mines = { atteint: Math.max(p, this.palierAtteint()), actuel: p };
+    this.etat.mines = { ...this.etat.mines, atteint: Math.max(p, this.palierAtteint()), actuel: p };
     this.etat.position = null;
     if (nouveau) {
       const [a, b] = etagesDuPalier(p);
@@ -577,6 +580,74 @@ export class Jeu {
     if (nuit && p >= palierDeLEtage(nuit.etageMin ?? 0)) this.ouvrirPassage(nuit.id);
     this.changer();
     return { ok: true, manque: null };
+  }
+
+  /** Une mine toute neuve : d'autres galeries, et des filons intacts à tous les paliers. */
+  nouvelleDescente(boucle = 0) {
+    const e = this.etat;
+    for (const registre of [e.epuises, e.coupsEnCours, e.repos]) for (const cle of Object.keys(registre)) if (cle.startsWith('mines:')) delete registre[cle];
+    e.position = null;
+    e.mines = {
+      atteint: this.palierAtteint(), actuel: this.palierActuel(),
+      descente: {
+        graine: Math.floor(Math.random() * 2 ** 31), riche: palierRiche(jourLocal()), etendu: this.etendu(), boucle,
+        bonus: 0.03 * this.talentMetier('minage', 'repousse') + Math.min(0.5, 0.1 * boucle),
+        butin: boucle ? e.mines?.descente?.butin ?? {} : {},
+      },
+    };
+  }
+
+  /** La descente en cours (une partie d'avant les mines sinueuses en reçoit une). */
+  descente(): Descente {
+    if (!this.etat.mines?.descente) this.nouvelleDescente();
+    return this.etat.mines!.descente!;
+  }
+
+  /** Tout au fond de la montagne, une galerie que personne n'a creusée : la descente continue, sans fin. */
+  descendreEncore() {
+    this.nouvelleDescente(this.descente().boucle + 1);
+    this.changer();
+  }
+
+  private noterButin(butin: { id: string; n: number }[]) {
+    const sac = this.descente().butin;
+    for (const b of butin) sac[b.id] = (sac[b.id] ?? 0) + b.n;
+  }
+
+  /** De retour au jour : ce qu'on remonte, en une ligne. */
+  private bilanDescente() {
+    const sac = Object.entries(this.etat.mines?.descente?.butin ?? {}).sort((a, b) => b[1] - a[1]);
+    if (!sac.length) return;
+    const total = sac.reduce((n, [, q]) => n + q, 0);
+    const detail = sac.slice(0, 3).map(([id, n]) => `${RESSOURCE[id].nom} ×${n}`).join(', ');
+    this.bus.emit('toast', { texte: `Tu remontes avec ${total} trouvaille${total > 1 ? 's' : ''} : ${detail}${sac.length > 3 ? '…' : '.'}`, icone: sac[0][0], type: 'info' });
+  }
+
+  /** Un éboulis des Mines : trois coups le dégagent, jusqu'à la prochaine descente. */
+  degagerEboulis(cle: string): { termine: boolean; butin: { id: string; n: number }[] } {
+    if (this.estEpuise(cle)) return { termine: true, butin: [] };
+    const coups = (this.etat.coupsEnCours[cle] ?? 0) + 1;
+    if (coups < 3) { this.etat.coupsEnCours[cle] = coups; return { termine: false, butin: [] }; }
+    delete this.etat.coupsEnCours[cle];
+    this.etat.epuises[cle] = JUSQU_A_LA_REMONTEE;
+    const butin = [{ id: 'pierre', n: 2 }];
+    for (const b of butin) this.ajouter(b.id, b.n, 'recolte');
+    this.noterButin(butin);
+    return { termine: true, butin };
+  }
+
+  /** Un petit coffre au fond d'un boyau : deux belles matières du palier que l'on sait miner, et des éclats. */
+  ouvrirTresor(cle: string, palier: number): { id: string; n: number }[] {
+    if (this.estEpuise(cle)) return [];
+    this.etat.epuises[cle] = JUSQU_A_LA_REMONTEE;
+    const fond = palier * ETAGES_PAR_PALIER + ETAGES_PAR_PALIER - 1;
+    const filons = GISEMENTS.filter((g) => g.royaume === 'mines' && (!g.etendu || this.etendu()) && !this.outilManquant(g) && (g.etageMin ?? 0) <= fond && (g.etageMax ?? Infinity) >= fond)
+      .sort((a, b) => b.xp - a.xp).slice(0, 4).sort(() => Math.random() - 0.5).slice(0, 2);
+    const butin = [{ id: 'eclat', n: 1 + Math.floor(palier / 2) }, ...filons.map((g) => ({ id: g.butin[0].ressource, n: Math.max(2, g.butin[0].max * 2) }))];
+    for (const b of butin) this.ajouter(b.id, b.n, 'recolte');
+    this.noterButin(butin);
+    this.changer();
+    return butin;
   }
 
   frapper(cle: string, g: Gisement): { termine: boolean; coups: number; butin: { id: string; n: number }[] } {
@@ -592,6 +663,8 @@ export class Jeu {
     const fleurs = g.metier === 'cueillette' && this.pouvoir('fleurs') ? 0.5 : 1;
     const talentRepousse = Math.max(0.4, 1 - 0.05 * this.talentMetier(g.metier, 'repousse'));
     this.etat.epuises[cle] = Date.now() + g.repousse * 1000 * mt.repousse * Math.max(0.3, 1 - this.bonusRelique('repousse')) * fleurs * talentRepousse * this.secrets.repousse(g.royaume);
+    // Aux Mines, rien ne repousse : c'est la descente suivante qui apporte des filons neufs.
+    if (g.royaume === 'mines') this.etat.epuises[cle] = JUSQU_A_LA_REMONTEE;
     if (g.metier === 'minage' && this.talent('m_coeur') && Math.random() < 0.15) delete this.etat.epuises[cle];
     const butin: { id: string; n: number }[] = [];
     const double = (g.metier === 'cueillette' && this.etat.bonus.includes('cueillette_double'))
@@ -619,6 +692,7 @@ export class Jeu {
     this.etat.stats.recoltes++;
     if (g.metier === 'cueillette' && this.talent('c_essaim') && Math.random() < 0.2) butin.push({ id: Math.random() < 0.5 ? 'pollen' : 'miel', n: 1 });
     for (const b of butin) this.ajouter(b.id, b.n, 'recolte');
+    if (g.royaume === 'mines') this.noterButin(butin);
     this.gagnerXp(g.metier, g.xp);
     this.ajouterHarmonie(g.royaume, 0.5);
     return { termine: true, coups, butin };
@@ -758,7 +832,7 @@ export class Jeu {
    */
   dejaPossede(produit: string): string | null {
     const r = RESSOURCE[produit];
-    if (!r || !OBJETS_UNIQUES.has(r.categorie)) return null;
+    if (!r || !this.objetUnique(produit)) return null;
     if (this.a(produit) > 0) return produit;
     if (r.outil) {
       const mieux = RESSOURCES.find((x) => x.outil?.type === r.outil!.type && x.outil.palier > r.outil!.palier && this.a(x.id) > 0);
@@ -772,8 +846,8 @@ export class Jeu {
     return ROYAUMES.some((k) => k.ouverture?.type === 'objet' && k.ouverture.objet === cle && this.etat.royaumesOuverts.includes(k.id));
   }
 
-  /** Outils, lampes, clés, équipement des Songes : un seul exemplaire sert. */
-  objetUnique(id: string) { return OBJETS_UNIQUES.has(RESSOURCE[id]?.categorie); }
+  /** Outils, lampes, clés, équipement des Songes, pierres à offrir : un seul exemplaire sert. */
+  objetUnique(id: string) { return OBJETS_UNIQUES.has(RESSOURCE[id]?.categorie) || !!songeDeLaPierre(id); }
 
   /** Une recette dont l'atelier est restauré et le savoir appris (son niveau de métier peut encore manquer). */
   recetteConnue(r: Recette) { return this.etat.stations.includes(r.station) && (!r.savoir || !!this.etat.songes.savoirs[r.savoir]); }
@@ -781,6 +855,8 @@ export class Jeu {
   /** `sansIngredients` : ne regarde que l'atelier, le savoir et le niveau (le sac est jugé ailleurs, voir fabrication.ts). */
   etatRecette(r: Recette, sansIngredients = false): { ok: boolean; raison?: string; deja?: boolean } {
     if (RESSOURCE[r.produit]?.categorie === 'cle' && this.portailDejaOuvert(r.produit)) return { ok: false, deja: true, raison: 'Portail déjà ouvert' };
+    const songe = songeDeLaPierre(r.produit);
+    if (songe && this.etat.songes.pierres.includes(songe)) return { ok: false, deja: true, raison: 'Déjà offerte à ta Pierre des songes' };
     const deja = this.dejaPossede(r.produit);
     if (deja) return { ok: false, deja: true, raison: deja === r.produit ? 'Déjà dans ton sac' : `Tu as mieux : ${RESSOURCE[deja].nom}` };
     if (!this.etat.stations.includes(r.station)) return { ok: false, raison: `Restaure ${STATIONS[r.station].lieu}` };
@@ -916,6 +992,12 @@ export class Jeu {
     this.bus.emit('royaume', id);
   }
 
+  /** Le joueur sait-il où mène ce portail ? Il est ouvert, ou sa clé est déjà passée entre ses mains. */
+  portailConnu(id: RoyaumeId): boolean {
+    const c = ROYAUME[id].ouverture;
+    return this.etat.royaumesOuverts.includes(id) || (c?.type === 'objet' && this.aEu(c.objet) > 0);
+  }
+
   /** Tente d'ouvrir le portail d'un royaume (consomme sa clé). */
   ouvrirPortail(id: RoyaumeId): { ok: boolean; message: string } {
     const roy = ROYAUME[id];
@@ -930,12 +1012,15 @@ export class Jeu {
       this.ouvrirRoyaume(id);
       return { ok: true, message: '' };
     }
-    if (c?.type === 'objet') return { ok: false, message: `Ce portail est éteint. Il lui faut la ${RESSOURCE[c.objet].nom}.` };
+    // Pas de spoil : la clé porte le nom du royaume, on ne la nomme que si le joueur l'a déjà eue.
+    if (c?.type === 'objet') return { ok: false, message: this.portailConnu(id) ? `Ce portail est éteint. Il lui faut la ${RESSOURCE[c.objet].nom}.` : 'Ce portail dort encore. Sa clé se forge à l’Autel des portails.' };
     if (c?.type === 'chantier') return { ok: false, message: `Ce portail est éteint. Termine l’étape ${c.etape} : ${CHANTIER[c.chantier].nom}.` };
     return { ok: false, message: 'Ce portail est éteint.' };
   }
 
   visiter(id: RoyaumeId) {
+    if (id === 'mines') this.nouvelleDescente();
+    else if (this.etat.royaume === 'mines') this.bilanDescente();
     this.etat.royaume = id;
     this.etat.position = null;
     if (!this.etat.royaumesVisites.includes(id)) this.etat.royaumesVisites.push(id);
@@ -962,7 +1047,7 @@ export class Jeu {
   charme(): number {
     const compte: Record<string, number> = {};
     for (const m of this.etat.meubles) if (!m.lieu) compte[m.id] = (compte[m.id] ?? 0) + 1;
-    return Object.entries(compte).reduce((s, [id, n]) => s + (MEUBLE[id]?.charme ?? 0) * Math.min(n, CHARME_MAX_EXEMPLAIRES), 0);
+    return Object.entries(compte).reduce((s, [id, n]) => s + (MEUBLE[id]?.charme ?? 0) * Math.min(n, CHARME_MAX_EXEMPLAIRES), compte[PIERRE_DES_SONGES] ? charmeDesEveils(this.etat) : 0);
   }
 
   /** Palier de Charme atteint (-1 : aucun). Les bonus suivent le charme actuel. */
@@ -984,10 +1069,32 @@ export class Jeu {
   }
 
   pierreDesSonges() { return this.songesOuverts().length > 0; }
+  /** Une Pierre des songes dans le Bourg : c'est elle qui porte le charme des éveils (sinon, celle de la maison). */
+  private pierreDehors() { return this.etat.meubles.some((m) => m.id === PIERRE_DES_SONGES && !m.lieu); }
+  /** La forme de la Pierre des songes, de 1 à 6. */
+  eveilPierre() { return eveilDe(this.etat); }
+  /** Les pierres du sac que la Pierre des songes attend, dans l'ordre des songes. */
+  pierresAOffrir() { return SONGES.filter((s) => songeDeLaPierre(s.pierre) && this.a(s.pierre) > 0 && !this.etat.songes.pierres.includes(s.id)); }
+  /** Offre à la Pierre la première pierre qui l'attend dans le sac : un songe de plus s'ouvre, elle change de forme. */
+  offrirPierre(): SongeId | null {
+    const s = this.pierresAOffrir()[0];
+    if (!s || !this.pierreDesSonges()) return null;
+    this.retirer(s.pierre, 1);
+    this.etat.songes.pierres.push(s.id);
+    this.etat.songes.choisi = s.id;
+    if (this.pierreDehors()) this.annoncerCharme(); else this.annoncerConfort();
+    this.changer();
+    return s.id;
+  }
+  /** Meubles posés (d'une sorte, ou tous). Une pierre offerte à la Pierre des songes compte comme posée. */
+  meublesPoses(id?: string): number {
+    const offertes = this.etat.songes.pierres.filter((s) => !id || SONGE[s].pierre === id).length;
+    return this.etat.meubles.filter((m) => !id || m.id === id).length + offertes;
+  }
 
   poserMeuble(id: string, tx: number, ty: number, lieu?: 'maison'): boolean {
     const def = MEUBLE[id];
-    if (!def || this.a(id) < 1 || this.etat.royaume !== 'bourg') return false;
+    if (!def || songeDeLaPierre(id) || this.a(id) < 1 || this.etat.royaume !== 'bourg') return false;
     this.retirer(id, 1);
     this.etat.meubles.push({ id, tx, ty, ...(lieu ? { lieu } : {}), ...(def.usage?.type === 'production' ? { depuis: Date.now() } : {}) });
     if (lieu) this.annoncerConfort(); else this.annoncerCharme();
@@ -1079,7 +1186,7 @@ export class Jeu {
   confort(): number {
     const compte: Record<string, number> = {};
     for (const m of this.etat.meubles) if (m.lieu === 'maison') compte[m.id] = (compte[m.id] ?? 0) + 1;
-    return Object.entries(compte).reduce((s, [id, n]) => s + (MEUBLE[id]?.charme ?? 0) * Math.min(n, CHARME_MAX_EXEMPLAIRES), 0);
+    return Object.entries(compte).reduce((s, [id, n]) => s + (MEUBLE[id]?.charme ?? 0) * Math.min(n, CHARME_MAX_EXEMPLAIRES), compte[PIERRE_DES_SONGES] && !this.pierreDehors() ? charmeDesEveils(this.etat) : 0);
   }
 
   palierConfort(): number {
@@ -1648,9 +1755,10 @@ export class Jeu {
     this.changer();
   }
 
-  /** Songes dont la pierre est posée dans le Bourg. */
+  /** Songes ouverts : le Jardin dès que la Pierre des songes est posée, puis ceux qu'on y a éveillés. */
   songesOuverts(): SongeId[] {
-    return SONGES.filter((s) => this.etat.meubles.some((m) => m.id === s.pierre)).map((s) => s.id);
+    if (!this.etat.meubles.some((m) => m.id === PIERRE_DES_SONGES)) return [];
+    return SONGES.filter((s) => s.pierre === PIERRE_DES_SONGES || this.etat.songes.pierres.includes(s.id)).map((s) => s.id);
   }
 
   // ─── La Constellation ───────────────────────────────────────────────
@@ -2151,7 +2259,7 @@ export class Jeu {
       }
       case 'recolter': case 'fabriquer': case 'apaiser': case 'songe':
         return borne(e.secondaires[q.id]?.progres ?? 0, o.n);
-      case 'meuble': return borne(e.meubles.filter((m) => !o.meuble || m.id === o.meuble).length, o.n);
+      case 'meuble': return borne(this.meublesPoses(o.meuble), o.n);
       case 'charme': return borne(this.charme(), o.n);
       case 'codex': return borne(RESSOURCES.filter((r) => r.categorie !== 'relique' && e.decouvert[r.id]).length, o.n);
       case 'relique': return borne(RELIQUES.filter((r) => e.decouvert[r.id]).length, o.n);
@@ -2326,7 +2434,7 @@ export class Jeu {
       }
       case 'passage': return { fait: this.passageOuvert(c.passage) ? 1 : 0, total: 1 };
       case 'meuble': {
-        const n = this.etat.meubles.filter((m) => !c.meuble || m.id === c.meuble).length;
+        const n = this.meublesPoses(c.meuble);
         return { fait: Math.min(c.n, n), total: c.n };
       }
       case 'songe': return { fait: Math.min(c.n, this.etat.songes.stats.songes), total: c.n };

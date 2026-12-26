@@ -8,6 +8,7 @@ import { QUETES_PRINCIPALES } from '../data/quetes.ts';
 import { usineVide, type EtatUsine } from './usine.ts';
 import { boutiqueVide, type EtatBoutique } from './boutique.ts';
 import { succesVide, type EtatSucces } from './succes.ts';
+import { reunirLesPierres } from './pierre.ts';
 
 export const VERSION_SAUVEGARDE = 7;
 export const CLE_SAUVEGARDE = 'lueur.sauvegarde';
@@ -64,6 +65,8 @@ export interface EtatSonges {
   stats: { songes: number; ombres: number; victoires: number; majeures: number; meilleurTemps: number; meilleurNiveau: number };
   parSonge: Partial<Record<SongeId, RecordSonge>>;
   choisi: SongeId;                           // dernier songe choisi dans le panneau
+  pierres: SongeId[];                        // v1.9 : songes éveillés dans la Pierre des songes, en plus du Jardin (src/jeu/pierre.ts)
+  reunies?: boolean;                         // les anciennes stèles viennent d'être réunies : Mira doit encore le dire
   /** Bâton runique : la suite de runes composée dans le grimoire (null = emplacement vide). */
   runes: (string | null)[];
   /** v1.2 : la suite gardée pour chaque bâton (« branche » sans bâton), reprise quand on le rééquipe. */
@@ -124,6 +127,16 @@ export interface OptionsAffichage {
   jauges: 'auto' | 'tout' | 'reduit';                      // les jauges de gauche
 }
 
+/** La descente en cours dans les Mines : une mine neuve à chaque départ du Bourg, figée jusqu'à la remontée. */
+export interface Descente {
+  graine: number;
+  riche: number;                      // palier aux filons abondants, le jour du départ
+  etendu: boolean;                    // la Lueur était rallumée au départ
+  bonus: number;                      // filons en plus (0.1 = +10 %)
+  boucle: number;                     // galeries inexplorées franchies au-delà du trentième étage
+  butin: Record<string, number>;      // ce qu'on a tiré de la roche depuis le départ
+}
+
 export interface Etat {
   version: number;
   graine: number;
@@ -139,7 +152,7 @@ export interface Etat {
   royaume: RoyaumeId;
   position: { x: number; y: number } | null;
   /** Mines Profondes : palier le plus profond atteint, et palier où l'on se trouve (src/data/mines.ts). */
-  mines?: { atteint: number; actuel: number };
+  mines?: { atteint: number; actuel: number; descente?: Descente };
   harmonie: Partial<Record<RoyaumeId, number>>;
   harmoniePaliers: Record<string, true>;
   souffle: number;
@@ -253,6 +266,7 @@ export function etatInitial(): Etat {
       stats: { songes: 0, ombres: 0, victoires: 0, majeures: 0, meilleurTemps: 0, meilleurNiveau: 0 },
       parSonge: {},
       choisi: 'jardin',
+      pierres: [],
     },
     serie: { jours: 0, dernierJour: null, paliers: [], record: 0 },
     offrandes: { recues: {}, parJour: {}, journal: [] },
@@ -340,6 +354,7 @@ export function chargerEtat(): Etat | null {
     const grammaire = etat.songes?.grammaire ?? 1;
     etat.songes = { ...etatInitial().songes, ...etat.songes };
     if (grammaire < 2) majGrammaire(etat.songes);
+    if (lu.songes && !lu.songes.pierres) reunirLesPierres(etat);
     etat.maison = { ...etatInitial().maison, ...etat.maison };
     etat.peche = { ...etatInitial().peche, ...etat.peche };
     etat.automates = { ...etatInitial().automates, ...etat.automates };

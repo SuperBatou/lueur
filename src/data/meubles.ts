@@ -41,10 +41,10 @@ export const MEUBLES: Meuble[] = [
   { id: 'bougies', cadre: 14, pieds: { l: 1, h: 1 }, charme: 2, lueur: '#ffd27a' },
   { id: 'ruche_jardin', cadre: 15, pieds: { l: 2, h: 1 }, charme: 2, usage: { type: 'production', ressource: 'miel', heures: 3, max: 3 } },
   { id: 'panneau_avis', cadre: 16, pieds: { l: 1, h: 1 }, charme: 1, usage: { type: 'avis' } },
-  { id: 'pierre_songes', cadre: 17, pieds: { l: 1, h: 1 }, charme: 2, lueur: '#b49cff', usage: { type: 'songes', songe: 'jardin' } },
-  { id: 'pierre_brumes', cadre: 19, pieds: { l: 1, h: 1 }, charme: 3, lueur: '#9fe0c0', usage: { type: 'songes', songe: 'brumes' } },
-  { id: 'pierre_abime', cadre: 20, pieds: { l: 1, h: 1 }, charme: 3, lueur: '#8fc8ff', usage: { type: 'songes', songe: 'abime' } },
-  { id: 'pierre_etoiles', cadre: 21, pieds: { l: 1, h: 1 }, charme: 4, lueur: '#ffd36b', usage: { type: 'songes', songe: 'etoiles' } },
+  { id: 'pierre_songes', cadre: 400, pieds: { l: 1, h: 1 }, charme: 2, lueur: '#b49cff', usage: { type: 'songes', songe: 'jardin' } },
+  { id: 'pierre_brumes', cadre: 401, pieds: { l: 1, h: 1 }, charme: 3, lueur: '#9fe0c0', usage: { type: 'songes', songe: 'brumes' } },
+  { id: 'pierre_abime', cadre: 402, pieds: { l: 1, h: 1 }, charme: 3, lueur: '#8fc8ff', usage: { type: 'songes', songe: 'abime' } },
+  { id: 'pierre_etoiles', cadre: 403, pieds: { l: 1, h: 1 }, charme: 4, lueur: '#ffd36b', usage: { type: 'songes', songe: 'etoiles' } },
   { id: 'lunette_songes', cadre: 22, pieds: { l: 1, h: 1 }, charme: 3, lueur: '#c9d8ff', usage: { type: 'ciel' } },
   { id: 'lanterne_onirique', cadre: 18, pieds: { l: 1, h: 1 }, charme: 8, lueur: '#d3b8ff' },
   // World of Solaria (v0.5)
@@ -98,8 +98,8 @@ export const MEUBLES: Meuble[] = [
   { id: 'horloge_etoilee', cadre: 109, pieds: { l: 1, h: 1 }, charme: 9, lueur: '#7d8cff', ou: 'dedans' },
   { id: 'banniere_lueur', cadre: 110, pieds: { l: 1, h: 1 }, charme: 7, lueur: '#9ff0ff' },
   { id: 'puits_corail', cadre: 111, pieds: { l: 3, h: 1 }, charme: 12, ou: 'dehors' },
-  { id: 'pierre_insomnie', cadre: 112, pieds: { l: 1, h: 1 }, charme: 4, lueur: '#9a6bff', usage: { type: 'songes', songe: 'insomnie' } },
-  { id: 'pierre_sans_fond', cadre: 112, pieds: { l: 1, h: 1 }, charme: 5, lueur: '#5fd0ff', usage: { type: 'songes', songe: 'sans_fond' } },
+  { id: 'pierre_insomnie', cadre: 404, pieds: { l: 1, h: 1 }, charme: 4, lueur: '#9a6bff', usage: { type: 'songes', songe: 'insomnie' } },
+  { id: 'pierre_sans_fond', cadre: 405, pieds: { l: 1, h: 1 }, charme: 5, lueur: '#5fd0ff', usage: { type: 'songes', songe: 'sans_fond' } },
   // Les secrets (v1.7) : cadre 300 et plus = public/assets/secrets/meubles.png (tools/secrets.py)
   { id: 'epouvantail', cadre: 300, pieds: { l: 1, h: 1 }, charme: 5, usage: { type: 'secret', verbe: 'saluer l’épouvantail' }, ou: 'dehors' },
   { id: 'theiere_bavarde', cadre: 301, pieds: { l: 1, h: 1 }, charme: 5, usage: { type: 'secret', verbe: 'écouter la théière' } },
@@ -123,14 +123,23 @@ export const MEUBLES: Meuble[] = [
   { id: 'trophee_lueur', cadre: 204, pieds: { l: 1, h: 1 }, charme: 30, lueur: '#fff0a8' },
 ];
 
-/** Texture et cadre d'un meuble : les cadres 100 et plus sont dans la planche des meubles de l'Aube, 200 et plus parmi les trophées de Gloire, 300 et plus dans celle des secrets. */
+/** Texture et cadre d'un meuble : les cadres 100 et plus sont dans la planche des meubles de l'Aube, 200 et plus parmi les trophées de Gloire, 300 et plus dans celle des secrets, 400 et plus sont les éveils de la Pierre des songes. */
 export function plancheMeuble(cadre: number): { cle: string; cadre: number } {
+  if (cadre >= 400) return { cle: 'pierre_songes', cadre: cadre - 400 };
   if (cadre >= 300) return { cle: 'secrets_meubles', cadre: cadre - 300 };
   if (cadre >= 200) return { cle: 'trophees', cadre: cadre - 200 };
   return cadre >= 100 ? { cle: 'etendu_meubles', cadre: cadre - 100 } : { cle: 'meubles', cadre };
 }
 
 export const MEUBLE: Record<string, Meuble> = Object.fromEntries(MEUBLES.map((m) => [m.id, m]));
+
+/** La Pierre des songes : la seule qu'on pose. Les pierres des autres songes s'y offrent, et elle change de forme (src/jeu/pierre.ts). */
+export const PIERRE_DES_SONGES = 'pierre_songes';
+/** Le songe qu'une pierre éveille dans la Pierre des songes (null : ce n'est pas une pierre à offrir). */
+export function songeDeLaPierre(id: string): SongeId | null {
+  const u = MEUBLE[id]?.usage;
+  return id !== PIERRE_DES_SONGES && u?.type === 'songes' ? u.songe : null;
+}
 
 /** Exemplaires d'un même meuble qui comptent pour le Charme : au-delà, il décore sans compter. */
 export const CHARME_MAX_EXEMPLAIRES = 3;
