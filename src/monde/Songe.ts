@@ -29,7 +29,7 @@ import {
 } from '../data/abysse.ts';
 
 import { VieSonge, bonusCloche, heureCloche, type EtatVie } from './vie-songe.ts';
-import { FUREUR_SANS_FOND, type ChampionId } from '../data/nuit.ts';
+import { ACHARNEMENT, FUREUR_SANS_FOND, PORTEE_SANS_FOND, gelMax, tenacite, type ChampionId } from '../data/nuit.ts';
 
 const T = 16;
 const VITESSE_BASE = 92;
@@ -37,6 +37,8 @@ const AIMANT_BASE = 40;
 const MAX_OMBRES = 230;
 /** Songe sans fond : une Ombre devient touchable quand elle est entrée de tant de px dans la vue (on la voit arriver), et ne l'est plus une fois ressortie de tant. */
 const ENTREE_VUE = 28, SORTIE_VUE = 30;
+/** Transparence d'une Ombre encore hors de portée. */
+const ALPHA_LOIN = 0.55;
 /** Hauteurs (demi-tons) des éclats ramassés d'affilée : une gamme pentatonique qui monte. */
 const GAMME_XP = [0, 2, 4, 7, 9, 12, 14, 16];
 
@@ -66,6 +68,8 @@ export interface Ennemi {
   defi?: boolean;      // fait partie du défi d'une stèle
   chasse?: boolean;    // recherché par l'événement « Avis de recherche »
   vueA?: number;       // Songe sans fond : entrée dans la vue à (ms de songe)
+  gelDepuis?: number;  // Songe sans fond : gelée sans répit depuis (ms de songe)
+  sansGel?: number;    // et ne peut plus geler avant (ms de songe)
   entree: boolean;     // touchable : toujours vrai, sauf dans le Songe sans fond tant qu'elle n'est pas entrée dans la vue
 }
 
@@ -205,7 +209,7 @@ export class Songe extends Phaser.Scene {
       direction: () => this.dir,
       ennemis: () => this.cibles(),
       blesser: (e, degats, coup) => this.blesser(e as Ennemi, degats, coup.recul ?? 0, true, coup),
-      soigner: (pv) => { if (!this.sansRepit) this.pv = Math.min(this.pvMax, this.pv + pv); },
+      soigner: (pv) => { if (!this.sansRepit) this.guerir(pv); },
       bonusDegats: (el) => this.bonusDegats(el) * this.talents.forceTir(),
       facteurDelai: () => Math.max(0.3, 1 - (this.profil.recharge + this.profil.rythme + (this.passifs.get('sablier') ?? 0) * 4 + (this.passifs.get('celerite') ?? 0) * 8) / 100) * (1 - Math.min(0.5, this.nuit.cadence)) * (this.descente ? this.bonusAb.delai : 1),
       facteurZone: () => this.facteurZone(),
@@ -257,7 +261,7 @@ export class Songe extends Phaser.Scene {
       tms: () => this.tms, joueur: () => this.joueur, pv: () => this.pv, pvMax: () => this.pvMax, niveau: () => this.niveau,
       ennemis: () => this.cibles(),
       blesser: (e, degats, coup) => this.blesser(e as Ennemi, degats, coup.recul ?? 0, true, coup),
-      soigner: (pv) => { if (!this.sansRepit) this.pv = Math.min(this.pvMax, this.pv + pv); },
+      soigner: (pv) => { if (!this.sansRepit) this.guerir(pv); },
       bonusDegats: (el) => this.bonusDegats(el), facteurZone: () => this.facteurZone(), tirs: () => this.baguette.tirs,
       attirerLumiere: () => { for (const r of this.ramassables) if (r.type === 'xp' && !r.attire) { r.attire = true; this.tweens.killTweensOf(r.img); } },
     });
@@ -338,6 +342,9 @@ export class Songe extends Phaser.Scene {
       ennemis: () => this.ennemis,
       pv: () => ({ pv: this.pv, max: this.pvMax }),
       soigner: (pv) => { this.pv = Math.min(this.pvMax, this.pv + pv); },
+      grignoter: (pv) => { if (!this.sansRepit) this.guerir(pv); },
+      dernierCoup: () => this.dernierCoup,
+      profondeur: () => this.prof?.p ?? 0,
       changerPvMax: (ecart) => { this.pvMax = Math.max(10, this.pvMax + ecart); this.pv = Math.max(1, Math.min(this.pvMax, this.pv + Math.max(0, ecart))); },
       donnerEgide: () => {
         this.profil.egide = true;
@@ -569,7 +576,7 @@ export class Songe extends Phaser.Scene {
     if (this.fini) return;
 
     if (this.breche && !this.descendu && Math.hypot(this.joueur.x - this.breche.x, this.joueur.y - this.breche.y) < 14) { this.descendre(); return; }
-    if (this.profil.regen > 0 && this.pv < this.pvMax && !this.sansRepit) this.pv = Math.min(this.pvMax, this.pv + this.profil.regen * dt / 1000);
+    if (this.profil.regen > 0 && this.pv < this.pvMax && !this.sansRepit) this.guerir(this.profil.regen * dt / 1000);
     if (this.egideImg) this.egideImg.setPosition(this.joueur.x, this.joueur.y - 4).setVisible(this.egide > 0 && this.tms >= this.egide);
     this.intactMax = Math.max(this.intactMax, (this.tms - this.dernierCoup) / 1000);
     this.sortsMax = Math.max(this.sortsMax, this.baguette.suite.filter((id) => runeDe(id)?.type === 'sort').length);
@@ -683,7 +690,7 @@ export class Songe extends Phaser.Scene {
       tir: this.tms + (def.tireur ? def.tireur.toutes * (0.5 + Math.random()) : 0),
       entree: !this.prof || this.dansLaVue(p.x, p.y, ENTREE_VUE),
     };
-    if (!p.cache) {
+    if (p.cache) { if (!e.entree) s.setAlpha(ALPHA_LOIN); } else {
       s.setAlpha(0);
       this.tweens.add({ targets: s, alpha: 1, duration: 380 });
       this.fumee.explode(def.boss ? 30 : 8, p.x, p.y - 6);
@@ -758,7 +765,7 @@ export class Songe extends Phaser.Scene {
   /** Le gardien d'une profondeur tombe : la salle se calme et la brèche s'ouvre là où il était. */
   private gardienVaincu(x: number, y: number) {
     this.descente!.gardiens++;
-    this.vie.terminer();
+    this.vie.apaiser();
     this.charge = null;
     this.bruit('gardien');
     this.cameras.main.flash(500, 255, 240, 200);
@@ -807,23 +814,48 @@ export class Songe extends Phaser.Scene {
   private majVisibles() {
     if (!this.prof) return;
     for (const e of this.ennemis) {
-      e.entree = this.dansLaVue(e.s.x, e.s.y - 6, e.entree ? -SORTIE_VUE : ENTREE_VUE);
+      const avant = e.entree, large = avant ? SORTIE_VUE : 0;
+      e.entree = this.dansLaVue(e.s.x, e.s.y - 6, avant ? -SORTIE_VUE : ENTREE_VUE)
+        && Math.abs(e.s.x - this.joueur.x) < PORTEE_SANS_FOND.x + large && Math.abs(e.s.y - this.joueur.y) < PORTEE_SANS_FOND.y + large;
+      // Hors de portée, une Ombre reste pâle : on voit d'un coup d'œil ce que les sorts peuvent toucher.
+      if (avant !== e.entree) e.s.setAlpha(e.entree ? 1 : ALPHA_LOIN);
       if (e.entree) e.vueA ??= this.tms;
     }
     this.visibles = this.ennemis.filter((e) => e.entree);
   }
 
+  /** La Fureur du Songe sans fond ; 0 dans les autres Songes. */
+  private get fureurSansFond() { return this.prof ? this.vie.fureur : 0; }
+
+  /** Rend des PV au lapin : dans le Songe sans fond, la Fureur use les soins. */
+  private guerir(pv: number) {
+    this.pv = Math.min(this.pvMax, this.pv + pv / (1 + ACHARNEMENT.soin * this.fureurSansFond));
+  }
+
+  /** Songe sans fond : une Ombre gelée trop longtemps se libère, puis résiste un moment au gel. */
+  private degeler(e: Ennemi) {
+    const t = this.tms;
+    if ((e.gel ?? 0) <= t) { e.gelDepuis = undefined; return; }
+    if (t < (e.sansGel ?? 0)) { e.gel = t; return; }
+    e.gelDepuis ??= t;
+    if (t - e.gelDepuis < gelMax(this.fureurSansFond)) return;
+    e.gel = t; e.gelDepuis = undefined;
+    e.sansGel = t + Math.min(ACHARNEMENT.repitMax, ACHARNEMENT.repit * this.fureurSansFond);
+  }
+
   private deplacerEnnemis(dt: number) {
     const jx = this.joueur.x, jy = this.joueur.y;
+    const elan = 1 + Math.min(ACHARNEMENT.vitesseMax, ACHARNEMENT.vitesse * this.fureurSansFond);
     const grille = new Map<number, Ennemi[]>();
     const cle = (x: number, y: number) => (Math.floor(x / 14) + 5000) * 100000 + Math.floor(y / 14) + 5000;
     for (const e of this.ennemis) {
       const dx = jx - e.s.x, dy = jy - e.s.y;
       const d = Math.hypot(dx, dy) || 1;
+      if (this.prof && e.gel) this.degeler(e);
       if (e === this.boss && this.charge) {
         if (this.charge.phase === 'fonce') { e.s.x += this.charge.vx * dt / 1000; e.s.y += this.charge.vy * dt / 1000; }
       } else if (!e.voleur) {
-        const v = (e.gel ?? 0) > this.tms ? 0 : e.vitesse * (e.lent > this.tms ? 0.55 : 1) * dt / 1000;
+        const v = (e.gel ?? 0) > this.tms ? 0 : e.vitesse * elan * (e.lent > this.tms ? 0.55 : 1) * dt / 1000;
         const c = Math.cos(e.biais), s = Math.sin(e.biais);
         const ux = dx / d, uy = dy / d;
         e.s.x += (ux * c - uy * s) * v;
@@ -974,6 +1006,7 @@ export class Songe extends Phaser.Scene {
     if (duLapin) this.talents.frappe(e, degats, coup);
     e.flash = this.tms + 90;
     e.s.setTint(critique ? 0xffe08a : coup?.brulure ? 0xffb070 : 0xff9a9a);
+    recul *= 1 - tenacite(this.fureurSansFond);
     if (recul && !e.def.boss && !e.def.majeure && !e.voleur) {
       const dx = e.s.x - this.joueur.x, dy = e.s.y - this.joueur.y;
       const d = Math.hypot(dx, dy) || 1;
