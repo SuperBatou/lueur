@@ -28,6 +28,7 @@ function aller(royaume: RoyaumeId) {
   monde.events.once('create', () => {
     const q = monde.positionsPnj.get(guides.find((p) => p.royaume === royaume)!.id);
     if (q) monde.joueur.setPosition(q.x + 2, q.y + 30);
+    ctx.jeu.bus.emit('change');
   });
   monde.scene.start('Monde', { depuis: null });
 }
