@@ -132,7 +132,18 @@ export const FUREUR = { debut: 45, toutes: 4000, vite: 6, lent: 13, pv: 1.12, de
  *  ou sous `pvFoule` avec plus de `trop` Ombres, elle retombe de `baisse`.
  *  `parProfondeur` : points rendus pour chaque profondeur sautée (elle durcit déjà les Ombres).
  *  `densiteMax` : Ombres en plus, au plus (l'écran reste lisible) ; `gardien` : part de la Fureur qui durcit un gardien. */
-export const FUREUR_SANS_FOND = { debut: 8, vite: 0.7, lent: 6, calme: 90, trop: 130, pvBas: 0.4, pvFoule: 0.7, baisse: 3, densiteMax: 0.3, gardien: 0.5, parProfondeur: 1 };
+export const FUREUR_SANS_FOND = { debut: 8, vite: 0.7, lent: 6, calme: 90, trop: 130, pvBas: 0.4, pvFoule: 0.7, baisse: 3, densiteMax: 0.3, gardien: 0.5, parProfondeur: 1,
+  /** Un lapin que rien n'a touché depuis `intact` secondes fait aussi monter la Fureur, d'un point à la fois,
+   *  tant que les Ombres tiennent moins de `intactVite` secondes et sans dépasser `intactPlus` + la profondeur. Et la Fureur ne retombe à cause des PV que si le lapin prend encore des coups. */
+  intact: 15, intactVite: 2.5, intactPlus: 3 };
+/** Songe sans fond : la portée ne dépend pas du zoom choisi. Demi-largeur et demi-hauteur, en pixels du jeu, autour du lapin. */
+export const PORTEE_SANS_FOND = { x: 330, y: 190 };
+/** L'acharnement : ce que la Fureur du Songe sans fond donne aux Ombres pour qu'elles atteignent enfin le lapin.
+ *  `tenace` : part du recul et du gel perdue par point (au plus `tenaceMax`) ; `gel` : gel le plus long d'affilée, en ms, puis `repit` ms par point sans pouvoir geler ;
+ *  `vitesse` : par point, au plus `vitesseMax` ; `soin` : les soins du lapin sont divisés par 1 + `soin` × Fureur. */
+export const ACHARNEMENT = { tenace: 0.03, tenaceMax: 0.85, gel: 2000, gelMin: 300, repit: 120, repitMax: 3500, vitesse: 0.015, vitesseMax: 0.6, soin: 0.04 };
+export const tenacite = (fureur: number) => Math.min(ACHARNEMENT.tenaceMax, ACHARNEMENT.tenace * fureur);
+export const gelMax = (fureur: number) => Math.max(ACHARNEMENT.gelMin, ACHARNEMENT.gel * (1 - tenacite(fureur)));
 
 // ─── Les événements ──────────────────────────────────────────────────────
 export type EvenementId = 'voleur' | 'etoiles' | 'ruee' | 'veilleuse' | 'eclipse' | 'chasse' | 'marchand';

@@ -29,6 +29,11 @@ export interface HoteVie {
   ennemis(): Ennemi[];
   pv(): { pv: number; max: number };
   soigner(pv: number): void;
+  /** Un soin gagné en combattant : « Sans répit » le bloque, la Fureur l'use. */
+  grignoter(pv: number): void;
+  /** Heure (tms) du dernier coup reçu. */
+  dernierCoup(): number;
+  profondeur(): number;
   /** Change les PV maximum (et soigne d'autant quand ils montent). */
   changerPvMax(ecart: number): void;
   donnerEgide(): void;
@@ -104,6 +109,7 @@ export class VieSonge {
   private fleches: Phaser.GameObjects.Graphics;
   private ombre: Phaser.GameObjects.Image | null = null;
   private finie = false;
+  private calme = false;
 
   constructor(private h: HoteVie, repris?: EtatVie) {
     if (repris) {
@@ -123,9 +129,19 @@ export class VieSonge {
   etat(): EtatVie { return { objets: [...this.objets], lunes: this.lunes, payes: this.payes, acquis: { ...this.acquis }, regle: { ...this.regle }, compteur: this.compteur, fureur: this.fureur }; }
   nb(id: ObjetNuitId) { return this.objets.get(id) ?? 0; }
 
-  /** Le songe est gagné, ou le gardien vaincu : plus de dangers ni d'événements. */
+  /** Le gardien est vaincu : plus d'événements ni de champions, mais les coffres et les lieux attendent encore le lapin. */
+  apaiser() {
+    this.calme = true;
+    this.clore();
+  }
+
+  /** Le songe est gagné : tout s'arrête. */
   terminer() {
     this.finie = true;
+    this.clore();
+  }
+
+  private clore() {
     this.dangers = [];
     this.finirEvenement(false, true);
     this.defi = null;
@@ -139,7 +155,7 @@ export class VieSonge {
 
   /** Durée de vie moyenne des Ombres = celles qui vivent ÷ celles qui naissent par seconde. */
   private majFureur(t: number) {
-    if (t < this.prochaineFureur) return;
+    if (this.calme || t < this.prochaineFureur) return;
     this.prochaineFureur = t + FUREUR.toutes;
     const ombres = this.h.ennemis();
     if (ombres.some((e) => e.def.boss)) return;
@@ -158,8 +174,11 @@ export class VieSonge {
     const f = FUREUR_SANS_FOND, { n, ms } = this.tenue, { pv, max } = this.h.pv();
     this.tenue = { n: 0, ms: 0 };
     const tient = n ? ms / n / 1000 : Infinity;
-    if (pv < max * (foule > f.trop ? f.pvFoule : f.pvBas) || (n >= 5 && tient > f.lent)) this.fureur = Math.max(0, this.fureur - f.baisse);
-    else if (n >= 5 && tient < f.vite && foule <= f.calme) this.monterFureur(Math.round(Math.min(5, f.vite / Math.max(f.vite / 5, tient))));
+    const intact = this.h.tms() - this.h.dernierCoup() > f.intact * 1000;
+    const mal = pv < max * (foule > f.trop ? f.pvFoule : f.pvBas);
+    if ((mal && !intact) || (n >= 5 && tient > f.lent)) this.fureur = Math.max(0, this.fureur - f.baisse);
+    else if (n >= 5 && !mal && tient < f.vite && foule <= f.calme) this.monterFureur(Math.round(Math.min(5, f.vite / Math.max(f.vite / 5, tient))));
+    else if (n >= 5 && !mal && intact && tient < f.intactVite && foule <= f.trop && this.fureur < f.intactPlus + this.h.profondeur()) this.monterFureur(1);
   }
 
   private monterFureur(points: number) {
@@ -282,6 +301,7 @@ export class VieSonge {
   private refus(l: LieuPose): string | null {
     if (l.id === 'coffre') return this.lunes >= this.prix() ? null : `${this.prix()} lunes`;
     if (l.id === 'cloche') return this.h.peutAppelerBoss() ? null : 'La cloche dort encore';
+    if (this.calme && (l.id === 'defi' || l.id === 'veilleuse')) return 'La salle est calme';
     if (l.id === 'defi') return this.defi ? 'Un défi est en cours' : null;
     if (l.id === 'fontaine') { const p = this.h.pv(); return p.pv < p.max ? null : 'Tu es en pleine forme'; }
     return null;
@@ -582,7 +602,7 @@ export class VieSonge {
     e.pvMax = e.pv = Math.round(e.pv * (1 + this.regle.ombrePv) * FUREUR.pv ** fureur);
     e.degats *= (1 + this.regle.ombreDegats) * (1 + FUREUR.degats * this.fureur);
     const t = this.h.tms();
-    if (!this.finie && !e.def.boss && !e.def.majeure && t >= this.prochainChampion) {
+    if (!this.finie && !this.calme && !e.def.boss && !e.def.majeure && t >= this.prochainChampion) {
       this.prochainChampion = t + 18_000 + Math.random() * 10_000;
       this.sacrer(e);
     }
@@ -629,7 +649,7 @@ export class VieSonge {
       jouerFx(h.scene, 'anneau', j.x, j.y - 4, { teinte: 'lumiere', taille: 330, ajout: true, important: true });
       this.onde(j.x, j.y, 165, 26, 20);
     }
-    if (this.nb('coeur_glouton') && this.compteur % 15 === 0) h.soigner(2 * this.nb('coeur_glouton'));
+    if (this.nb('coeur_glouton') && this.compteur % 15 === 0) h.grignoter(2 * this.nb('coeur_glouton'));
   }
 
   /** Une lune ramassée. */
@@ -692,7 +712,7 @@ export class VieSonge {
     const ev = this.evenement;
     if (!ev) {
       const boss = this.h.ennemis().some((e) => e.def.boss);
-      if (t >= this.prochainEvenement && !boss) this.lancer();
+      if (t >= this.prochainEvenement && !boss && !this.calme) this.lancer();
       return;
     }
     if (t >= ev.fin) { this.finirEvenement(ev.id === 'etoiles' || ev.id === 'eclipse'); return; }
