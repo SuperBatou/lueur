@@ -8,6 +8,7 @@ import { QUETES_PRINCIPALES } from '../data/quetes.ts';
 import { usineVide, type EtatUsine } from './usine.ts';
 import { boutiqueVide, type EtatBoutique } from './boutique.ts';
 import { succesVide, type EtatSucces } from './succes.ts';
+import { activitesVides, type MemoireActivites } from '../data/activites.ts';
 import { reunirLesPierres } from './pierre.ts';
 
 export const VERSION_SAUVEGARDE = 7;
@@ -42,7 +43,7 @@ export const NIVEAUX_ZOOM = [
 ];
 
 /** Quête secondaire : « active » une fois acceptée, « rendue » une fois la récompense reçue. `progres` sert aux objectifs à compteur. */
-export interface EtatSecondaire { etat: 'active' | 'rendue'; progres: number; /** Compteurs de la ville : valeur au moment d'accepter. */ depart?: number }
+export interface EtatSecondaire { etat: 'active' | 'rendue'; progres: number; /** Quêtes qui reviennent : combien de fois on les a rendues. */ fois?: number; /** Compteurs de la ville : valeur au moment d'accepter. */ depart?: number }
 
 /** Port-Fanal (v1.6) : ce qui n'est ni les Ateliers ni la Boutique. */
 export interface EtatVille {
@@ -213,6 +214,8 @@ export interface Etat {
   ville: EtatVille;
   /** Succès, défis et Gloire (v1.7). */
   succes: EtatSucces;
+  /** Les activités des îles : records, améliorations, troupe (src/data/activites.ts). */
+  activites: MemoireActivites;
 }
 
 export function etatInitial(): Etat {
@@ -288,6 +291,7 @@ export function etatInitial(): Etat {
     boutique: boutiqueVide(),
     ville: villeVide(),
     succes: succesVide(),
+    activites: activitesVides(),
   };
 }
 
@@ -363,6 +367,7 @@ export function chargerEtat(): Etat | null {
     etat.usine = { ...usineVide(), ...etat.usine };
     etat.boutique = { ...boutiqueVide(), ...etat.boutique, stats: { ...boutiqueVide().stats, ...etat.boutique?.stats } };
     etat.succes = { ...succesVide(), ...etat.succes };
+    etat.activites = { ...activitesVides(), ...etat.activites };
     const v = villeVide();
     etat.ville = { ...v, ...etat.ville, bazar: { ...v.bazar, ...etat.ville?.bazar }, courrier: { ...v.courrier, ...etat.ville?.courrier } };
     return etat;

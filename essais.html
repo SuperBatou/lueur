@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Lueur, les cinq îles à essayer</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <script>
+    // Le vrai jeu, avec une partie d'essai : toutes ses clés sont préfixées, la vraie sauvegarde n'est jamais lue ni écrite.
+    (() => {
+      const P = 'essai:';
+      let v = null, m = new Map();
+      try { v = window.localStorage; v.setItem(P + 'test', '1'); v.removeItem(P + 'test'); } catch (e) { v = null; } // cadre isolé : une mémoire de passage
+      const essai = {
+        getItem: (k) => (v ? v.getItem(P + k) : m.get(k) ?? null),
+        setItem: (k, x) => { if (v) v.setItem(P + k, String(x)); else m.set(k, String(x)); },
+        removeItem: (k) => { if (v) v.removeItem(P + k); else m.delete(k); },
+      };
+      Object.defineProperty(window, 'localStorage', { value: essai });
+      const iles = ['bourg', 'cerisiers', 'brumes', 'mines', 'givre', 'rivage', 'astral'];
+      if (!essai.getItem('lueur.sauvegarde')) essai.setItem('lueur.sauvegarde', JSON.stringify({
+        version: 7, principale: 20, royaumesOuverts: iles, royaumesVisites: iles, royaume: 'cerisiers',
+        inventaire: { hache_fer: 1, pioche_fer: 1, faucille_cuivre: 1, canne_bois: 1 },
+      }));
+    })();
+  </script>
+</head>
+<body>
+  <div id="jeu"></div>
+  <div id="ui">
+    <div id="hud-gauche" class="hud"></div>
+    <div id="hud-droite" class="hud"></div>
+    <div id="invite"></div>
+    <div id="toasts"></div>
+    <nav id="menu"></nav>
+    <div id="panneau" class="cache"></div>
+    <div id="dialogue" class="cache"></div>
+    <div id="fondu"></div>
+    <div id="accueil">
+      <canvas aria-hidden="true"></canvas>
+      <div class="titre">
+        <h1>Lueur</h1>
+        <p>Les royaumes à rallumer</p>
+        <button disabled>Chargement…</button>
+        <small class="partie"></small>
+        <small class="astuce-mobile"></small>
+      </div>
+      <ul class="promesses"></ul>
+      <div class="royaume"><b></b><span></span></div>
+    </div>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+  <script type="module" src="/src/essais/main.ts"></script>
+</body>
+</html>

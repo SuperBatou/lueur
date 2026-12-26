@@ -62,3 +62,6 @@
 
 ## Succès et trophées (v1.7)
 Les cinq trophées (`public/assets/succes/trophees.png` et `trophees_icones.png`) sont dessinés pixel par pixel pour Lueur par `tools/trophees.py`, sans pack d’assets.
+
+## Habitants des activités (v1.10)
+`public/assets/habitants/` : Tilda et Malo sont repeints depuis Zoé et Charlie, Maître Coassin et Brumaille depuis la grenouille et le fantôme Sprout Lands (mêmes licences que leurs sources). Sélène est dessinée au pixel dans `tools/habitants.py`.

@@ -116,7 +116,7 @@ export class Succes {
       case 'etapes_ville': return j.etapesFaitesVille();
       case 'contributions': return e.stats.contributions;
       case 'eclats': return c.eclat ?? 0;
-      case 'secondaires': return Object.values(e.secondaires).filter((q) => q.etat === 'rendue').length;
+      case 'secondaires': return Object.values(e.secondaires).filter((q) => q.etat === 'rendue' || q.fois).length;
       case 'quetes_jour': return c.quetes_jour ?? 0;
       case 'flamme': return e.serie.record;
       case 'charme': return j.charme();
