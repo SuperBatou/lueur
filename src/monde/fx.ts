@@ -29,7 +29,11 @@ const FX: Record<FxId, DefFx> = {
 };
 
 /** Au-delà, les FX de moindre importance (impacts) ne naissent plus : la nuit reste fluide. */
-const MAX_FX = 140;
+const MAX_FX = 90;
+/** Les grands effets (explosions, ondes) ont leur propre plafond ; ceux qui restent (boucle, garder) naissent toujours. */
+const MAX_FX_IMPORTANTS = 120;
+/** Plus il y a d'effets à l'écran, plus chacun est transparent : superposés, ils ne font plus une tache blanche. */
+export const transparence = () => 1 - 0.6 * Math.min(1, actifs / MAX_FX);
 let actifs = 0;
 
 export function chargerFx(load: Phaser.Loader.LoaderPlugin, base: string) {
@@ -75,13 +79,13 @@ export interface OptionsFx {
   important?: boolean;
 }
 
-/** Joue un FX à (x, y). Renvoie null s'il y en a déjà trop (sauf s'il est important). */
+/** Joue un FX à (x, y). Renvoie null s'il y en a déjà trop (les importants ont plus de place). */
 export function jouerFx(scene: Phaser.Scene, id: FxId, x: number, y: number, o: OptionsFx = {}): Phaser.GameObjects.Sprite | null {
-  if (!o.important && actifs >= MAX_FX) return null;
+  if (o.important ? !o.boucle && !o.garder && actifs >= MAX_FX_IMPORTANTS : actifs >= MAX_FX) return null;
   const d = FX[id];
   const s = scene.add.sprite(x, y, `fx_${id}`);
   const k = (o.taille ?? d.l) / d.l;
-  s.setScale(k).setDepth(o.profondeur ?? 70500).setAlpha(o.alpha ?? 1);
+  s.setScale(k).setDepth(o.profondeur ?? 70500).setAlpha((o.alpha ?? 1) * (o.boucle || o.garder ? 1 : transparence()));
   if (o.angle !== undefined) s.setRotation(o.angle);
   if (o.ajout) s.setBlendMode(Phaser.BlendModes.ADD);
   actifs++;

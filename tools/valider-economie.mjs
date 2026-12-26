@@ -38,6 +38,7 @@ import { CONTRATS, DEFIS_SEMAINE, DEFIS_PAR_SEMAINE, NB_PALIERS_SUCCES, RANGS_GL
 import { Jeu } from '../src/jeu/jeu.ts';
 import { executer, planRecette } from '../src/jeu/fabrication.ts';
 import { etatInitial } from '../src/jeu/etat.ts';
+import { SAUT, arriveeBreche, echosDescente } from '../src/data/abysse.ts';
 import { TALENTS } from '../src/data/talents.ts';
 
 import { SECRETS, PRIX_FINAL, HABITS_BONHOMME } from '../src/data/secrets.ts';
@@ -771,6 +772,17 @@ for (const q of QUETES_SECONDAIRES) if (!secondaires.has(q.id)) err(`quête seco
     if (!plan.ok) { err(`recette ${r.id} : les matières annoncées par le carnet ne suffisent pas (${JSON.stringify(plan.manques)})`); continue; }
     const voulu = plan.etapes.reduce((n, e) => n + e.fois, 0);
     if (executer(j, plan) !== voulu || j.a(r.produit) < r.quantite) err(`recette ${r.id} : la fabrication en chaîne ne va pas au bout`);
+  }
+}
+
+// ── La brèche du Songe sans fond : elle descend toujours, et la puissance ne fait jamais descendre moins loin ──
+for (let p = 1; p <= 60; p++) {
+  let avant = 0;
+  for (let f = 0; f <= 80; f++) {
+    const a = arriveeBreche(p, f);
+    if (a <= p || a > p + SAUT.max || a < avant) err(`Songe sans fond : la brèche de la profondeur ${p} mène à ${a} avec ${f} de Fureur (avant : ${avant})`);
+    if (a > p + 1 && echosDescente(p, a) <= echosDescente(p, p + 1)) err(`Songe sans fond : sauter de ${p} à ${a} ne rapporte pas plus d'Échos`);
+    avant = a;
   }
 }
 

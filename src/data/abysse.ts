@@ -28,10 +28,10 @@ export const ALTERATIONS: Alteration[] = [
   { id: 'boucliers', nom: 'Boucliers de nuit', desc: 'Chaque Ombre arrive avec 2 boucliers de plus : il faut des zones pour les briser.', bonus: 20 },
   { id: 'nuee', nom: 'Nuée', desc: '60 % d’Ombres en plus, un peu moins solides.', bonus: 20 },
   { id: 'colosses', nom: 'Colosses', desc: 'Ombres deux fois plus solides, mais un tiers de moins.', bonus: 20 },
-  { id: 'fureur', nom: 'Fureur', desc: 'Les Ombres frappent 40 % plus fort.', bonus: 20 },
+  { id: 'fureur', nom: 'Rage', desc: 'Les Ombres frappent 40 % plus fort.', bonus: 20 },
   { id: 'prisme_noir', nom: 'Prisme noir', desc: 'Toutes les Ombres résistent à un élément.', bonus: 15 },
   { id: 'mana_tari', nom: 'Mana tari', desc: 'Ton bâton regagne son mana 35 % moins vite.', bonus: 15 },
-  { id: 'sans_repit', nom: 'Sans répit', desc: 'Aucun cœur ne tombe, aucune régénération.', bonus: 15 },
+  { id: 'sans_repit', nom: 'Sans répit', desc: 'Aucun cœur ne tombe, aucune régénération, et les sorts ne soignent plus.', bonus: 15 },
   { id: 'eclats_noirs', nom: 'Éclats noirs', desc: 'Une Ombre sur cinq lance des éclats.', bonus: 20 },
   { id: 'scission', nom: 'Scission', desc: 'Les Ombres ordinaires se scindent en deux en se dissipant.', bonus: 20 },
   { id: 'majeures', nom: 'Nuit des majeures', desc: 'Deux fois plus d’Ombres majeures.', bonus: 15 },
@@ -111,6 +111,29 @@ export function genererProfondeur(p: number, graine: number): Profondeur {
 /** Échos d'une profondeur franchie, avant les multiplicateurs (améliorations, Lucidité). */
 export function echosProfondeur(p: number, bonusPct = 0) {
   return Math.round(4 * Math.pow(1.17, p - 1) * (1 + bonusPct / 100));
+}
+
+// ─── Le grand saut : une brèche plonge d'autant plus loin que le lapin est fort ───
+/** La Fureur mesure sa puissance (PV des Ombres ×1,12 par point, contre ×1,16 par profondeur) : à `parPoint` profondeur par point,
+ *  on arrive un peu avant l'endroit où les Ombres lui tiennent tête. `max` : profondeurs d'un coup, au plus. */
+export const SAUT = { parPoint: 0.25, max: 10 };
+/** Où mène la brèche : une profondeur plus bas, ou bien plus. Un grand saut s'arrête sur le dernier gardien à portée. */
+export function arriveeBreche(p: number, fureur: number) {
+  const loin = p + Math.min(SAUT.max, 1 + Math.floor(fureur * SAUT.parPoint));
+  const gardien = Math.floor(loin / PALIER_GARDIEN) * PALIER_GARDIEN;
+  return gardien > p ? gardien : loin;
+}
+/** Échos gagnés en allant de `p` à `arrivee` : toutes les profondeurs traversées comptent en entier. */
+export function echosDescente(p: number, arrivee: number, bonusPct = 0) {
+  let n = 0;
+  for (let k = p; k < arrivee; k++) n += echosProfondeur(k, bonusPct);
+  return n;
+}
+/** Le butin des profondeurs sautées (celle qu'on quitte a déjà donné le sien). */
+export function butinSaute(p: number, arrivee: number): Record<string, number> {
+  let n = 0;
+  for (let k = p + 1; k < arrivee; k++) n += 2 + Math.floor(k / 10);
+  return n ? { larme_ombre: n, eclat_runique: n, poussiere_songe: 10 * n } : {};
 }
 
 // ─── Le Puits des échos : améliorations sans plafond ─────────────────────

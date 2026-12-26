@@ -6,7 +6,7 @@ import {
   COULEUR_ELEMENT, DUREE_MARQUE, ELEMENTS_PRISME, MODS_VIDES, RUNE, fusionner, lireTir, passifsDe, reactionEntre, runeDe,
   type EffetPassif, type Element, type Mods, type Noeud, type Reaction, type SortRunique, type StatsBaton,
 } from '../data/runes.ts';
-import { StatutsFx, imageFx, jouerFx, type FxId } from './fx.ts';
+import { StatutsFx, imageFx, jouerFx, transparence, type FxId } from './fx.ts';
 import { BOUM_ELEMENT, IMPACT_ELEMENT, bruitageTir, type IdBruitage } from '../son/sfx.ts';
 
 export interface CibleRune {
@@ -109,6 +109,8 @@ interface Zone {
 interface Porteur { noeud: Noeud | null; charges: number; profondeur: number }
 
 const MAX_EFFETS = 420;
+/** Éclairs, ronces et noms de réactions dessinés à la fois : au-delà, le coup porte mais ne se dessine pas. */
+const MAX_TRAITS = 14, MAX_ETIQUETTES = 8;
 
 /** Cœur des projectiles selon l'élément : une image de planche de FX. */
 const COEUR: Record<Element, [FxId, number]> = {
@@ -139,6 +141,8 @@ export class Baguette {
   /** Réactions déclenchées pendant la nuit, par réaction (pour le bilan et les quêtes). */
   reactions: Record<string, number> = {};
   private pastilles = new Map<CibleRune, Phaser.GameObjects.Arc>();
+  private traits = 0;
+  private etiquettes = 0;
   /** Flammes sur les Ombres qui brûlent, éclairs sur celles dont l'armure est brisée. */
   private flammes: StatutsFx;
   private auras: StatutsFx;
@@ -415,11 +419,11 @@ export class Baguette {
         break;
       case 'surcharge': {
         const rayon = 46 * Math.sqrt(force) * this.h.facteurZone();
-        const eclat = this.h.scene.add.image(x, y, 'halo_doux').setTint(r.couleur).setDisplaySize(rayon * 2.4, rayon * 2.4)
-          .setBlendMode(Phaser.BlendModes.ADD).setDepth(y + 5);
-        eclat.setAlpha(0.6);
-        this.h.scene.tweens.add({ targets: eclat, alpha: 0, scale: eclat.scale * 1.3, duration: 260, onComplete: () => eclat.destroy() });
-        jouerFx(this.h.scene, 'explosion', x, y, { teinte: 'braise', taille: rayon * 2.3, ajout: true, important: true, profondeur: 72000 });
+        if (jouerFx(this.h.scene, 'explosion', x, y, { teinte: 'braise', taille: rayon * 2.3, ajout: true, important: true, profondeur: 72000 })) {
+          const eclat = this.h.scene.add.image(x, y, 'halo_doux').setTint(r.couleur).setDisplaySize(rayon * 2.4, rayon * 2.4)
+            .setBlendMode(Phaser.BlendModes.ADD).setDepth(y + 5).setAlpha(0.6 * transparence());
+          this.h.scene.tweens.add({ targets: eclat, alpha: 0, scale: eclat.scale * 1.3, duration: 260, onComplete: () => eclat.destroy() });
+        }
         jouerFx(this.h.scene, 'foudre', x, y, { taille: rayon * 1.2, ajout: true, important: true, profondeur: 72001 });
         for (const o of [e, ...autour(rayon, 99)]) if (!o.mort) this.h.blesser(o, degats * 0.7 * force, { element: 'braise', zone: true, recul: 6 });
         break;
@@ -444,28 +448,38 @@ export class Baguette {
         break;
       case 'ronces': {
         const cibles = autour(95, 3 * force);
-        const g = this.h.scene.add.graphics().setDepth(y + 6);
-        g.lineStyle(2, r.couleur, 0.9);
+        const g = this.tracer(y + 6, 220)?.lineStyle(2, r.couleur, 0.9);
         for (const o of cibles) {
-          g.lineBetween(x, y, o.s.x, o.s.y - 6);
+          g?.lineBetween(x, y, o.s.x, o.s.y - 6);
           jouerFx(this.h.scene, 'griffes', o.s.x, o.s.y - 8, { teinte: 'nature', taille: 40, ajout: true, important: true });
           this.h.blesser(o, degats * 0.6 * force, { element: 'nature', recul: 2 });
         }
-        this.h.scene.tweens.add({ targets: g, alpha: 0, duration: 220, onComplete: () => g.destroy() });
         break;
       }
     }
     this.etiquette(r.nom, x, y - 14, r.couleur);
   }
 
+  /** Un dessin d'éclair qui s'efface tout seul, ou null s'il y en a déjà trop à l'écran. */
+  private tracer(profondeur: number, duree: number): Phaser.GameObjects.Graphics | null {
+    if (this.traits >= MAX_TRAITS) return null;
+    this.traits++;
+    const g = this.h.scene.add.graphics().setDepth(profondeur);
+    g.once(Phaser.GameObjects.Events.DESTROY, () => { this.traits--; });
+    this.h.scene.tweens.add({ targets: g, alpha: 0, duration: duree, onComplete: () => g.destroy() });
+    return g;
+  }
+
   private etiquette(texte: string, x: number, y: number, couleur: number) {
+    if (this.etiquettes >= MAX_ETIQUETTES) return;
+    this.etiquettes++;
     const sc = this.h.scene;
     const txt = sc.add.text(x, y, texte, {
       fontFamily: 'monospace', fontSize: '9px', fontStyle: 'bold', color: '#' + couleur.toString(16).padStart(6, '0'), stroke: '#1b1630', strokeThickness: 3,
     }).setOrigin(0.5, 1).setDepth(100000).setResolution(4);
     // Lisible un instant, puis s'efface en montant.
     sc.tweens.add({ targets: txt, y: y - 6, duration: 380, ease: 'Cubic.easeOut' });
-    sc.tweens.add({ targets: txt, y: y - 14, alpha: 0, delay: 380, duration: 520, ease: 'Cubic.easeIn', onComplete: () => txt.destroy() });
+    sc.tweens.add({ targets: txt, y: y - 14, alpha: 0, delay: 380, duration: 520, ease: 'Cubic.easeIn', onComplete: () => { txt.destroy(); this.etiquettes--; } });
   }
 
   /** Petite pastille de couleur au-dessus d'une Ombre marquée. */
@@ -720,11 +734,13 @@ export class Baguette {
 
   private explosion(x: number, y: number, rayon: number, degats: number, element: Element, m: Mods, s: SortRunique, fx: FxId = 'explosion', porteur?: Porteur) {
     const sc = this.h.scene;
-    const eclat = sc.add.image(x, y, 'halo_doux').setTint(COULEUR_ELEMENT[element]).setDisplaySize(rayon * 2.6, rayon * 2.6)
-      .setBlendMode(Phaser.BlendModes.ADD).setDepth(65000).setAlpha(0.55);
-    jouerFx(sc, fx, x, y, { teinte: element, taille: rayon * (fx === 'nova' ? 2.6 : 2.3), ajout: true, important: true, profondeur: 71000 });
+    const boum = jouerFx(sc, fx, x, y, { teinte: element, taille: rayon * (fx === 'nova' ? 2.6 : 2.3), ajout: true, important: true, profondeur: 71000 });
     this.h.bruit?.(BOUM_ELEMENT[element], x, y);
-    sc.tweens.add({ targets: eclat, alpha: 0, scale: eclat.scale * 1.2, duration: 320, onComplete: () => eclat.destroy() });
+    if (boum) {
+      const eclat = sc.add.image(x, y, 'halo_doux').setTint(COULEUR_ELEMENT[element]).setDisplaySize(rayon * 2.6, rayon * 2.6)
+        .setBlendMode(Phaser.BlendModes.ADD).setDepth(65000).setAlpha(0.55 * transparence());
+      sc.tweens.add({ targets: eclat, alpha: 0, scale: eclat.scale * 1.2, duration: 320, onComplete: () => eclat.destroy() });
+    }
     for (const e of [...this.h.ennemis()]) {
       if (!e.mort && Math.hypot(e.s.x - x, e.s.y - y) < rayon + e.rayon) this.toucher(e, degats, element, m, s, true, porteur);
     }
@@ -793,23 +809,22 @@ export class Baguette {
     const touches = new Set<CibleRune>();
     let px = x, py = y;
     const p: Porteur = { noeud: n, charges: 0, profondeur };
-    const g = sc.add.graphics().setDepth(75000).setBlendMode(Phaser.BlendModes.ADD);
-    g.lineStyle(2, COULEUR_ELEMENT[element], 0.95);
+    const g = this.tracer(75000, 220)?.setBlendMode(Phaser.BlendModes.ADD).lineStyle(2, COULEUR_ELEMENT[element], 0.95);
     for (let k = 0; k < sauts; k++) {
       const c = this.plusProche(px, py, k === 0 ? Math.max(portee, 200) : portee, touches);
       if (!c) break;
       touches.add(c);
       const cx = c.s.x, cy = c.s.y - 6;
-      // Un trait en zigzag
-      g.beginPath(); g.moveTo(px, py);
-      const segs = 4;
-      for (let i = 1; i < segs; i++) g.lineTo(px + (cx - px) * i / segs + (Math.random() - 0.5) * 8, py + (cy - py) * i / segs + (Math.random() - 0.5) * 8);
-      g.lineTo(cx, cy); g.strokePath();
+      if (g) { // un trait en zigzag
+        g.beginPath(); g.moveTo(px, py);
+        const segs = 4;
+        for (let i = 1; i < segs; i++) g.lineTo(px + (cx - px) * i / segs + (Math.random() - 0.5) * 8, py + (cy - py) * i / segs + (Math.random() - 0.5) * 8);
+        g.lineTo(cx, cy); g.strokePath();
+      }
       if (element === 'foudre') jouerFx(sc, 'foudre', cx, cy, { taille: 30, ajout: true });
       this.toucher(c, degats, element, m, s, false, p);
       px = cx; py = cy;
     }
-    sc.tweens.add({ targets: g, alpha: 0, duration: 220, onComplete: () => g.destroy() });
     if (touches.size) this.chargeApres(p, [...touches], { x: px, y: py });
   }
 

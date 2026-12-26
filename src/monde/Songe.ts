@@ -25,16 +25,18 @@ import { RUNES_PAR_FUSION, fusionsPossibles } from '../data/runier.ts';
 import { NIVEAU_ELAN, dureeRecharge } from '../data/talents.ts';
 import { entrees } from '../entrees.ts';
 import {
-  ALTERATION, PV_GARDIEN, SONGE_SANS_FOND, coutManaRune, echosProfondeur, fmt, forceRune, genererProfondeur, type Profondeur,
+  ALTERATION, PV_GARDIEN, SONGE_SANS_FOND, arriveeBreche, butinSaute, coutManaRune, echosDescente, echosProfondeur, fmt, forceRune, genererProfondeur, type Profondeur,
 } from '../data/abysse.ts';
 
 import { VieSonge, bonusCloche, heureCloche, type EtatVie } from './vie-songe.ts';
-import type { ChampionId } from '../data/nuit.ts';
+import { FUREUR_SANS_FOND, type ChampionId } from '../data/nuit.ts';
 
 const T = 16;
 const VITESSE_BASE = 92;
 const AIMANT_BASE = 40;
 const MAX_OMBRES = 230;
+/** Songe sans fond : une Ombre devient touchable quand elle est entrée de tant de px dans la vue (on la voit arriver), et ne l'est plus une fois ressortie de tant. */
+const ENTREE_VUE = 28, SORTIE_VUE = 30;
 /** Hauteurs (demi-tons) des éclats ramassés d'affilée : une gamme pentatonique qui monte. */
 const GAMME_XP = [0, 2, 4, 7, 9, 12, 14, 16];
 
@@ -63,6 +65,8 @@ export interface Ennemi {
   voleur?: boolean;    // le voleur de rêves : il fuit et ne blesse pas
   defi?: boolean;      // fait partie du défi d'une stèle
   chasse?: boolean;    // recherché par l'événement « Avis de recherche »
+  vueA?: number;       // Songe sans fond : entrée dans la vue à (ms de songe)
+  entree: boolean;     // touchable : toujours vrai, sauf dans le Songe sans fond tant qu'elle n'est pas entrée dans la vue
 }
 
 /** Ce qu'une descente emporte d'une profondeur à la suivante du Songe sans fond. */
@@ -120,6 +124,8 @@ export class Songe extends Phaser.Scene {
   private nuit = { mana: 0, cadence: 0 };
   private finModale = 0;
   private ennemis: Ennemi[] = [];
+  /** Les Ombres que le bâton et les étoiles peuvent viser (les mêmes, sauf dans le Songe sans fond : celles qu'on voit). */
+  private visibles: Ennemi[] = [];
   private eclats: Eclat[] = [];
   private ramassables: Ramassable[] = [];
   private prochaineVague = 0;
@@ -156,7 +162,7 @@ export class Songe extends Phaser.Scene {
   private descente: DescenteSansFond | null = null;
   private prof: Profondeur | null = null;
   private bonusAb = { degats: 1, pv: 1, mana: 1, delai: 1, echos: 1, butin: 1, niveauDepart: 0 };
-  private breche: { x: number; y: number; objets: Phaser.GameObjects.GameObject[] } | null = null;
+  private breche: { x: number; y: number; vers: number; objets: Phaser.GameObjects.GameObject[] } | null = null;
   private descendu = false;
   /** Accéléré (×1, ×2, ×5) : la simulation fait plusieurs pas par image ; horloge, tweens et animations suivent. */
   private accelere: VitesseSonge = 1;
@@ -174,7 +180,7 @@ export class Songe extends Phaser.Scene {
     this.prof = null; this.breche = null; this.descendu = false;
     this.tms = 0; this.niveau = 1; this.xp = 0; this.niveauxEnAttente = 0;
     this.passifs = new Map(); this.sacoche = []; this.nuit = { mana: 0, cadence: 0 };
-    this.ennemis = []; this.eclats = []; this.ramassables = []; this.obstacles = [];
+    this.ennemis = []; this.visibles = []; this.eclats = []; this.ramassables = []; this.obstacles = [];
     this.vie = undefined!; // créée dans create(), une fois la salle et le lapin en place
     this.prochaineVague = 0; this.majeuresLancees = 0; this.boss = null; this.motifs = []; this.charge = null;
     this.invulnerable = 0; this.egide = 0; this.egideImg = null; this.dernierCoup = 0; this.intactMax = 0; this.sortsMax = 0;
@@ -197,9 +203,9 @@ export class Songe extends Phaser.Scene {
       tms: () => this.tms,
       joueur: () => this.joueur,
       direction: () => this.dir,
-      ennemis: () => this.ennemis,
+      ennemis: () => this.cibles(),
       blesser: (e, degats, coup) => this.blesser(e as Ennemi, degats, coup.recul ?? 0, true, coup),
-      soigner: (pv) => { this.pv = Math.min(this.pvMax, this.pv + pv); },
+      soigner: (pv) => { if (!this.sansRepit) this.pv = Math.min(this.pvMax, this.pv + pv); },
       bonusDegats: (el) => this.bonusDegats(el) * this.talents.forceTir(),
       facteurDelai: () => Math.max(0.3, 1 - (this.profil.recharge + this.profil.rythme + (this.passifs.get('sablier') ?? 0) * 4 + (this.passifs.get('celerite') ?? 0) * 8) / 100) * (1 - Math.min(0.5, this.nuit.cadence)) * (this.descente ? this.bonusAb.delai : 1),
       facteurZone: () => this.facteurZone(),
@@ -249,7 +255,7 @@ export class Songe extends Phaser.Scene {
     this.talents = new TalentsSonge({
       scene: this, pouvoirs: this.profil.pouvoirs, pvProfil: this.profil.pv, epines: this.profil.epines,
       tms: () => this.tms, joueur: () => this.joueur, pv: () => this.pv, pvMax: () => this.pvMax, niveau: () => this.niveau,
-      ennemis: () => this.ennemis,
+      ennemis: () => this.cibles(),
       blesser: (e, degats, coup) => this.blesser(e as Ennemi, degats, coup.recul ?? 0, true, coup),
       soigner: (pv) => { if (!this.sansRepit) this.pv = Math.min(this.pvMax, this.pv + pv); },
       bonusDegats: (el) => this.bonusDegats(el), facteurZone: () => this.facteurZone(), tirs: () => this.baguette.tirs,
@@ -472,8 +478,8 @@ export class Songe extends Phaser.Scene {
   private vitesse() { return VITESSE_BASE * Math.max(0.4, 1 + (this.profil.vitesse + this.profil.course * 1.5 + (this.passifs.get('bottes') ?? 0) * 10) / 100); }
   private aimant() { return AIMANT_BASE * Math.max(0.3, 1 + (this.profil.aimant + (this.passifs.get('aimant') ?? 0) * 35) / 100); }
   private chance() { return 1 + (this.passifs.get('trefle') ?? 0) * 0.15 + this.profil.chance / 100; }
-  /** Les niveaux ralentissent au fil de la nuit (les coffres prennent le relais) ; le Songe sans fond garde sa courbe droite. */
-  private xpPourNiveau(n: number) { return Math.round(4 + 6 * (n - 1) + (this.descente ? 0 : 0.4 * (n - 1) ** 2)); }
+  /** Les niveaux ralentissent au fil de la nuit (les coffres prennent le relais), Songe sans fond compris. */
+  private xpPourNiveau(n: number) { return Math.round(4 + 6 * (n - 1) + 0.4 * (n - 1) ** 2); }
 
   // ─── Boucle ─────────────────────────────────────────────────────────
   update(_temps: number, delta: number) {
@@ -552,6 +558,7 @@ export class Songe extends Phaser.Scene {
     this.faireApparaitre(sec);
     this.majBoss();
     this.deplacerEnnemis(dt);
+    this.majVisibles();
     this.baguette.maj(dt);
     this.talents.maj(dt);
     this.deplacerEclats(dt);
@@ -674,6 +681,7 @@ export class Songe extends Phaser.Scene {
       armure: (def.armure ?? 0) + (def.armure ? Math.floor(this.veille / 2) : 0), bouclier: Math.round((def.bouclier ?? 0) * (1 + this.veille * 0.2)),
       biais: (Math.random() - 0.5) * 0.6, teinte, lent: 0, flash: 0, mort: false,
       tir: this.tms + (def.tireur ? def.tireur.toutes * (0.5 + Math.random()) : 0),
+      entree: !this.prof || this.dansLaVue(p.x, p.y, ENTREE_VUE),
     };
     if (!p.cache) {
       s.setAlpha(0);
@@ -740,8 +748,9 @@ export class Songe extends Phaser.Scene {
     const halo = this.add.image(bx, by, 'halo_doux').setTint(0x7fe0ff).setDisplaySize(96, 96).setBlendMode(Phaser.BlendModes.ADD).setDepth(by - 30).setAlpha(0.7);
     this.tweens.add({ targets: halo, alpha: 0.3, duration: 900, yoyo: true, repeat: -1 });
     const fx = jouerFx(this, 'breche', bx, by - 4, { teinte: 'givre', taille: 70, boucle: true, ajout: true, important: true, profondeur: by - 20 });
-    this.breche = { x: bx, y: by, objets: fx ? [halo, fx] : [halo] };
-    ctx.songeUi.annonce(`Une brèche s’ouvre vers la profondeur ${this.prof!.p + 1}… Entres-y, ou réveille-toi (${entrees.mode === 'manette' ? 'Start, puis Se réveiller' : entrees.mode === 'tactile' ? 'Pause, puis Se réveiller' : 'Échap'}) pour remonter avec tes Échos.`);
+    const p = this.prof!.p, vers = arriveeBreche(p, this.vie.fureur);
+    this.breche = { x: bx, y: by, vers, objets: fx ? [halo, fx] : [halo] };
+    ctx.songeUi.annonce(`${vers > p + 1 ? `Ta puissance déchire le songe : la brèche plonge de ${vers - p} profondeurs, jusqu’à la ${vers}` : `Une brèche s’ouvre vers la profondeur ${vers}`}… Entres-y, ou réveille-toi (${entrees.mode === 'manette' ? 'Start, puis Se réveiller' : entrees.mode === 'tactile' ? 'Pause, puis Se réveiller' : 'Échap'}) pour remonter avec tes Échos.`);
     this.bruit('breche');
     this.cameras.main.flash(300, 160, 220, 255);
   }
@@ -765,9 +774,11 @@ export class Songe extends Phaser.Scene {
     this.descendu = true;
     this.fini = true;
     for (const r of [...this.ramassables]) if (r.type === 'objet' && r.id) this.prendre(r);
-    const gain = echosProfondeur(pr.p, pr.bonusEchos);
+    const vers = this.breche?.vers ?? pr.p + 1, gain = echosDescente(pr.p, vers, pr.bonusEchos);
+    for (const [id, n] of Object.entries(butinSaute(pr.p, vers))) this.butin[id] = (this.butin[id] ?? 0) + n;
+    this.vie.fureur = Math.max(0, this.vie.fureur - FUREUR_SANS_FOND.parProfondeur * (vers - pr.p - 1));
     const suivante: DescenteSansFond = {
-      ...d, profondeur: pr.p + 1, echos: d.echos + gain, tmsTotal: d.tmsTotal + this.tms,
+      ...d, profondeur: vers, echos: d.echos + gain, tmsTotal: d.tmsTotal + this.tms,
       report: {
         niveau: this.niveau, xp: this.xp, niveauxEnAttente: this.niveauxEnAttente,
         passifs: [...this.passifs.entries()], sacoche: [...this.sacoche], nuit: { ...this.nuit },
@@ -777,10 +788,29 @@ export class Songe extends Phaser.Scene {
         tirs: this.baguette.tirs, reactions: { ...this.baguette.reactions }, vie: this.vie.etat(),
       },
     };
-    ctx.songeUi.annonce(`+${fmt(gain * this.bonusAb.echos)} Échos · tu descends vers la profondeur ${pr.p + 1}…`);
+    ctx.songeUi.annonce(`+${fmt(gain * this.bonusAb.echos)} Échos · tu descends vers la profondeur ${vers}…`);
     this.bruit('descente');
     this.cameras.main.fadeOut(500, 3, 1, 10);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => this.scene.restart({ songe: SONGE_SANS_FOND, descente: suivante }));
+  }
+
+  /** Ce qu'un sort peut atteindre. */
+  private cibles() { return this.prof ? this.visibles : this.ennemis; }
+
+  /** Dans la vue, à `marge` px du bord vers l'intérieur (négatif : un peu au-delà). */
+  private dansLaVue(x: number, y: number, marge: number) {
+    const v = this.cameras.main.worldView;
+    return x > v.x + marge && x < v.right - marge && y > v.y + marge && y < v.bottom - marge;
+  }
+
+  /** Songe sans fond : on ne touche que ce qu'on voit, quelle que soit la portée des sorts. */
+  private majVisibles() {
+    if (!this.prof) return;
+    for (const e of this.ennemis) {
+      e.entree = this.dansLaVue(e.s.x, e.s.y - 6, e.entree ? -SORTIE_VUE : ENTREE_VUE);
+      if (e.entree) e.vueA ??= this.tms;
+    }
+    this.visibles = this.ennemis.filter((e) => e.entree);
   }
 
   private deplacerEnnemis(dt: number) {
@@ -801,7 +831,7 @@ export class Songe extends Phaser.Scene {
       }
       if (!e.voleur) e.s.setFlipX(dx < 0);
       this.contenir(e.s, Math.min(8, e.rayon * 0.6));
-      if (e.def.tireur && this.tms >= e.tir && d < 260 && e.s.alpha > 0.9 && !((e.gel ?? 0) > this.tms)) {
+      if (e.def.tireur && this.tms >= e.tir && d < 260 && e.entree && e.s.alpha > 0.9 && !((e.gel ?? 0) > this.tms)) {
         e.tir = this.tms + e.def.tireur.toutes * (0.8 + Math.random() * 0.4);
         this.lancerEclat(e.s.x, e.s.y - 8, Math.atan2(dy, dx), e.def.tireur.vitesse, e.def.tireur.degats * this.songe.degats);
         this.bruit('eclat_ombre', e.s.x, e.s.y);
@@ -919,7 +949,7 @@ export class Songe extends Phaser.Scene {
 
   /** Un coup sur une Ombre : élément (résistances), armure, bouclier, coup double. `coup` absent : lumière, coup simple. */
   private blesser(e: Ennemi, degats: number, recul = 0, duLapin = true, coup?: CoupRune) {
-    if (e.mort) return;
+    if (e.mort || (duLapin && !e.entree)) return;
     const element: Element = coup?.element ?? 'lumiere';
     const zone = !!coup?.zone;
     if (duLapin && e.bouclier > 0 && !coup?.brulure) {
