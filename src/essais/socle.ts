@@ -33,7 +33,15 @@ export abstract class Essai extends Phaser.Scene {
   private appuis = new Set<Geste>();
 
   /** Le zoom : environ `hauteur` pixels du monde à l'écran, en pixels entiers. */
-  protected zoomer(hauteur = 340) {
+  protected zoomer(hauteur = 340, fin = false) {
+    if (fin) {
+      // Par quarts : la longue-vue élargit la vue petit à petit.
+      const g = () => this.cameras.main.setZoom(Math.max(0.75, Math.round((this.scale.height * (this.scale.height < 600 ? 1.2 : 1)) / hauteur * 4) / 4));
+      g();
+      this.scale.on(Phaser.Scale.Events.RESIZE, g);
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.scale.off(Phaser.Scale.Events.RESIZE, g));
+      return;
+    }
     // Sur un petit écran, on voit un peu moins large mais plus gros, par demi-pixels.
     const f = () => { const h = this.scale.height; this.cameras.main.setZoom(h < 600 ? Phaser.Math.Clamp(Math.round(h / (hauteur * 0.8) * 2) / 2, 1, 2) : Phaser.Math.Clamp(Math.round(h / hauteur), 1, 5)); };
     f();
@@ -69,7 +77,7 @@ export abstract class Essai extends Phaser.Scene {
       ctx.ui.invite(null);
     });
     jouerMusique(this, this.musique);
-    page.commencer(this.activite);
+    page.commencer(this.activite, this.butin);
   }
 
   private appuyer(g: Geste) { if (!this.enPause && !this.fini) this.appuis.add(g); }
@@ -127,6 +135,15 @@ export abstract class Essai extends Phaser.Scene {
     return this.add.image(x, y, s.cle, nomCadre(s)).setOrigin(0.5, 1).setDepth(y);
   }
   protected gisement(id: string, x: number, y: number) { return this.poser(GISEMENT[id].sprite, x, y); }
+  /** Une image du jeu, pour l'interface en HTML. */
+  protected vignette(s: SpriteDef) { ajouterCadre(this, s); return this.textures.getBase64(s.cle, nomCadre(s)); }
+  /** Le code des couleurs dans le monde : un anneau d'or qui respire pour ce qui se prend, un anneau rouge barbelé pour un danger. */
+  protected cercler(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, quoi: 'bon' | 'mal', aplati = 1) {
+    const h = r * aplati;
+    if (quoi === 'bon') { const p = 1 + Math.sin(this.time.now / 260 + x) * 0.06; g.fillStyle(0xffd24a, 0.2).fillEllipse(x, y, r * 2 * p, h * 2 * p).lineStyle(4, 0x4a2a10, 0.55).strokeEllipse(x, y, r * 2 * p, h * 2 * p).lineStyle(2, 0xffe14a, 1).strokeEllipse(x, y, r * 2 * p, h * 2 * p); return; }
+    g.fillStyle(0xe02a2a, 0.3).fillEllipse(x, y, r * 2, h * 2).lineStyle(2.5, 0xe02a2a, 1).strokeEllipse(x, y, r * 2, h * 2);
+    for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + 0.2; g.lineBetween(x + Math.cos(a) * r, y + Math.sin(a) * h, x + Math.cos(a) * (r + 5), y + Math.sin(a) * (h + 5 * aplati)); }
+  }
   /** Une texture dessinée une fois, en pixels. */
   protected toile(cle: string, l: number, h: number, dessin: (c: CanvasRenderingContext2D) => void) {
     if (this.textures.exists(cle)) return cle;
@@ -159,3 +176,6 @@ export function melanger<T>(l: readonly T[]): T[] {
   for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; }
   return r;
 }
+
+/** Un rectangle exact dans une planche. */
+export const morceau = (cle: string, x: number, y: number, l: number, h: number): SpriteDef => ({ cle, frame: 0, largeur: Math.ceil(l / 16), hauteur: Math.ceil(h / 16), px: [x, y, l, h] });

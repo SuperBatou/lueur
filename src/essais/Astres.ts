@@ -2,6 +2,7 @@
 // compte à l'atterrissage, multiplié par les étoiles reliées. Tomber dans le vide, c'est perdre le vol, rien de plus.
 import Phaser from 'phaser';
 import { ctx } from '../contexte.ts';
+import { RESSOURCE } from '../data/ressources.ts';
 import { ROYAUME } from '../data/monde.ts';
 import { jouerFx } from '../monde/fx.ts';
 import { lueurDouce } from '../monde/commun.ts';
@@ -20,6 +21,12 @@ const POUVOIRS: Record<Pouvoir, { nom: string; couleur: number; aide: string }> 
   double: { nom: 'Astre miroir', couleur: 0xffe28a, aide: 'il double le butin du vol' }, porte: { nom: 'Astre porte', couleur: 0xc79bff, aide: 'il te jette plus haut' },
 };
 
+/** Le petit cosmonaute, au repos puis en vol (le bras levé), en pixels : 16 × 19. */
+const TENUE: Record<string, string> = { k: '#2a2148', b: '#ffffff', g: '#c9cfe6', v: '#2b4a8c', c: '#8fe0ff', o: '#ff9a3c', r: '#e2503c', s: '#8a90b4' };
+const CORPS = ['....kkkkkkk.....', '...kbbbbbbbk....', '..kbbbbbbbbbk...', '.kbbkkkkkkkgbk..', '.kbkvvvvvvvkgk..', '.kbkvccvvvvkgk..', '.kbkvcvvvvvkgk..', '.kbkvvvvvvvkgk..', '.kbbkkkkkkkggk..', '..kbbbbbbbggk...', '...kkkkkkkkk....'];
+const REPOS = [...CORPS, '.kskoooooooksk..', '.kbbkbrbcbkbbk..', '.kbbkbbbbgkbbk..', '.kookbbbbgkook..', '..kkkoooookkk...', '...kbbkkbbk.....', '...kbbkkbbk.....', '...koookoook....'];
+const VOL = ['kkk.kkkkkkk.kkk.', 'kook'.padEnd(4) + 'bbbbbbb' + 'kook.', 'kbbkbbbbbbbkbbk.', ...CORPS.slice(3, 9), '..kbbbbbbbggk...', '...kkkkkkkkk....', '..skooooooks....', '..skbrbcbgks....', '...kbbbbbgk.....', '...kooooook.....', '..kbbk..kbbk....', '.kbbk....kbbk...', '.kook....kook...'];
+
 export class Astres extends Essai {
   readonly activite = 'astres' as const;
   readonly musique = ROYAUME.astral.musique;
@@ -28,7 +35,7 @@ export class Astres extends Essai {
   private x = 0; private y = 0; private vx = 0; private vy = 0; private face = -Math.PI / 2;
   private sur: Astre | null = null; private dernier!: Astre;
   private angle = -Math.PI / 2; private force = 0.7;
-  private heros!: Phaser.GameObjects.Sprite; private aura!: Phaser.GameObjects.Image; private pointilles!: Phaser.GameObjects.Graphics; private liens!: Phaser.GameObjects.Graphics; private vif!: Phaser.GameObjects.Graphics;
+  private heros!: Phaser.GameObjects.Image; private aura!: Phaser.GameObjects.Image; private pointilles!: Phaser.GameObjects.Graphics; private liens!: Phaser.GameObjects.Graphics; private vif!: Phaser.GameObjects.Graphics; private reperes!: Phaser.GameObjects.Graphics;
   private fond: Phaser.GameObjects.TileSprite[] = [];
   private haut = 0; private lancers = 0; private souffles = 0; private vol: Record<string, number> = {}; private etoiles: { x: number; y: number }[] = []; private double = 1;
   private altitude = 0; private palier = 1; private constellations = 0; private plusBelle = 0;
@@ -48,11 +55,13 @@ export class Astres extends Essai {
     this.fond = [0, 1].map((n) => this.add.tileSprite(0, 0, 1400, 1400, this.toile(`ciel_${n}`, 256, 256, (c) => {
       for (let k = 0; k < (n ? 26 : 70); k++) { c.fillStyle = auChoix(n ? ['#cfc4ff', '#fff3cf'] : ['#4a4380', '#6a5fa8', '#3a3568']); const t = n && Math.random() < 0.3 ? 2 : 1; c.fillRect(Math.floor(Math.random() * 255), Math.floor(Math.random() * 255), t, t); }
     })).setScrollFactor(0).setDepth(-1000 + n));
-    this.liens = this.add.graphics().setDepth(-10); this.vif = this.add.graphics().setDepth(500); this.pointilles = this.add.graphics().setDepth(499);
+    this.liens = this.add.graphics().setDepth(-10); this.vif = this.add.graphics().setDepth(500); this.reperes = this.add.graphics().setDepth(-25); this.pointilles = this.add.graphics().setDepth(499);
     const base = this.planete(0, 40, 40);
     this.generer();
     this.aura = lueurDouce(this, 0, 0, 0xbfa8ff, 30, 599) as unknown as Phaser.GameObjects.Image;
-    this.heros = this.add.sprite(0, 0, 'joueur', 0).setOrigin(0.5, 0.67).setDepth(600).play('repos_bas');
+    const tenue = (cle: string, l: string[]) => this.toile(cle, 16, 19, (c) => l.forEach((r, y) => [...r].forEach((p, x) => { if (TENUE[p]) { c.fillStyle = TENUE[p]; c.fillRect(x, y, 1, 1); } })));
+    tenue('cosmonaute_vol', VOL);
+    this.heros = this.add.image(0, 0, tenue('cosmonaute', REPOS)).setOrigin(0.45, 0.95).setScale(1.25).setDepth(600);
     this.poserSur(base, -Math.PI / 2);
     this.regard = { x: 0, y: this.y - 60 };
     // La fronde : on tire en arrière, on lâche. N'importe où sur l'écran.
@@ -64,6 +73,7 @@ export class Astres extends Essai {
       if (d > 22) this.lancer();
     });
     page.annonce('Vise, et laisse la gravité courber ton vol', 3200);
+    page.legende([['bon', 'Cerclé d’or : traverse-le'], ['vif', 'Orange : lance-toi plus fort'], ['etoile', 'Étoiles : multiplient le butin'], ['mal', 'Trou noir et vide : vol perdu']]);
   }
 
   // ─── Le ciel ────────────────────────────────────────────────────────
@@ -247,10 +257,10 @@ export class Astres extends Essai {
     const v = Math.hypot(this.vx, this.vy);
     for (const b of this.butins) {
       if (b.pris || Math.hypot(b.x - this.x, b.y - this.y) > b.r + 8) continue;
-      const plus = (id: string, n: number) => { this.vol[id] = (this.vol[id] ?? 0) + n; };
+      let ligne = 0;
+      const plus = (id: string, n: number) => { this.vol[id] = (this.vol[id] ?? 0) + n; if (b.g !== 'nebuleuse') this.mot(`+${n} ${RESSOURCE[id].nom}`, b.x, b.y - 18 - 12 * ligne++, '#ffe28a', 11); };
       if (b.g === 'nebuleuse') { b.t += dt; if (b.t > 0.13) { b.t = 0; plus('poussiere_nebuleuse', 1); this.mot('+1', this.x, this.y - 12, '#ffb8e6'); b.s.alpha -= 0.16; if (b.s.alpha < 0.12) this.prendre(b); } continue; }
-      const seuil = b.g === 'grand' ? 285 : b.g === 'meteorite' ? 185 : 0;
-      if (v < seuil) { const dx = this.x - b.x, dy = this.y - b.y, l = Math.hypot(dx, dy) || 1; this.vx = dx / l * v * 0.8; this.vy = dy / l * v * 0.8; this.x = b.x + dx / l * (b.r + 10); this.y = b.y + dy / l * (b.r + 10); this.mot('Trop lent !', b.x, b.y - 20, '#ffb0a0'); ctx.son('metalClick', 0.5); continue; }
+      if (v < this.seuil(b)) { const dx = this.x - b.x, dy = this.y - b.y, l = Math.hypot(dx, dy) || 1; this.vx = dx / l * v * 0.8; this.vy = dy / l * v * 0.8; this.x = b.x + dx / l * (b.r + 10); this.y = b.y + dy / l * (b.r + 10); this.mot('Pas assez d’élan', b.x, b.y - 20, '#ffb0a0'); ctx.son('metalClick', 0.5); continue; }
       this.prendre(b);
       if (b.g === 'etoile') { this.etoiles.push({ x: b.x, y: b.y }); ctx.son(`flute_${Math.min(4, this.etoiles.length)}`, 0.6); this.mot(`×${this.multi()}`, b.x, b.y - 16, '#ffe28a', 12); continue; }
       ctx.son(b.g === 'spore' || b.g === 'follet' ? 'blup_2' : 'metalClick', 0.5);
@@ -282,10 +292,10 @@ export class Astres extends Essai {
     this.vol = {}; this.etoiles = []; this.double = 1;
   }
   private tomber(mot: string) {
-    const a = this.dernier;
+    const a = this.dernier, perdu = Object.values(this.vol).reduce((s, n) => s + n, 0);
     this.vol = {}; this.etoiles = []; this.double = 1;
     ctx.son('boo_1', 0.5);
-    page.annonce(`${mot}. Le butin de ce vol est perdu`);
+    page.annonce(perdu ? `${mot} : ${perdu} objet${perdu > 1 ? 's' : ''} de ce vol perdu${perdu > 1 ? 's' : ''}` : `${mot}. Ce que tu avais posé est à l’abri`);
     this.poserSur(a, -Math.PI / 2);
     this.cameras.main.flash(250, 60, 40, 110);
   }
@@ -314,13 +324,34 @@ export class Astres extends Essai {
     g.lineStyle(2, coul, alpha);
     for (let k = 1; k < l.length; k++) g.lineBetween(l[k - 1].x, l[k - 1].y, l[k].x, l[k].y);
   }
+  /** La vitesse qu'il faut pour briser ce rocher ; 0 pour ce qui se cueille en passant. */
+  private seuil(b: Butin) { return b.g === 'grand' ? 285 : b.g === 'meteorite' ? 185 : 0; }
+  /** Le code des couleurs : or pour ce qui rapporte, orange pour ce qui demande plus d'élan, rouge pour ce qui fait perdre le vol. */
+  private cercles(g: Phaser.GameObjects.Graphics) {
+    const v = this.sur ? ASTRES.min + (ASTRES.max - ASTRES.min) * this.force : Math.hypot(this.vx, this.vy), vue = this.cameras.main.worldView;
+    for (const b of this.butins) {
+      if (b.pris || b.y < vue.y - 60 || b.y > vue.bottom + 60 || b.g === 'etoile') continue;
+      if (v >= this.seuil(b)) this.cercler(g, b.x, b.y, b.r + 2, 'bon', b.g === 'nebuleuse' ? 0.8 : 1);
+      else { g.lineStyle(2, 0xff9a3c, 0.9); for (let k = 0; k < 8; k++) { g.beginPath(); g.arc(b.x, b.y, b.r + 3, k * 0.785, k * 0.785 + 0.45); g.strokePath(); } }
+    }
+    for (const a of this.astres) if (a.genre === 'trou') this.cercler(g, a.x, a.y, a.r * 2.3, 'mal');
+    // Le bord du vide : au-delà, le vol est perdu.
+    const bas = this.dernier.y + ASTRES.chute, cote = ASTRES.largeur + 330;
+    g.fillStyle(0xe02a2a, 0.22).fillRect(vue.x, bas, vue.width, 400).fillRect(cote, vue.y, 600, vue.height).fillRect(-cote - 600, vue.y, 600, vue.height);
+    g.lineStyle(3, 0xe02a2a, 0.9).lineBetween(vue.x, bas, vue.right, bas).lineBetween(cote, vue.y, cote, vue.bottom).lineBetween(-cote, vue.y, -cote, vue.bottom);
+  }
   private afficher(dt: number) {
     const h = this.heros, enVol = !this.sur;
-    h.setPosition(this.x, this.y).setRotation(enVol ? h.rotation + dt * 7 : this.face + Math.PI / 2).setFlipX(false).play(enVol ? 'marche_bas' : 'repos_bas', true);
+    // En vol, le casque pointe vers l'avant et le réacteur laisse sa flamme derrière.
+    const cap = Math.atan2(this.vy, this.vx);
+    h.setTexture(enVol ? 'cosmonaute_vol' : 'cosmonaute').setOrigin(0.45, enVol ? 0.5 : 0.95).setPosition(this.x, this.y).setRotation((enVol ? cap : this.face) + Math.PI / 2);
     this.aura.setPosition(this.x, this.y);
     const g = this.pointilles.clear(), v = this.vif.clear();
+    this.cercles(this.reperes.clear());
+    if (enVol) { const f = 9 + Math.random() * 6, q = (d: number, e: number) => [this.x - Math.cos(cap) * d - Math.sin(cap) * e, this.y - Math.sin(cap) * d + Math.cos(cap) * e] as const; for (const [l, t, c] of [[f, 4, 0xff7a2c], [f * 0.6, 2.4, 0xffe28a]] as const) { const [a, b] = q(11, -t), [i, j] = q(11, t), [m, n] = q(11 + l, 0); v.fillStyle(c, 0.95).fillTriangle(a, b, i, j, m, n); } }
     if (this.sur) {
-      this.predire().forEach((p, k) => g.fillStyle(0xfff2c0, 1 - k * 0.04).fillCircle(p.x, p.y, 2.6 - k * 0.07));
+      const trace = this.predire(), fin = trace[trace.length - 1], perdu = !!fin && this.astres.some((a) => a.genre === 'trou' && Math.hypot(a.x - fin.x, a.y - fin.y) < a.r + 4);
+      trace.forEach((p, k) => g.fillStyle(perdu ? 0xff5a4a : 0xfff2c0, 1 - k * 0.04).fillCircle(p.x, p.y, 2.6 - k * 0.07));
       const f = this.force, bx = this.x + Math.cos(this.angle) * 14, by = this.y + Math.sin(this.angle) * 14;
       v.lineStyle(4, 0x1d1838, 0.8).lineBetween(bx, by, bx + Math.cos(this.angle) * 34, by + Math.sin(this.angle) * 34).lineStyle(3, f > 0.75 ? 0xff8f5c : f > 0.4 ? 0xffd86b : 0x9be86a, 1).lineBetween(bx, by, bx + Math.cos(this.angle) * 34 * Math.max(0.08, f), by + Math.sin(this.angle) * 34 * Math.max(0.08, f));
       if (this.poche.length) { const p = this.pointPose(); v.lineStyle(1.5, POUVOIRS[this.poche[0]].couleur, 0.45).strokeCircle(p.x, p.y, 13); }

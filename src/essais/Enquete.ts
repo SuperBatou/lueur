@@ -1,6 +1,7 @@
-// Forêt des Brumes : l'enquête. La nuit, une lanterne, et un esprit qui a oublié son nom. Chaque esprit laisse trois sortes
-// d'indices sur six : les trois ensemble ne désignent qu'un seul nom. Bien nommé, il faut encore le garder dans la lumière.
-// Les arbres spectraux n'existent que dans la lumière dorée, les champignons brumeux que dans la violette.
+// Forêt des Brumes : l'enquête. La nuit, une lanterne à deux flammes et des fantômes partout. La violette apaise les esprits et fait
+// luire les empreintes ; la dorée révèle les arbres, les coffres, et repousse. Trois pistes mènent aux souvenirs du Grand Esprit :
+// chacun donne un trésor, un pouvoir pour la nuit, et retire à l'Esprit l'un des siens. On peut l'appeler quand on veut, plus il
+// lui reste de pouvoirs, plus il se débat et plus il donne.
 import Phaser from 'phaser';
 import { ctx } from '../contexte.ts';
 import { GISEMENT, ROYAUME } from '../data/monde.ts';
@@ -11,56 +12,53 @@ import { urlIcone } from '../ui/icones.ts';
 import { entrees } from '../entrees.ts';
 import { Ile } from './ile.ts';
 import { page } from './page.ts';
-import { Essai, auChoix, entier, hasard, melanger, nomTouche } from './socle.ts';
+import { Essai, auChoix, entier, hasard, melanger, morceau, nomTouche } from './socle.ts';
 
-type Mode = 'violet' | 'or' | 'calme' | 'fouille';
-interface Signe { nom: string; mode: Mode; aide: string; icone: string }
-/** Les six sortes d'indices, et comment on les trouve. */
-const SIGNES: Signe[] = [
-  { nom: 'Empreintes', mode: 'violet', aide: 'Éclaire le sol en violet.', icone: 'champignon_brume' },
-  { nom: 'Runes', mode: 'violet', aide: 'Éclaire les vieilles pierres en violet.', icone: 'fragment_runique' },
-  { nom: 'Fleurs fanées', mode: 'or', aide: 'Éclaire le sol en doré.', icone: 'petale' },
-  { nom: 'Toile brillante', mode: 'or', aide: 'Éclaire les fils en doré.', icone: 'soie' },
-  { nom: 'Murmure', mode: 'calme', aide: 'Quand ça frissonne, reste sans bouger.', icone: 'essence_spectrale' },
-  { nom: 'Objet oublié', mode: 'fouille', aide: 'Fouille les tas de feuilles.', icone: 'feuille_ambre' },
-];
-const NOMS = ['Aldric', 'Brune', 'Célestin', 'Dorothée', 'Edmond', 'Fantine', 'Gaspard', 'Hermine', 'Isidore', 'Jacinthe', 'Kerrien', 'Léonie', 'Malo', 'Nérine', 'Octave', 'Prune', 'Quentin', 'Rosalie', 'Séraphin', 'Tiphaine'];
-/** Le métier d'un esprit dit ce qu'il a caché. Il se déduit de ses indices, donc le connaître aide à démasquer un menteur. */
-const METIERS: { nom: string; tresor: [string, number][] }[] = [
-  { nom: 'Bûcheron', tresor: [['bois_spectral', 14]] }, { nom: 'Tisserand', tresor: [['soie', 12], ['soie_lune', 2]] }, { nom: 'Cueilleur', tresor: [['feuille_ambre', 16]] },
-  { nom: 'Herboriste', tresor: [['champignon_brume', 12]] }, { nom: 'Graveur', tresor: [['pierre', 8], ['fragment_runique', 4]] }, { nom: 'Joaillier', tresor: [['ambre_ancien', 6], ['soie_lune', 1]] },
-];
-interface Esprit { nom: string; signes: number[]; metier: number }
-/** Les vingt esprits : toutes les façons de prendre trois indices sur six. */
-const ESPRITS: Esprit[] = [];
-for (let a = 0; a < 6; a++) for (let b = a + 1; b < 6; b++) for (let c = b + 1; c < 6; c++) ESPRITS.push({ nom: NOMS[ESPRITS.length], signes: [a, b, c], metier: (a + b + c) % 6 });
-
-export const ENQUETE = { huile: 100, or: 0.36, violet: 0.52, rendue: 40, erreur: 18, frole: 7, tenir: 5, portee: 128, demiAngle: 0.52, menteur: 0.25, bonus: 1.5 };
-const LIEUX: Record<string, { nom: string; quoi: string; plus: string[] }> = {
-  bois: { nom: 'Le vieux bois', quoi: 'bois_spectral', plus: ['arbre_mort', 'vieil_arbre', 'tombe_runique'] },
-  toiles: { nom: 'Les toiles', quoi: 'soie', plus: ['toile', 'cocon', 'cocon_lune', 'champignons_brume'] },
-  erables: { nom: 'Les érables', quoi: 'ambre_ancien', plus: ['erable_ambre', 'jeune_erable', 'souche_ambre', 'buisson_ambre'] },
+/** Les pouvoirs du Grand Esprit : chaque souvenir retrouvé lui en retire un. */
+const POUVOIRS = [
+  { id: 'vif', nom: 'Vif comme l’air', sans: 'Il ralentit', icone: 'essence_spectrale' },
+  { id: 'doubles', nom: 'Deux reflets', sans: 'Ses reflets s’effacent', icone: 'soie_lune' },
+  { id: 'souffle', nom: 'Souffle glacé', sans: 'Il ne soufflera plus ta lanterne', icone: 'champignon_brume' },
+] as const;
+/** Ce qu'un souvenir t'apprend, pour le reste de la nuit. */
+const DONS: Record<string, { nom: string; desc: string; icone: string }> = {
+  portee: { nom: 'Grande flamme', desc: 'La lanterne éclaire 25 % plus loin', icone: 'ambre_ancien' }, angle: { nom: 'Large faisceau', desc: 'Le faisceau s’ouvre de 30 %', icone: 'feuille_ambre' },
+  voix: { nom: 'Voix douce', desc: 'Tu apaises les esprits 40 % plus vite', icone: 'essence_spectrale' }, mains: { nom: 'Mains agiles', desc: 'Tes récoltes donnent 50 % de plus', icone: 'bois_spectral' },
+  huile: { nom: 'Huile de lune', desc: 'La lanterne brûle 25 % moins vite', icone: 'soie_lune' }, pas: { nom: 'Pas légers', desc: 'Tu marches 20 % plus vite', icone: 'soie' },
 };
-interface Objet { x: number; y: number; g: Gisement; pv: number; s: Phaser.GameObjects.Image; c: number; genre: 'or' | 'violet' | 'simple'; vu: number; indice: Indice | null }
-interface Indice { x: number; y: number; t: number; s: Phaser.GameObjects.Image | null; pris: number; trouve: boolean }
+type Espece = 'egare' | 'porteur' | 'farceur';
+/** Les fantômes de la nuit. Tous s'apaisent à la lumière violette. */
+const ESPECES: Record<Espece, { teinte: number; calme: number; vitesse: number }> = {
+  egare: { teinte: 0x9fd0ff, calme: 0.9, vitesse: 20 }, porteur: { teinte: 0x8ff5b0, calme: 1.3, vitesse: 34 }, farceur: { teinte: 0xff8a70, calme: 1.5, vitesse: 44 },
+};
+interface Fantome { e: Espece; x: number; y: number; a: number; lien: number; s: Phaser.GameObjects.Sprite; porte: { id: string; s: Phaser.GameObjects.Image } | null; repos: number }
+
+export const ENQUETE = { huile: 100, or: 0.36, violet: 0.46, rendue: 42, goutte: 2.5, vol: 6, tenir: 11, change: 3.8, portee: 132, demiAngle: 0.54, fantomes: 11, bonus: 1.5 };
+const LIEUX: Record<string, { nom: string; quoi: string; plus: string[]; tresor: [string, number][] }> = {
+  bois: { nom: 'Le vieux bois', quoi: 'bois_spectral', plus: ['arbre_mort', 'vieil_arbre', 'tombe_runique'], tresor: [['bois_spectral', 8], ['pierre', 5], ['fragment_runique', 2]] },
+  toiles: { nom: 'Les toiles', quoi: 'soie', plus: ['toile', 'cocon', 'cocon_lune', 'champignons_brume'], tresor: [['soie', 7], ['champignon_brume', 6], ['soie_lune', 2]] },
+  erables: { nom: 'Les érables', quoi: 'ambre_ancien', plus: ['erable_ambre', 'jeune_erable', 'souche_ambre', 'buisson_ambre'], tresor: [['feuille_ambre', 9], ['ambre_ancien', 3], ['feuille_ambre', 7]] },
+};
+interface Objet { x: number; y: number; g: Gisement; pv: number; s: Phaser.GameObjects.Image; c: number; genre: 'or' | 'violet' | 'simple'; vu: number }
+interface Pas { x: number; y: number; s: Phaser.GameObjects.Image; vu: number }
+interface Souvenir { x: number; y: number; s: Phaser.GameObjects.Image; vu: number; pouvoir: number; pas: Pas[]; pris: boolean }
 
 export class Enquete extends Essai {
   readonly activite = 'enquete' as const;
   readonly musique = ROYAUME.brumes.musique;
-  readonly gestes = { a: { nom: 'Récolter' }, b: { nom: () => (this.violet ? 'Dorée' : 'Violette') }, c: { nom: 'Carnet' } };
-  private ile!: Ile;
+  readonly gestes = { a: { nom: 'Récolter' }, b: { nom: () => (this.violet ? 'Dorée' : 'Violette') }, c: { nom: 'Appeler', visible: () => this.phase === 'cherche' } };
+  private ile!: Ile; private lieu = 'bois';
   private x = 0; private y = 0; private angle = Math.PI / 2; private face = { x: 0, y: 1 };
   private heros!: Phaser.GameObjects.Sprite;
   private nuit!: Phaser.GameObjects.Image; private toileNuit!: Phaser.Textures.CanvasTexture;
-  private objets: Objet[] = []; private indices: Indice[] = [];
-  private esprit!: Esprit; private menteur = false; private trouves = new Set<number>(); private metierSu = false; private erreurs = 0;
-  private stele: { x: number; y: number; s: Phaser.GameObjects.Image; lu: number } | null = null;
-  private fantome!: Phaser.GameObjects.Sprite;
-  private fx = 0; private fy = 0;
-  private phase: 'cherche' | 'approche' | 'tenir' = 'cherche';
-  private lien = 0; private prochaine = 0; private finPhase = 0;
-  private huile = 100; private violet = false; private noir = 0; private prochainCoup = 0;
-  private nommes = 0; private suitSouris = 0; private debutPret = false;
+  private objets: Objet[] = []; private souvenirs: Souvenir[] = []; private fantomes: Fantome[] = [];
+  private dons = new Set<string>();
+  private grand!: Phaser.GameObjects.Sprite; private reflets: Phaser.GameObjects.Sprite[] = [];
+  private fx = 0; private fy = 0; private couleurGrand: 'or' | 'violet' = 'violet'; private prochainChange = 0; private prochainSouffle = 0;
+  private phase: 'cherche' | 'tenir' = 'cherche';
+  private lien = 0; private rappel = 0;
+  private huile = 100; private violet = true; private noir = 0; private prochainCoup = 0;
+  private nommes = 0; private apaises = 0; private debutPret = false;
   private jauge!: Phaser.GameObjects.Graphics;
 
   constructor() { super('Enquete'); }
@@ -68,7 +66,7 @@ export class Enquete extends Essai {
   create() {
     this.preparer();
     this.zoomer(250);
-    this.objets = []; this.indices = []; this.trouves = new Set(); this.huile = ENQUETE.huile; this.violet = false; this.noir = this.lien = this.nommes = this.erreurs = this.prochainCoup = this.suitSouris = 0; this.stele = null; this.phase = 'cherche'; this.debutPret = false;
+    this.objets = []; this.souvenirs = []; this.fantomes = []; this.dons = new Set(); this.huile = ENQUETE.huile; this.violet = true; this.noir = this.lien = this.nommes = this.apaises = this.prochainCoup = this.rappel = 0; this.phase = 'cherche'; this.debutPret = false;
     this.cameras.main.setBackgroundColor('#0b0a18');
     // Où enquêter : c'est ce qui permet de viser une ressource.
     const l = Object.entries(LIEUX).map(([id, q], n) => `<button data-e="${id}" ${n ? '' : 'data-premier'}><img src="${urlIcone(q.quoi)}" width="40" height="40" alt="" style="image-rendering:pixelated;display:block;margin:0 auto 4px">${q.nom}</button>`).join('');
@@ -76,6 +74,7 @@ export class Enquete extends Essai {
   }
 
   private commencer(lieu: string) {
+    this.lieu = lieu;
     this.ile = new Ile(this, 'brumes', 'sol_brumes', true, 0x6a6f9a);
     const { carte } = this.ile;
     const dep = carte.portails[0];
@@ -90,72 +89,89 @@ export class Enquete extends Essai {
     cl.getContext().imageSmoothingEnabled = true;
     this.nuit = this.add.image(0, 0, 'nuit_brumes').setDepth(100000);
     this.heros = this.add.sprite(this.x, this.y + 16, 'joueur', 0).setOrigin(0.5, 1).play('repos_bas');
-    this.fantome = this.add.sprite(0, 0, 'fantome').setScale(1.7).setTint(0xcdb8ff).setAlpha(0).setDepth(100001).play('fantome');
-    this.jauge = this.add.graphics().setDepth(100002);
+    const spectre = () => this.add.sprite(0, 0, 'fantome').setAlpha(0).setDepth(100004).play('fantome');
+    this.grand = spectre().setScale(2.6); this.reflets = [spectre().setScale(2.2), spectre().setScale(2.2)];
+    this.jauge = this.add.graphics().setDepth(100006);
     this.cameras.main.startFollow(this.heros, true, 0.14, 0.14, 0, 14);
     this.debutPret = true;
-    this.nouvelEsprit();
+    page.legende([['lien', 'Fantôme : apaise-le en violet'], ['mal', 'Rouge : il vole ton huile']]);
+    this.nouvelleAffaire();
+    for (let n = 0; n < ENQUETE.fantomes; n++) this.apparaitre(70 + n * 24);
   }
 
   private planter(g: Gisement, tx: number, ty: number) {
     const x = (tx + 0.5) * TUILE, y = (ty + 1) * TUILE - 1, c = ty * this.ile.carte.l + tx;
     const genre = g.id === 'arbre_mort' || g.id === 'vieil_arbre' ? 'or' : g.id === 'champignons_brume' ? 'violet' : 'simple';
     if (g.bloque && genre === 'simple') this.ile.pris[c] = 1;
-    this.objets.push({ x, y, g, pv: g.coups, s: this.poser(g.sprite, x, y), c, genre, vu: genre === 'simple' ? 1 : 0, indice: null });
+    this.objets.push({ x, y, g, pv: g.coups, s: this.poser(g.sprite, x, y), c, genre, vu: genre === 'simple' ? 1 : 0 });
   }
 
-  // ─── Une nouvelle affaire ───────────────────────────────────────────
-  private nouvelEsprit() {
-    for (const i of this.indices) i.s?.destroy();
-    for (const o of this.objets) o.indice = null;
-    this.stele?.s.destroy();
-    this.indices = []; this.trouves = new Set(); this.metierSu = false; this.erreurs = 0; this.lien = 0;
-    this.phase = 'cherche'; this.prochaine = this.temps + 26;
-    this.fantome.setAlpha(0);
-    this.esprit = auChoix(ESPRITS);
-    this.menteur = this.nommes > 0 && Math.random() < ENQUETE.menteur; // jamais le premier : on apprend d'abord
-    const signes = [...this.esprit.signes];
-    if (this.menteur) signes.push(auChoix([0, 1, 2, 3, 4, 5].filter((s) => !signes.includes(s))));
-    const pris: { x: number; y: number }[] = [];
-    const loin = (p: { x: number; y: number }) => pris.every((q) => Math.hypot(p.x - q.x, p.y - q.y) > 90);
-    const lieu = (min: number, max: number) => {
-      for (let n = 0; n < 600; n++) {
-        const a = hasard(0, Math.PI * 2), r = hasard(min, max), p = { x: this.x + Math.cos(a) * r, y: this.y + Math.sin(a) * r };
-        if (this.ile.libre(p.x, p.y) && this.ile.libre(p.x, p.y + 10) && (n > 400 || loin(p))) { pris.push(p); return p; }
+  // ─── Les pistes ─────────────────────────────────────────────────────
+  private nouvelleAffaire() {
+    for (const q of this.souvenirs) { q.s.destroy(); q.pas.forEach((p) => p.s.destroy()); }
+    this.souvenirs = []; this.phase = 'cherche'; this.lien = 0;
+    this.toile('pas_esprit', 12, 12, (c) => { c.fillStyle = '#e3c2ff'; for (const [x, y, l, h] of [[1, 4, 4, 6], [1, 1, 1, 2], [3, 0, 1, 3], [7, 7, 4, 4], [7, 4, 1, 2], [10, 4, 1, 2]]) c.fillRect(x, y, l, h); });
+    const d = this.ile.champ(this.x, this.y), dirs: number[] = [];
+    for (let k = 0; k < 3; k++) {
+      let but: { x: number; y: number } | null = null;
+      for (let n = 0; n < 900 && !but; n++) {
+        const a = hasard(0, 6.283), r = hasard(170, 330), x = this.x + Math.cos(a) * r, y = this.y + Math.sin(a) * r, c = this.ile.case(x, y);
+        if (c >= 0 && this.ile.libre(x, y) && d[c] > 9 && d[c] < 45 && (n > 600 || dirs.every((q) => Math.abs(Phaser.Math.Angle.Wrap(a - q)) > 1.2))) { but = { x, y }; dirs.push(a); }
       }
-      return { x: this.x + 30, y: this.y };
-    };
-    for (const t of signes) for (let k = 0; k < 2; k++) { // deux exemplaires de chaque : on n'est jamais bloqué par un seul endroit
-      if (SIGNES[t].mode === 'fouille') {
-        const tas = melanger(this.objets.filter((o) => o.g.id === 'buisson_ambre' && !o.indice && Math.hypot(o.x - this.x, o.y - this.y) < 460))[0];
-        if (tas) { const i: Indice = { x: tas.x, y: tas.y, t, s: null, pris: 0, trouve: false }; tas.indice = i; this.indices.push(i); continue; }
+      if (!but) continue;
+      // La piste va du souvenir jusqu'à toi, par un chemin praticable : elle commence donc sous tes pieds.
+      const pas: Pas[] = [], p = { ...but };
+      for (let n = 0; n < 1200 && Math.hypot(p.x - this.x, p.y - this.y) > 26; n++) {
+        const v = this.ile.pente(d, p.x, p.y);
+        if (!v) break;
+        p.x += v.x * 2; p.y += v.y * 2;
+        const l = pas[pas.length - 1] ?? but;
+        if (Math.hypot(p.x - l.x, p.y - l.y) > 21) pas.push({ x: p.x, y: p.y, vu: 0, s: this.add.image(p.x, p.y, 'pas_esprit').setRotation(Math.atan2(-v.y, -v.x) + Math.PI / 2).setAlpha(0).setDepth(100001) });
       }
-      const p = lieu(90, k ? 460 : 260);
-      this.indices.push({ ...p, t, s: SIGNES[t].mode === 'fouille' ? this.poser(GISEMENT.buisson_ambre.sprite, p.x, p.y) : SIGNES[t].mode === 'calme' ? null : this.add.image(p.x, p.y, this.dessinSigne(t)).setAlpha(0).setDepth(t === 0 ? -100 : p.y), pris: 0, trouve: false });
+      this.souvenirs.push({ ...but, pouvoir: this.souvenirs.length, vu: 0, pris: false, pas, s: this.poser(morceau('coffre', 8, 6, 17, 15), but.x, but.y).setScale(1.25).setAlpha(0) });
     }
-    const p = lieu(120, 300);
-    this.stele = { ...p, s: this.poser(GISEMENT.tombe_runique.sprite, p.x, p.y).setTint(0xd8c8ff).setScale(1.3), lu: 0 };
-    page.annonce(this.nommes ? 'Un autre esprit rôde' : 'Un esprit a perdu son nom. Cherche ses traces', 3600);
+    page.annonce(this.nommes ? 'Un autre Grand Esprit rôde. Suis ses empreintes' : 'Éclaire en violet : les empreintes mènent aux souvenirs du Grand Esprit', 4600);
     ctx.son('boo_1', 0.5);
   }
 
-  private dessinSigne(t: number) {
-    return this.toile(`signe_${t}`, 26, 26, (c) => {
-      const p = (f: string, l: [number, number, number, number][]) => { c.fillStyle = f; for (const [x, y, w, h] of l) c.fillRect(x, y, w, h); };
-      if (t === 0) p('#d7b8ff', [[4, 18, 4, 6], [5, 16, 2, 1], [13, 11, 4, 6], [14, 9, 2, 1], [6, 4, 4, 6], [7, 2, 2, 1], [18, 1, 4, 5]]);
-      else if (t === 1) { p('#5d5878', [[5, 4, 16, 20], [7, 2, 12, 2]]); p('#7a7499', [[6, 5, 13, 17]]); p('#e2c4ff', [[12, 6, 2, 13], [8, 8, 4, 2], [14, 11, 4, 2], [9, 16, 3, 2]]); }
-      else if (t === 2) for (const [x, y] of [[5, 6], [15, 4], [10, 14], [18, 15]]) { p('#7a4b52', [[x, y, 5, 5]]); p('#e39aa6', [[x + 1, y - 1, 3, 2], [x - 1, y + 1, 2, 3], [x + 4, y + 1, 2, 3]]); p('#4b3a2c', [[x + 2, y + 5, 1, 4]]); }
-      else { c.strokeStyle = '#ffe9a8'; for (const r of [4, 8, 12]) { c.beginPath(); for (let k = 0; k <= 8; k++) { const a = k * Math.PI / 4; c.lineTo(13 + Math.cos(a) * r, 13 + Math.sin(a) * r); } c.stroke(); } for (let k = 0; k < 4; k++) { const a = k * Math.PI / 4; c.beginPath(); c.moveTo(13 - Math.cos(a) * 12, 13 - Math.sin(a) * 12); c.lineTo(13 + Math.cos(a) * 12, 13 + Math.sin(a) * 12); c.stroke(); } }
-    });
+  /** Les empreintes luisent à la lumière violette et restent visibles ; au bout, le coffre n'existe que dans la dorée. */
+  private pister(dt: number) {
+    for (const q of this.souvenirs) {
+      if (q.pris) continue;
+      for (const p of q.pas) {
+        if (this.violet && this.eclaire(p.x, p.y)) p.vu = Math.min(1, p.vu + dt * 4); else if (p.vu > 0.45) p.vu = Math.max(0.45, p.vu - dt * 0.5); else p.vu = Math.max(0, p.vu - dt);
+        p.s.setAlpha(p.vu);
+      }
+      q.vu = Phaser.Math.Clamp(q.vu + (!this.violet && this.eclaire(q.x, q.y - 6) ? 4 : -1.6) * dt, 0, 1);
+      q.s.setAlpha(q.vu);
+    }
+  }
+  private coffre() { return this.souvenirs.find((q) => !q.pris && q.vu > 0.4 && Math.hypot(q.x - this.x, q.y - 4 - this.y) < 34); }
+  private ouvrir(q: Souvenir) {
+    q.pris = true;
+    q.pas.forEach((p) => this.tweens.add({ targets: p.s, alpha: 0, duration: 500 }));
+    ajouterCadre(this, morceau('coffre', 137, 0, 17, 21)); q.s.setTexture('coffre', nomCadre(morceau('coffre', 137, 0, 17, 21))).setAlpha(1);
+    ctx.son('metalLatch', 0.7); ctx.son('flute_3', 0.6);
+    jouerFx(this, 'nova', q.x, q.y - 8, { teinte: 'lumiere', taille: 90, profondeur: 100003 });
+    const [id, n] = LIEUX[this.lieu].tresor[q.pouvoir];
+    this.gagner(id, n, q.x, q.y - 10); this.gagner('essence_spectrale', 1, q.x, q.y - 10, 1);
+    this.huile = Math.min(100, this.huile + 10);
+    const reste = melanger(Object.keys(DONS).filter((d) => !this.dons.has(d))).slice(0, 3);
+    this.scene.pause();
+    const p = POUVOIRS[q.pouvoir];
+    page.fenetre(`<div class="e-boite" style="--c:#8a6fd0"><h2>Un souvenir retrouvé</h2><p>Le Grand Esprit perd un pouvoir : <b>${p.nom}</b>. ${p.sans}.</p>${reste.length ? '<p>Le souvenir t’apprend une chose, pour toute la nuit. Laquelle ?</p>' : ''}<div class="e-dons">${reste.map((d, k) => `<button data-e="${d}" ${k ? '' : 'data-premier'}><img src="${urlIcone(DONS[d].icone)}" alt=""><b>${DONS[d].nom}</b><small>${DONS[d].desc}</small></button>`).join('') || '<button data-e="rien" data-premier>Continuer</button>'}</div></div>`,
+      Object.fromEntries([...reste, 'rien'].map((d) => [d, () => { if (d !== 'rien') this.dons.add(d); page.fermer(); entrees.capturerTout(); this.scene.resume(); page.annonce(this.souvenirs.every((s) => s.pris) ? 'Il n’a plus aucun pouvoir. Appelle-le !' : `${p.sans}. Suis une autre piste, ou appelle-le`, 3200); }])));
   }
 
   // ─── Une image ──────────────────────────────────────────────────────
+  private get portee() { return ENQUETE.portee * (this.dons.has('portee') ? 1.25 : 1); }
+  private get demi() { return ENQUETE.demiAngle * (this.dons.has('angle') ? 1.3 : 1); }
   update(_t: number, ms: number) {
     if (this.fini || !this.debutPret || page.ouvert) return;
     const dt = Math.min(0.04, ms / 1000);
     this.temps += dt;
-    const d = this.dir(), m = Math.hypot(d.x, d.y);
-    if (m > 0.1) { this.face = { x: d.x / m, y: d.y / m }; const p = { x: this.x, y: this.y }; this.ile.glisser(p, d.x * 84 * dt, d.y * 84 * dt, (x, y) => this.passe(x, y)); this.x = p.x; this.y = p.y; }
+    const d = this.dir(), m = Math.hypot(d.x, d.y), v0 = 84 * (this.dons.has('pas') ? 1.2 : 1);
+    if (m > 0.1) { this.face = { x: d.x / m, y: d.y / m }; const p = { x: this.x, y: this.y }; this.ile.glisser(p, d.x * v0 * dt, d.y * v0 * dt, (x, y) => this.passe(x, y)); this.x = p.x; this.y = p.y; }
     // La lanterne suit la souris si on s'en sert, sinon la marche.
     const p = this.input.activePointer, souris = entrees.mode === 'clavier' && p.moveTime > 0 && this.time.now - p.moveTime < 4000;
     const v = souris ? Math.atan2(p.worldY - this.y, p.worldX - this.x) : entrees.mode === 'manette' && Math.hypot(entrees.axeDroit.x, entrees.axeDroit.y) > 0.3 ? Math.atan2(entrees.axeDroit.y, entrees.axeDroit.x) : Math.atan2(this.face.y, this.face.x);
@@ -163,8 +179,8 @@ export class Enquete extends Essai {
     const sens = Math.abs(Math.cos(this.angle)) > 0.7 ? (Math.cos(this.angle) < 0 ? 'gauche' : 'droite') : Math.sin(this.angle) < 0 ? 'haut' : 'bas';
     this.heros.setPosition(this.x, this.y + 16).setDepth(this.y).play(`${m > 0.1 ? 'marche' : 'repos'}_${sens}`, true);
     if (this.vient('b')) { this.violet = !this.violet; ctx.son('metalClick', 0.4); }
-    if (this.vient('c')) { this.carnet(); return; }
-    this.huile -= (this.violet ? ENQUETE.violet : ENQUETE.or) * dt;
+    if (this.vient('c')) this.appeler();
+    this.huile -= (this.violet ? ENQUETE.violet : ENQUETE.or) * (this.dons.has('huile') ? 0.75 : 1) * dt;
     this.noir = Math.max(0, this.noir - dt);
     if (this.huile <= 0) { this.terminer('La lanterne s’éteint', 'Tu retrouves la sortie à tâtons.'); return; }
     for (const o of this.objets) {
@@ -173,18 +189,19 @@ export class Enquete extends Essai {
       o.vu = Phaser.Math.Clamp(o.vu + (l ? 5 : -2.2) * dt, 0, 1);
       o.s.setAlpha(o.genre === 'or' ? 0.16 + o.vu * 0.84 : o.vu);
     }
-    this.vient('a');
+    this.pister(dt);
+    if (this.vient('a')) { const q = this.coffre(); if (q) { this.ouvrir(q); return; } }
     if (this.tient('a') && this.temps > this.prochainCoup) this.recolter();
-    const f = this.chercher(dt, m > 0.1);
-    this.hanter(dt);
+    for (const f of [...this.fantomes]) this.flotter(f, dt);
+    if (this.phase === 'tenir') this.lutter(dt);
     this.dessinerNuit();
-    this.afficher(f);
+    this.afficher();
   }
 
   private eclaire(x: number, y: number) {
     if (this.noir > 0) return false;
     const dx = x - this.x, dy = y - this.y, r = Math.hypot(dx, dy);
-    return r < 24 || (r < ENQUETE.portee && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(dy, dx) - this.angle)) < ENQUETE.demiAngle);
+    return r < 24 || (r < this.portee && Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(dy, dx) - this.angle)) < this.demi);
   }
   /** Un arbre spectral ne barre la route que s'il est éclairé : dans le noir, on le traverse. */
   private passe(x: number, y: number) {
@@ -211,126 +228,96 @@ export class Enquete extends Essai {
     jouerFx(this, 'eclat', o.x, o.y - 12, { teinte: this.violet ? 'foudre' : 'lumiere', taille: 38 });
     this.tweens.add({ targets: o.s, angle: { from: auChoix([-6, 6]), to: 0 }, duration: 160 });
     if (--o.pv > 0) return;
-    o.g.butin.forEach((b, k) => this.gagner(b.ressource, Math.round(entier(b.min, b.max) * ENQUETE.bonus), o.x, o.y - 14, k));
+    o.g.butin.forEach((b, k) => this.gagner(b.ressource, Math.round(entier(b.min, b.max) * ENQUETE.bonus * (this.dons.has('mains') ? 1.5 : 1)), o.x, o.y - 14, k));
     for (const r of o.g.rares ?? []) if (Math.random() < r.chance) this.gagner(r.ressource, 1, o.x, o.y - 14, 2);
-    if (o.indice) this.trouver(o.indice);
     this.ile.pris[o.c] = 0;
     o.s.destroy();
     if (o.g.epuise) { ajouterCadre(this, o.g.epuise); this.add.image(o.x, o.y, o.g.epuise.cle, nomCadre(o.g.epuise)).setOrigin(0.5, 1).setDepth(o.y - 5); }
     this.objets.splice(this.objets.indexOf(o), 1);
   }
 
-  /** Les indices : on les révèle avec la bonne lumière, l'immobilité ou une fouille. Rend la force du frisson (0 à 1). */
-  private chercher(dt: number, bouge: boolean) {
-    let pres = 1e9;
-    for (const i of this.indices) {
-      if (i.trouve || this.trouves.has(i.t)) { i.s?.setAlpha(i.trouve ? 1 : 0.0); continue; }
-      const r = Math.hypot(i.x - this.x, i.y - this.y), mode = SIGNES[i.t].mode;
-      pres = Math.min(pres, r);
-      let ok = false;
-      if (mode === 'calme') ok = r < 46 && !bouge;
-      else if (mode === 'fouille') { if (!i.s) continue; ok = r < 26 && this.tient('a'); }
-      else ok = (mode === 'violet') === this.violet && this.eclaire(i.x, i.y);
-      i.pris = Phaser.Math.Clamp(i.pris + (ok ? dt / 1.1 : -dt * 0.7), 0, 1);
-      if (mode === 'violet' || mode === 'or') i.s!.setAlpha(i.pris);
-      if (i.pris >= 1) this.trouver(i);
-    }
-    const st = this.stele;
-    if (st && !this.metierSu) {
-      st.lu = Phaser.Math.Clamp(st.lu + (this.eclaire(st.x, st.y - 6) && Math.hypot(st.x - this.x, st.y - this.y) < 40 ? dt : -dt), 0, 1.2);
-      if (st.lu >= 1.2) { this.metierSu = true; this.mot(`« ${METIERS[this.esprit.metier].nom} »`, st.x, st.y - 24, '#e6d6ff', 12); page.annonce(`L’épitaphe dit : ${METIERS[this.esprit.metier].nom.toLowerCase()}`); ctx.son('bookFlip1', 0.6); }
-    }
-    return Phaser.Math.Clamp(1 - (pres - 30) / 260, 0, 1);
+  // ─── Les fantômes de la nuit ────────────────────────────────────────
+  private apparaitre(loin = 230) {
+    const e = auChoix<Espece>(['egare', 'egare', 'egare', 'porteur', 'porteur', 'farceur']), a = hasard(0, 6.283), r = loin + hasard(0, 70);
+    const x = Phaser.Math.Clamp(this.x + Math.cos(a) * r, 20, this.ile.largeur - 20), y = Phaser.Math.Clamp(this.y + Math.sin(a) * r, 20, this.ile.hauteur - 20);
+    const s = this.add.sprite(x, y, 'fantome').setAlpha(0).setScale(e === 'egare' ? 1.25 : 1.45).setTint(ESPECES[e].teinte).setDepth(100002).play({ key: 'fantome', startFrame: entier(0, 9) });
+    const id = e === 'porteur' ? auChoix([LIEUX[this.lieu].quoi, 'bois_spectral', 'soie', 'champignon_brume', 'feuille_ambre']) : '';
+    this.fantomes.push({ e, x, y, a: hasard(0, 6), lien: 0, s, porte: id ? { id, s: this.add.image(x, y, `icone:${id}`).setScale(0.5).setDepth(100003) } : null, repos: 0 });
   }
-  private trouver(i: Indice) {
-    if (i.trouve || this.trouves.has(i.t)) return;
-    i.trouve = true;
-    this.trouves.add(i.t);
-    ctx.son('flute_2', 0.6);
-    jouerFx(this, 'scintille', i.x, i.y - 6, { teinte: 'foudre', taille: 52, profondeur: 100001 });
-    const n = this.trouves.size;
-    page.annonce(n >= 3 ? `${SIGNES[i.t].nom} ! Ouvre le carnet et donne-lui son nom` : `Indice ${n} : ${SIGNES[i.t].nom.toLowerCase()}`, 3000);
-  }
-
-  // ─── Le carnet ──────────────────────────────────────────────────────
-  private possible(e: Esprit) {
-    const t = [...this.trouves], communs = t.filter((s) => e.signes.includes(s)).length;
-    // Un menteur laisse un faux indice : dès qu'on en a quatre, l'un d'eux est de trop.
-    return (t.length > 3 ? communs === 3 : communs === t.length) && (!this.metierSu || METIERS[e.metier] === METIERS[this.esprit.metier]);
-  }
-  private carnet() {
-    const t = this.trouves;
-    ctx.son('bookOpen', 0.6);
-    const indices = SIGNES.map((s, n) => `<span class="${t.has(n) ? 'vu' : ''}" title="${s.aide}"><img src="${urlIcone(s.icone)}" alt="">${s.nom}</span>`).join('');
-    const liste = ESPRITS.map((e, n) => ({ e, n, ok: this.possible(e) })).sort((a, b) => Number(b.ok) - Number(a.ok));
-    const noms = liste.map(({ e, n, ok }, k) => `<button data-e="n${n}" class="${ok ? '' : 'exclu'}" ${k ? '' : 'data-premier'}><b>${e.nom}</b><small>${METIERS[e.metier].nom}</small><span class="signes">${e.signes.map((s) => `<span class="signe ${t.has(s) ? 'vu' : ''}" title="${SIGNES[s].nom}"><img src="${urlIcone(SIGNES[s].icone)}" alt="${SIGNES[s].nom}"></span>`).join('')}</span></button>`).join('');
-    const manque = SIGNES.filter((_, n) => !t.has(n)).map((s) => `<b>${s.nom}</b> : ${s.aide}`).join(' ');
-    const conseil = t.size > 3 ? 'Quatre indices : cet esprit ment, l’un d’eux est faux. L’épitaphe de la stèle donne son métier.' : t.size === 3 ? 'Trois indices : son nom est là, sauf s’il ment et qu’il en laisse un quatrième.' : manque;
-    this.scene.pause();
-    const fermer = () => { page.fermer(); entrees.capturerTout(); this.scene.resume(); };
-    page.fenetre(`<div class="e-boite e-carnet" style="--c:#8a6fd0"><h2>Le carnet des noms</h2><div class="e-indices">${indices}</div><p>${this.metierSu ? `Métier : <b>${METIERS[this.esprit.metier].nom}</b>. ` : ''}${conseil}</p><div class="noms">${noms}</div><p class="e-boutons" style="margin-top:12px !important"><button data-e="non">Refermer</button></p></div>`,
-      { non: fermer, ...Object.fromEntries(ESPRITS.map((e, n) => [`n${n}`, () => { fermer(); this.nommer(e); }])) });
-  }
-  private nommer(e: Esprit) {
-    if (this.phase === 'tenir') return;
-    if (e === this.esprit) {
-      this.phase = 'tenir'; this.lien = 0.25;
-      this.fx = this.x + Math.cos(this.angle) * 80; this.fy = this.y + Math.sin(this.angle) * 80;
-      ctx.son('flute_4', 0.7);
-      page.annonce(`« ${e.nom} ! » Garde-le dans ta lumière`, 3000);
-      return;
-    }
-    this.erreurs++; this.huile -= ENQUETE.erreur; this.noir = 2.6;
-    ctx.son('boo_1', 0.8);
-    this.cameras.main.shake(300, 0.008);
-    if (this.erreurs >= 3) { page.annonce('Vexé, l’esprit s’en va'); this.nouvelEsprit(); } else page.annonce(`Ce n’est pas ${e.nom}. L’esprit souffle ta lanterne`, 2800);
-  }
-
-  // ─── L'esprit ───────────────────────────────────────────────────────
-  private hanter(dt: number) {
-    const s = this.fantome;
-    const vers = (tx: number, ty: number, v: number) => { const dx = tx - this.fx, dy = ty - this.fy, l = Math.hypot(dx, dy) || 1; this.fx += dx / l * v * dt; this.fy += dy / l * v * dt; };
-    const dist = () => Math.hypot(this.fx - this.x, this.fy - this.y);
-    if (this.phase === 'cherche') {
-      s.setAlpha(Math.max(0, s.alpha - dt * 2));
-      if (this.temps < this.prochaine) return;
-      const a = this.angle + Math.PI + hasard(-0.8, 0.8);
-      this.fx = this.x + Math.cos(a) * 150; this.fy = this.y + Math.sin(a) * 150;
-      this.phase = 'approche'; this.finPhase = this.temps + 11;
-      ctx.son('boo_1', 0.6);
-      page.annonce('Il approche ! Repousse-le avec ta lumière');
-    } else if (this.phase === 'approche') {
-      const vu = this.eclaire(this.fx, this.fy);
-      vers(this.x, this.y, vu ? -70 : 46 + this.nommes * 4);
-      s.setAlpha(Math.min(0.9, s.alpha + dt * 1.5)).setTint(vu ? 0xffffff : 0xb79bff);
-      this.lien = vu ? this.lien + dt : this.lien;
-      if (dist() < 14) { this.huile -= ENQUETE.frole; this.noir = 0.8; ctx.son('boo_1', 0.8); this.cameras.main.shake(200, 0.007); this.mot('Brrr !', this.x, this.y - 28, '#d7c6ff', 12); }
-      if (dist() < 14 || this.lien > 1.6 || this.temps > this.finPhase) { this.phase = 'cherche'; this.lien = 0; this.prochaine = this.temps + hasard(24, 34); }
+  private flotter(f: Fantome, dt: number) {
+    const k = ESPECES[f.e], dx = this.x - f.x, dy = this.y - f.y, l = Math.hypot(dx, dy) || 1, vu = this.eclaire(f.x, f.y);
+    f.a += Math.sin(this.temps * 0.7 + f.x * 0.02) * 1.6 * dt; f.repos -= dt;
+    let vx = Math.cos(f.a) * k.vitesse * 0.6, vy = Math.sin(f.a) * k.vitesse * 0.6;
+    if (vu && this.violet) {
+      // La violette les retient et les apaise.
+      vx *= 0.25; vy *= 0.25;
+      f.lien += dt / k.calme * (this.dons.has('voix') ? 1.4 : 1);
+      if (f.lien >= 1) { this.apaiserFantome(f); return; }
     } else {
-      // Bien nommé, il se débat : il file par à-coups autour de toi.
-      const t = this.temps * (1.1 + this.nommes * 0.12), r = 62 + Math.sin(t * 1.7) * 26, a = t * 1.15 + Math.sin(t * 2.3) * 1.1;
-      vers(this.x + Math.cos(a) * r, this.y + Math.sin(a) * r, 112);
-      const vu = this.eclaire(this.fx, this.fy);
-      this.lien += (vu ? 1 / ENQUETE.tenir : -0.09) * dt;
-      s.setAlpha(0.95).setTint(vu ? 0xfff2c0 : 0xa98cf0);
-      if (vu && Math.random() < 0.06) this.add.particles(this.fx, this.fy, 'halo_doux', { lifespan: 500, speed: 30, scale: { start: 0.08, end: 0 }, tint: 0xffe9a8, stopAfter: 4 }).setDepth(100001);
-      if (this.lien >= 1) this.liberer();
-      else if (this.lien <= 0) { this.phase = 'cherche'; this.lien = 0; this.prochaine = this.temps + 24; page.annonce('Il t’a échappé. Redis son nom quand tu es prêt'); }
+      f.lien = Math.max(0, f.lien - dt * 0.35);
+      if (vu) { vx = -dx / l * 75; vy = -dy / l * 75; } // la dorée les fait fuir
+      else if (f.e === 'farceur' && f.repos <= 0 && l < 210) { vx = dx / l * k.vitesse; vy = dy / l * k.vitesse; }
+      else if (f.e === 'porteur' && l < 70) { vx = -dx / l * k.vitesse; vy = -dy / l * k.vitesse; }
+      else if (l > 260) { vx = dx / l * 40; vy = dy / l * 40; } // la forêt n'est jamais vide autour de toi
     }
-    s.setPosition(this.fx, this.fy + Math.sin(this.temps * 4) * 3).setFlipX(this.fx > this.x);
+    f.x += vx * dt; f.y += vy * dt;
+    if (f.e === 'farceur' && f.repos <= 0 && l < 13) { f.repos = 6; f.a = hasard(0, 6); this.huile -= ENQUETE.vol; ctx.son('boo_1', 0.6); this.cameras.main.shake(140, 0.005); this.mot('Il boit ton huile !', this.x, this.y - 28, '#ff9a8a', 12); }
+    const y = f.y + Math.sin(this.temps * 3 + f.a) * 3;
+    f.s.setPosition(f.x, y).setFlipX(vx > 0).setAlpha(Math.min(vu ? 0.95 : 0.5, f.s.alpha + dt));
+    f.porte?.s.setPosition(f.x, y + 9).setAlpha(f.s.alpha);
   }
+  private apaiserFantome(f: Fantome) {
+    this.fantomes.splice(this.fantomes.indexOf(f), 1);
+    this.apaises++;
+    ctx.son(auChoix(['flute_1', 'flute_2']), 0.5);
+    jouerFx(this, 'scintille', f.x, f.y, { teinte: 'foudre', taille: 56, profondeur: 100003 });
+    this.gagner('essence_spectrale', f.e === 'farceur' ? 2 : 1, f.x, f.y);
+    if (f.porte) { this.gagner(f.porte.id, Math.round(entier(3, 5) * (this.dons.has('mains') ? 1.5 : 1)), f.x, f.y, 1); f.porte.s.destroy(); }
+    this.huile = Math.min(100, this.huile + ENQUETE.goutte);
+    this.tweens.add({ targets: f.s, y: f.y - 40, alpha: 0, duration: 700, onComplete: () => f.s.destroy() });
+    this.time.delayedCall(2500, () => { if (!this.fini) this.apparaitre(); });
+  }
+
+  // ─── Le Grand Esprit ────────────────────────────────────────────────
+  private a(p: (typeof POUVOIRS)[number]['id']) { const k = POUVOIRS.findIndex((q) => q.id === p); return this.souvenirs.some((q) => q.pouvoir === k && !q.pris); }
+  private appeler() {
+    if (this.phase === 'tenir') return;
+    if (this.temps < this.rappel) { page.annonce('Il se cache encore. Attends un peu'); return; }
+    this.phase = 'tenir'; this.lien = 0.22; this.couleurGrand = 'violet'; this.prochainChange = this.temps + ENQUETE.change; this.prochainSouffle = this.temps + 5;
+    this.fx = this.x + Math.cos(this.angle) * 90; this.fy = this.y + Math.sin(this.angle) * 90;
+    ctx.son('flute_4', 0.8); this.cameras.main.shake(260, 0.006);
+    page.annonce('Le Grand Esprit ! Éclaire-le avec la flamme de sa couleur', 3400);
+  }
+  private lutter(dt: number) {
+    const vif = this.a('vif'), t = this.temps * (vif ? 1.75 : 1), r = 66 + Math.sin(t * 1.7) * 24, a = t * 0.95 + Math.sin(t * 1.9) * 0.9;
+    const place = (k: number) => ({ x: this.x + Math.cos(a + k * 2.09) * r, y: this.y + Math.sin(a + k * 2.09) * r * 0.85 });
+    const p = place(0), dx = p.x - this.fx, dy = p.y - this.fy, l = Math.hypot(dx, dy) || 1, v = Math.min(vif ? 150 : 92, l * 6);
+    this.fx += dx / l * v * dt; this.fy += dy / l * v * dt;
+    if (this.temps > this.prochainChange) { this.prochainChange = this.temps + ENQUETE.change * hasard(0.85, 1.25); this.couleurGrand = this.couleurGrand === 'or' ? 'violet' : 'or'; ctx.son('bing_1', 0.6); jouerFx(this, 'anneau', this.fx, this.fy, { teinte: this.couleurGrand === 'or' ? 'lumiere' : 'foudre', taille: 90, profondeur: 100005 }); }
+    if (this.a('souffle') && this.temps > this.prochainSouffle) { this.prochainSouffle = this.temps + 6.5; this.noir = 1.3; ctx.son('boo_1', 0.7); this.mot('Fouuuh !', this.fx, this.fy - 34, '#cfe6ff', 13); }
+    const vu = this.eclaire(this.fx, this.fy), juste = (this.couleurGrand === 'violet') === this.violet;
+    this.lien += (vu && juste ? (this.dons.has('voix') ? 1.25 : 1) / ENQUETE.tenir : vu ? -0.015 : -0.05) * dt;
+    const c = this.couleurGrand === 'or' ? 0xffc94a : 0xb06bff;
+    this.grand.setPosition(this.fx, this.fy + Math.sin(this.temps * 4) * 4).setAlpha(0.95).setTint(c).setFlipX(this.fx > this.x);
+    this.reflets.forEach((s, k) => { const q = place(k + 1); s.setPosition(q.x, q.y + Math.sin(this.temps * 4 + k) * 4).setAlpha(this.a('doubles') ? 0.6 : 0).setTint(c); });
+    if (this.lien >= 1) this.liberer();
+    else if (this.lien <= 0) { this.congedier(); this.rappel = this.temps + 9; page.annonce('Il t’a échappé. Trouve un souvenir pour l’affaiblir, puis rappelle-le', 3600); }
+  }
+  private congedier() { this.phase = 'cherche'; this.lien = 0; for (const s of [this.grand, ...this.reflets]) this.tweens.add({ targets: s, alpha: 0, duration: 400 }); }
   private liberer() {
+    const force = this.souvenirs.filter((q) => !q.pris).length;
     this.nommes++;
     ctx.son('flute_3', 0.8);
-    jouerFx(this, 'nova', this.fx, this.fy, { teinte: 'lumiere', taille: 120, profondeur: 100001 });
-    METIERS[this.esprit.metier].tresor.forEach(([id, n], k) => this.gagner(id, n, this.fx, this.fy, k));
-    this.gagner('essence_spectrale', this.menteur ? 6 : 4, this.fx, this.fy, 3);
-    this.huile = Math.min(ENQUETE.huile, this.huile + Math.max(12, ENQUETE.rendue - 4 * (this.nommes - 1))); // de moins en moins : une nuit finit toujours
-    this.mot(`Merci… dit ${this.esprit.nom}`, this.fx, this.fy - 26, '#fff2c0', 13);
-    this.nouvelEsprit();
+    jouerFx(this, 'nova', this.fx, this.fy, { teinte: 'lumiere', taille: 150, profondeur: 100005 });
+    LIEUX[this.lieu].tresor.forEach(([id, n], k) => this.gagner(id, n + force * Math.ceil(n / 2), this.fx, this.fy, k));
+    this.gagner('essence_spectrale', 5 + force * 4, this.fx, this.fy, 3);
+    this.huile = Math.min(ENQUETE.huile, this.huile + Math.max(14, ENQUETE.rendue - 6 * (this.nommes - 1))); // de moins en moins : une nuit finit toujours
+    this.congedier();
+    this.mot(force ? `Apaisé avec ${force} pouvoir${force > 1 ? 's' : ''} : trésor grossi !` : 'Il s’endort enfin', this.fx, this.fy - 30, '#fff2c0', 13);
+    this.nouvelleAffaire();
   }
   protected quitter() { this.scene.resume(); this.terminer('Tu rentres', 'La forêt garde ses autres secrets.'); }
-  private terminer(t: string, x: string) { this.finir(t, x, [['Esprits nommés', String(this.nommes)]], this.nommes); }
+  private terminer(t: string, x: string) { this.finir(t, x, [['Grands Esprits', String(this.nommes)], ['Fantômes apaisés', String(this.apaises)]], this.apaises + this.nommes * 5); }
 
   // ─── Dessin de la nuit ──────────────────────────────────────────────
   private dessinerNuit() {
@@ -343,35 +330,38 @@ export class Enquete extends Essai {
     c.setTransform(1 / ex, 0, 0, 1 / ey, -(vue.x - 4) / ex, -(vue.y - 4) / ey);
     const x = this.x, y = this.y - 4;
     if (this.noir <= 0) {
-      const R = ENQUETE.portee * (0.97 + Math.sin(this.temps * 13) * 0.015);
+      const R = this.portee * (0.97 + Math.sin(this.temps * 13) * 0.015);
       c.globalCompositeOperation = 'destination-out';
       for (const [da, f] of [[1.22, 0.45], [1, 0.85]] as const) {
         const g = c.createRadialGradient(x, y, 8, x, y, R * 1.12);
         g.addColorStop(0, `rgba(0,0,0,${f})`); g.addColorStop(0.7, `rgba(0,0,0,${f * 0.85})`); g.addColorStop(1, 'rgba(0,0,0,0)');
-        c.fillStyle = g; c.beginPath(); c.moveTo(x, y); c.arc(x, y, R * 1.12, this.angle - ENQUETE.demiAngle * da, this.angle + ENQUETE.demiAngle * da); c.fill();
+        c.fillStyle = g; c.beginPath(); c.moveTo(x, y); c.arc(x, y, R * 1.12, this.angle - this.demi * da, this.angle + this.demi * da); c.fill();
       }
       const g = c.createRadialGradient(x, y, 4, x, y, 44);
       g.addColorStop(0, 'rgba(0,0,0,.85)'); g.addColorStop(1, 'rgba(0,0,0,0)');
       c.fillStyle = g; c.beginPath(); c.arc(x, y, 44, 0, 7); c.fill();
       c.globalCompositeOperation = 'source-over';
-      const t = c.createRadialGradient(x, y, 4, x, y, R), k = this.violet ? '150,90,255' : '255,190,90';
-      t.addColorStop(0, `rgba(${k},${this.violet ? 0.42 : 0.24})`); t.addColorStop(1, `rgba(${k},0)`);
-      c.fillStyle = t; c.beginPath(); c.moveTo(x, y); c.arc(x, y, R, this.angle - ENQUETE.demiAngle, this.angle + ENQUETE.demiAngle); c.fill();
+      const t = c.createRadialGradient(x, y, 4, x, y, R), k = this.violet ? '128,30,255' : '255,190,90';
+      t.addColorStop(0, `rgba(${k},${this.violet ? 0.74 : 0.24})`); if (this.violet) t.addColorStop(0.75, `rgba(${k},.5)`);
+      t.addColorStop(1, `rgba(${k},0)`);
+      c.fillStyle = t; c.beginPath(); c.moveTo(x, y); c.arc(x, y, R, this.angle - this.demi, this.angle + this.demi); c.fill();
     }
     c.globalCompositeOperation = 'source-over';
     this.toileNuit.refresh();
   }
 
-  private afficher(frisson: number) {
-    const o = this.aPortee(), t = nomTouche('a'), tc = nomTouche('c');
-    const fouille = this.indices.find((i) => i.s && !i.trouve && SIGNES[i.t].mode === 'fouille' && Math.hypot(i.x - this.x, i.y - this.y) < 26);
-    ctx.ui.invite(this.phase === 'tenir' ? 'Garde l’esprit dans ta lumière' : o ? `${t ? `[${t}] ` : ''}${o.g.nom}` : fouille ? `${t ? `[${t}] ` : ''}Fouiller (garde appuyé)` : this.trouves.size >= 3 ? `${tc ? `[${tc}] ` : ''}Donner un nom à l’esprit` : null);
+  private afficher() {
+    const o = this.aPortee(), q = this.coffre(), t = nomTouche('a'), tb = nomTouche('b'), tc = nomTouche('c'), tt = (k: string) => (k ? `[${k}] ` : '');
+    // Au bout d'une piste, en violet, on rappelle que le coffre se cache de l'autre flamme.
+    const bout = this.violet && this.souvenirs.some((s) => !s.pris && Math.hypot(s.x - this.x, s.y - this.y) < 52);
+    const juste = (this.couleurGrand === 'violet') === this.violet;
+    ctx.ui.invite(this.phase === 'tenir' ? (juste ? 'Garde-le dans ta lumière' : `${tt(tb)}Change de flamme : il est ${this.couleurGrand === 'or' ? 'doré' : 'violet'}`) : q ? `${tt(t)}Ouvrir le souvenir` : bout ? `La piste s’arrête ici. ${tt(tb)}Essaie la flamme dorée` : o ? `${tt(t)}${o.g.nom}` : null);
     const g = this.jauge.clear();
-    const arc = (x: number, y: number, k: number, coul: number) => g.lineStyle(4, 0x1b1530, 0.8).strokeCircle(x, y, 17).lineStyle(3, coul, 1).beginPath().arc(x, y, 17, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2).strokePath();
-    if (this.phase === 'tenir') arc(this.fx, this.fy, this.lien, 0xffe28a);
-    for (const i of this.indices) if (!i.trouve && i.pris > 0.02) { if (SIGNES[i.t].mode === 'calme') arc(this.x, this.y - 4, i.pris, 0xc9a8ff); else arc(i.x, i.y - 4, i.pris, 0xc9a8ff); }
-    if (this.stele && !this.metierSu && this.stele.lu > 0.05) arc(this.stele.x, this.stele.y - 8, this.stele.lu / 1.2, 0xe6d6ff);
-    page.jauges([{ nom: 'Huile de la lanterne', v: this.huile / 100, classe: this.huile < 25 ? 'rouge' : 'or' }, { nom: frisson > 0.8 ? 'Frisson : tout près' : 'Frisson', v: frisson, classe: 'violet' }]);
-    page.but(`${SIGNES.map((s, n) => (this.trouves.has(n) ? `<img src="${urlIcone(s.icone)}" alt="${s.nom}" title="${s.nom}">` : '')).join('')}<span>${this.trouves.size}/3 indices</span>${this.nommes ? `<span class="multi">${this.nommes} nommé${this.nommes > 1 ? 's' : ''}</span>` : ''}`);
+    const arc = (x: number, y: number, k: number, coul: number, r = 17) => g.lineStyle(4, 0x1b1530, 0.8).strokeCircle(x, y, r).lineStyle(3, coul, 1).beginPath().arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2).strokePath();
+    if (this.phase === 'tenir') arc(this.fx, this.fy, this.lien, juste ? 0x9be86a : 0xff6a5a, 32);
+    for (const f of this.fantomes) { if (f.lien > 0.03) arc(f.x, f.y, f.lien, 0xc77dff); else if (f.e === 'farceur' && Math.hypot(f.x - this.x, f.y - this.y) < 170) this.cercler(g, f.x, f.y + 12, 9, 'mal', 0.5); }
+    page.jauges([{ nom: 'Huile de la lanterne', v: this.huile / 100, classe: this.huile < 25 ? 'rouge' : 'or' }]);
+    page.but(`<span>${this.apaises} apaisé${this.apaises > 1 ? 's' : ''}</span>${this.nommes ? `<span class="multi">${this.nommes} Grand${this.nommes > 1 ? 's' : ''} Esprit${this.nommes > 1 ? 's' : ''}</span>` : ''}`);
+    page.bas(`<div class="flammes"><span class="or ${this.violet ? '' : 'ici'}">Dorée : arbres, coffres</span><span class="vi ${this.violet ? 'ici' : ''}">Violette : empreintes, fantômes</span></div><div class="esprit"><b>Grand Esprit</b>${POUVOIRS.map((p, k) => { const perdu = this.souvenirs.some((s) => s.pouvoir === k && s.pris); return `<span class="${perdu ? 'perdu' : ''}"><img src="${urlIcone(p.icone)}" alt="">${p.nom}</span>`; }).join('')}<em>${this.phase === 'tenir' ? 'Il est là !' : `${tt(tc)}${entrees.mode === 'tactile' ? 'Appeler' : 'L’appeler'}`}</em></div>`, 'affaire');
   }
 }

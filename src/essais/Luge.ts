@@ -3,11 +3,13 @@
 // réchauffe et met le chargement à l'abri. Le froid est le chrono.
 import Phaser from 'phaser';
 import { ctx } from '../contexte.ts';
-import { ROYAUME } from '../data/monde.ts';
+import { GISEMENT, ROYAUME } from '../data/monde.ts';
 import { jouerFx } from '../monde/fx.ts';
 import { lueurDouce } from '../monde/commun.ts';
+import { LUGE_ATELIER, niveau } from './atelier.ts';
 import { page } from './page.ts';
-import { Essai, auChoix, entier, hasard, melanger } from './socle.ts';
+import { urlIcone } from '../ui/icones.ts';
+import { Essai, auChoix, entier, hasard, melanger, morceau } from './socle.ts';
 
 type Troncon = 'foret' | 'lac' | 'falaise';
 type Genre = 'pin' | 'aurore' | 'glace' | 'buisson' | 'rocher' | 'bosse' | 'cristal' | 'glacier' | 'esprit';
@@ -21,11 +23,12 @@ export const LUGE = {
   froid: 1.3, froidGain: 0.12, // chaleur perdue par seconde, et en plus par tronçon
   feu: 45,              // chaleur rendue par un feu
   choc: 9,              // chaleur perdue en percutant un obstacle
-  portee: 40,           // portée de la hache
+  portee: 42,           // portée de la hache
 };
 const NOMS: Record<Troncon, [string, string[]]> = {
   foret: ['La forêt', ['bois_pin', 'resine']], lac: ['Le lac', ['glace', 'baie_givre']], falaise: ['La falaise', ['cristal_givre', 'resine_aurore']],
 };
+const COULEUR: Record<Troncon, number> = { foret: 0x6fae5c, lac: 0x5aa9e6, falaise: 0x8a86a8 };
 const POIDS: Record<Troncon, [Genre, number][]> = {
   foret: [['pin', 60], ['buisson', 12], ['bosse', 7], ['rocher', 6], ['glace', 5], ['esprit', 3]],
   lac: [['glace', 48], ['buisson', 24], ['pin', 8], ['glacier', 6], ['bosse', 7], ['esprit', 4]],
@@ -60,6 +63,10 @@ export class Luge extends Essai {
   private coup = 0; private invincible = 0; private figure = 0; private tours = 0; private bonus = 0; private bonusN = 0;
   private sillage = 0;
   private figures = 0;
+  private fourche: Troncon[] = [];
+  private pret = false;
+  private cercles!: Phaser.GameObjects.Graphics;
+  private n = { patins: 0, cire: 0, caisse: 0, vue: 0, couverture: 0, hache: 0, pare: 0 };
   private emission: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
 
   constructor() { super('Luge'); }
@@ -68,10 +75,9 @@ export class Luge extends Essai {
     this.preparer();
     this.x = 0; this.y = 0; this.z = 0; this.vx = 0; this.vy = 60; this.vz = 0; this.chaleur = 100; this.genere = 0; this.debut = 0; this.rang = 0;
     this.type = 'foret'; this.choses = []; this.decors = []; this.murs = []; this.lacs = []; this.charge = {}; this.trace = [];
-    this.coup = this.invincible = this.figure = this.tours = this.bonus = this.bonusN = this.sillage = this.figures = 0;
+    this.coup = this.invincible = this.figure = this.tours = this.bonus = this.bonusN = this.sillage = this.figures = this.plein = 0;
     this.textures.exists('luge') || this.dessiner();
     const cam = this.cameras.main.setBackgroundColor('#eef0e4');
-    this.zoomer(330);
     this.sol = this.add.tileSprite(0, 0, 2048, 1536, this.carreauSol('sol_givre')).setDepth(-1000);
     this.traces = this.add.graphics().setDepth(-500);
     this.ombre = this.add.ellipse(0, 0, 18, 8, 0x4a6a8a, 0.3).setDepth(-400);
@@ -84,10 +90,40 @@ export class Luge extends Essai {
     // La neige de la Toundra tombe vers le ciel.
     this.add.particles(0, 0, 'toundra_flocons', { frame: [0, 1, 2], emitZone: { type: 'random', source: new Phaser.Geom.Rectangle(-420, -260, 840, 620) } as Phaser.Types.GameObjects.Particles.EmitZoneData,
       lifespan: 2600, frequency: 60, speedY: { min: -40, max: -15 }, scale: { min: 0.3, max: 0.7 }, alpha: { start: 0.8, end: 0 }, tint: 0xa9c4dd }).setDepth(90000).startFollow(this.joueur);
-    cam.startFollow(this.joueur, true, 0.12, 0.16, 0, -70);
-    page.annonce('Longe un pin et frappe quand il est à côté de toi', 3600);
+    this.cercles = this.add.graphics().setDepth(-350);
+    this.feux = []; this.choix = []; this.fourche = melanger<Troncon>(['foret', 'lac', 'falaise']);
+    this.pret = false;
+    this.zoomer(360, true);
+    cam.startFollow(this.joueur, true, 0.12, 0.3);
+    this.poserStand();
     this.generer();
+    this.afficher(0, false);
+    this.atelier();
   }
+
+  /** Le stand, en haut de la pente : on y améliore la luge avant chaque descente. */
+  private poserStand() {
+    const s = this.poser(morceau('solaria_plage_obj2', 1, 145, 63, 62), 74, 14);
+    const b = this.gisement('bloc_glace', 116, 16);
+    this.decors.push({ y: 0, o: s }, { y: 0, o: b });
+  }
+  private atelier() {
+    const v = (id: string) => this.vignette(GISEMENT[id].sprite);
+    const image = (id: string, t: string, c: 'bon' | 'mal') => `<figure class="${c}"><img src="${v(id)}" alt=""><figcaption>${t}</figcaption></figure>`;
+    page.atelier({
+      titre: 'Le stand de la luge', intro: 'Prépare ta luge avec ce que tu as rapporté. Tu repasses ici avant chaque descente.', groupes: [{ lignes: LUGE_ATELIER }], partir: 'Dévaler la pente',
+      avant: `<div class="e-images">${image('pin_enneige', 'Frappe-le en le longeant', 'bon')}${image('bloc_glace', 'Fonce dedans', 'bon')}${image('buisson_givre', 'Passe dessus', 'bon')}${image('cristaux_givre', 'Saute par une bosse', 'bon')}${image('glacier', 'Frappe plusieurs fois', 'bon')}${image('rocher', 'Évite-le !', 'mal')}</div>`,
+      fini: () => {
+        this.n = Object.fromEntries(Object.keys(this.n).map((k) => [k, niveau(`luge_${k}`)])) as typeof this.n;
+        this.zoomer([360, 415, 485, 575][this.n.vue], true);
+        this.pret = true;
+        page.legende([['bon', 'À récolter'], ['mal', 'Rocher : évite']]);
+        page.annonce('Longe un pin et frappe quand il est à côté de toi', 3600);
+      },
+    });
+  }
+  private get capacite() { return 40 + this.n.caisse * 25; }
+  private get poids() { return Object.values(this.charge).reduce((s, n) => s + n, 0); }
 
   /** Luge, traîneau, bosse, corniche, givre des bords : de petits dessins en pixels. */
   private dessiner() {
@@ -174,7 +210,7 @@ export class Luge extends Essai {
   }
 
   private poserFourche(y: number) {
-    this.choix = melanger<Troncon>(['foret', 'lac', 'falaise']);
+    this.choix = this.fourche;
     this.choix.forEach((t, n) => {
       const x = (n - 1) * 166;
       const [nom, res] = NOMS[t];
@@ -183,8 +219,9 @@ export class Luge extends Essai {
         this.add.text(x, y + 18, nom, { fontFamily: 'Pixelify Sans', fontSize: '10px', color: '#3b2a24' }).setOrigin(0.5).setResolution(8).setDepth(y + 61),
         ...res.map((r, k) => this.add.image(x - 9 + k * 18, y + 32, `icone:${r}`).setScale(0.45).setDepth(y + 61)),
         this.add.rectangle(x, y + 47, 4, 10, 0x4a3128).setDepth(y + 59),
+        this.add.rectangle(x, y + 235, 150, 290, COULEUR[t], 0.32).setDepth(-890),
       ];
-      o.forEach((i) => this.decors.push({ y: y + 60, o: i }));
+      o.forEach((i) => this.decors.push({ y: y + 380, o: i }));
     });
     for (const x of [-83, 83]) {
       for (let yy = y + 100; yy < y + 370; yy += 22) this.decors.push({ y: yy, o: this.gisement('rocher', x, yy).setTint(0xc4d2e0).setScale(1.4) });
@@ -201,21 +238,22 @@ export class Luge extends Essai {
     this.feux.push(y);
   }
   private feux: number[] = [];
+  private plein = 0;
 
   // ─── La descente ────────────────────────────────────────────────────
   update(_t: number, ms: number) {
-    if (this.fini) return;
+    if (this.fini || !this.pret || page.ouvert) return;
     const dt = Math.min(0.04, ms / 1000);
     this.temps += dt;
     const d = this.dir(), a = this.vient('a');
     const enLair = this.z > 0;
     const poids = Object.values(this.charge).reduce((s, n) => s + n, 0);
-    const lourd = 1 - Math.min(0.35, poids * 0.004);
+    const lourd = 1 - 0.28 * Math.min(1, poids / this.capacite), agile = 1 + this.n.patins * 0.2;
     const surLac = !enLair && Math.abs(this.x) < 208 && this.lacs.some((l) => this.y > l.y0 && this.y < l.y1);
     // Virer : la neige accroche, la glace beaucoup moins, l'air presque pas.
-    const prise = (enLair ? 1.2 : surLac ? 1.5 : 7) * lourd;
-    this.vx += (d.x * 205 - this.vx) * Math.min(1, prise * dt);
-    const croisiere = Math.min(LUGE.vitesseMax, LUGE.vitesse + this.rang * LUGE.gain) * (surLac ? 1.15 : 1);
+    const prise = (enLair ? 1.2 : surLac ? 1.8 + this.n.patins * 0.9 : 7) * lourd * agile;
+    this.vx += (d.x * 205 * (1 + this.n.patins * 0.1) - this.vx) * Math.min(1, prise * dt);
+    const croisiere = Math.min(LUGE.vitesseMax, LUGE.vitesse + this.rang * LUGE.gain) * (surLac ? 1.15 : 1) * (1 + this.n.cire * 0.1);
     const voulue = d.y < -0.35 ? 0 : croisiere * (d.y > 0.35 ? 1.25 : 1);
     if (!enLair) this.vy += Phaser.Math.Clamp(voulue - this.vy, -330 * dt, 130 * dt);
     this.x += this.vx * dt; this.y += this.vy * dt;
@@ -229,12 +267,12 @@ export class Luge extends Essai {
     if (this.genere === this.debut && this.choix.length && this.y > this.debut - 340) {
       this.type = this.choix[this.x < -83 ? 0 : this.x > 83 ? 2 : 1];
       page.annonce(NOMS[this.type][0]);
-      this.choix = [];
+      this.choix = []; this.fourche = melanger<Troncon>(['foret', 'lac', 'falaise']);
     }
     if (this.choix.length === 0 || this.genere !== this.debut) this.generer();
     while (this.feux.length && this.y > this.feux[0]) { this.feux.shift(); this.seRechauffer(); }
 
-    this.chaleur -= (LUGE.froid + this.rang * LUGE.froidGain) * dt;
+    this.chaleur -= (LUGE.froid + this.rang * LUGE.froidGain) * (1 - this.n.couverture * 0.12) * dt;
     if (this.chaleur <= 0) { this.geler(); return; }
     this.afficher(dt, surLac);
   }
@@ -259,6 +297,9 @@ export class Luge extends Essai {
   }
 
   private prendre(id: string, n: number, x: number, y: number, rang = 0) {
+    const place = this.capacite - this.poids;
+    if (place <= 0) { if (this.temps > this.plein) { this.plein = this.temps + 2.5; this.mot('Traîneau plein !', this.x, this.y - 34, '#ffb0a0', 12); page.annonce('Traîneau plein : le prochain feu le videra'); } return; }
+    n = Math.min(n, place);
     this.charge[id] = (this.charge[id] ?? 0) + n;
     this.gagner(id, n, x, y, rang);
   }
@@ -274,7 +315,7 @@ export class Luge extends Essai {
     this.coup = this.temps + 0.3;
     ctx.son('chop', 0.25);
     const proches = this.choses.filter((c) => !c.fait && (c.g === 'pin' || c.g === 'glace' || c.g === 'glacier' || c.g === 'buisson')
-      && Math.abs(c.x - this.x) < LUGE.portee + (c.g === 'glacier' ? 14 : 0) && c.y - this.y > -26 && c.y - this.y < 34);
+      && Math.abs(c.x - this.x) < LUGE.portee * (1 + this.n.hache * 0.2) + (c.g === 'glacier' ? 14 : 0) && c.y - this.y > -26 && c.y - this.y < 34);
     proches.sort((p, q) => Math.hypot(p.x - this.x, p.y - this.y) - Math.hypot(q.x - this.x, q.y - this.y));
     const c = proches[0];
     const cote = c ? Math.sign(c.x - this.x) || 1 : this.vx < 0 ? -1 : 1;
@@ -337,28 +378,30 @@ export class Luge extends Essai {
         if (this.z === 0 && Math.abs(dx) < 34 && this.vy > 70) { this.z = 0.1; this.vz = 62 + this.vy * 0.42; ctx.son('squick_1', 0.35); this.vy = Math.max(this.vy, 170); }
       } else if (c.g === 'cristal') {
         if (this.z > 14 && Math.abs(dx) < 26) { c.fait = true; c.s.setVisible(false); jouerFx(this, 'cristal', c.x, c.y - 26, { teinte: 'givre', taille: 60 }); ctx.son('metalClick', 0.6); const m = this.multi(); this.prendre('cristal_givre', m, c.x, c.y - 30); if (Math.random() < 0.25) this.prendre('fragment_runique', 1, c.x, c.y - 30, 1); }
-        else if (this.z <= 14 && Math.abs(dx) < 19) this.percuter(c);
+        else if (this.z <= 14) this.tropBas(c);
       } else if (c.g === 'aurore') {
         if (this.z > 9 && Math.abs(dx) < 28) { c.fait = true; ctx.son('flute_1', 0.4); jouerFx(this, 'scintille', c.x, c.y - 26, { teinte: 'nature', taille: 60 }); const m = this.multi(); this.prendre('resine_aurore', entier(1, 2) * m, c.x, c.y - 30); this.prendre('bois_pin', 2 * m, c.x, c.y - 30, 1); c.s.setTint(0x9ab8b0); }
-        else if (this.z <= 9 && Math.abs(dx) < 11) this.percuter(c);
+        else if (this.z <= 9) this.tropBas(c);
       } else if (this.z < 12) {
         if (c.g === 'buisson' && Math.abs(dx) < 19) this.cueillir(c);
         else if (c.g === 'glace' && Math.abs(dx) < 19 && this.vy > 95) { this.cueillir(c); this.vy *= 0.86; this.cameras.main.shake(80, 0.004); }
-        else if ((c.g === 'pin' && Math.abs(dx) < 11) || (c.g === 'rocher' && Math.abs(dx) < 15) || (c.g === 'glacier' && Math.abs(dx) < 27)) this.percuter(c);
+        else if (c.g === 'pin' && Math.abs(dx) < 11) { c.pv = 0; this.vy *= 0.6; ctx.son('dropLeather', 0.5); this.abattre(c, false); }
+        else if (c.g === 'glacier' && Math.abs(dx) < 27 && dy > 0) { this.vy = Math.min(this.vy, 25); if (this.temps > this.coup) this.frapper(); }
+        else if (c.g === 'rocher' && Math.abs(dx) < 14) this.percuter();
       }
     }
     if (!proche) this.sillage = Math.max(0, this.sillage - dt);
   }
 
-  private percuter(c: Chose) {
-    if (c.g === 'glacier' && this.vy < 60) { this.y = Math.min(this.y, c.y - 14); this.vy = 0; return; }
+  /** Une prise en hauteur manquée ne blesse pas : on passe dessous. */
+  private tropBas(c: Chose) { if (c.t) return; c.t = 1; this.mot('Trop haut : prends une bosse', c.x, c.y - 50, '#dff2ff'); }
+  private percuter() {
     if (this.temps < this.invincible) return;
-    if (c.g === 'glacier') { this.y = c.y - 16; this.vy = 0; } else { this.x += this.x < c.x ? -16 : 16; }
-    this.tomber('Aïe !');
+    this.tomber('Aïe, un rocher !');
   }
   private tomber(mot: string) {
     this.invincible = this.temps + 1.3;
-    this.vy *= 0.15; this.vx *= -0.4; this.chaleur -= LUGE.choc; this.bonus = this.bonusN = 0;
+    this.vy *= 0.15; this.vx *= -0.4; this.chaleur -= LUGE.choc * (1 - this.n.pare * 0.25); this.bonus = this.bonusN = 0;
     this.cameras.main.shake(180, 0.009);
     ctx.son('boo_1', 0.35);
     this.mot(mot, this.x, this.y - 30, '#ff9a8a', 12);
@@ -406,11 +449,28 @@ export class Luge extends Essai {
     this.emission?.setPosition(this.x, this.y + 8);
     if (this.emission) this.emission.emitting = this.z === 0 && this.vy > 60;
     const cam = this.cameras.main;
+    // La luge se tient tout en haut de l'écran : presque toute la vue montre la pente à venir.
+    cam.setFollowOffset(0, -cam.height / cam.zoom * 0.33);
+    this.baliser();
     const v = cam.midPoint;
     this.sol.setPosition(Math.round(v.x), Math.round(v.y)).setTilePosition(Math.round(v.x), Math.round(v.y));
     this.givre.setPosition(cam.width / 2, cam.height / 2).setDisplaySize(cam.width / cam.zoom + 4, cam.height / cam.zoom + 4).setAlpha(Phaser.Math.Clamp((55 - this.chaleur) / 55, 0, 1));
-    page.jauges([{ nom: 'Chaleur', v: this.chaleur / 100, classe: this.chaleur < 30 ? 'rouge' : 'or' }, { nom: 'Prochain feu', v: ((this.y % LUGE.troncon) / LUGE.troncon), classe: 'bleu' }]);
+    page.jauges([{ nom: 'Chaleur', v: this.chaleur / 100, classe: this.chaleur < 30 ? 'rouge' : 'or' }, { nom: 'Prochain feu', v: ((this.y % LUGE.troncon) / LUGE.troncon), classe: 'bleu' }, { nom: `Traîneau ${this.poids}/${this.capacite}`, v: this.poids / this.capacite, classe: this.poids >= this.capacite ? 'rouge' : '' }]);
     page.but(`<b>${Math.floor(this.y / 10)} m</b>${this.bonusN ? `<span class="multi">×${this.bonus} pour ${this.bonusN} prise${this.bonusN > 1 ? 's' : ''}</span>` : ''}`);
     void dt;
+  }
+
+  /** Les anneaux au sol, et l'annonce des trois chemins bien avant la fourche. */
+  private baliser() {
+    const g = this.cercles.clear();
+    for (const c of this.choses) {
+      if (c.fait || c.g === 'bosse' || Math.abs(c.y - this.y) > 700) continue;
+      const r = ({ pin: 17, aurore: 24, glace: 15, buisson: 14, rocher: 17, cristal: 20, glacier: 30, esprit: 16 } as Record<Exclude<Genre, 'bosse'>, number>)[c.g];
+      this.cercler(g, c.x, c.y + (c.g === 'glacier' ? 4 : 2), r, c.g === 'rocher' ? 'mal' : 'bon', 0.55);
+    }
+    const dans = this.y % LUGE.troncon, reste = LUGE.troncon - 354 - dans;
+    if (reste < 0 || dans < 1500) { page.bas(''); return; }
+    const ici = this.x < -83 ? 0 : this.x > 83 ? 2 : 1;
+    page.bas(`<b>Choisis ton chemin, dans ${Math.ceil(reste / 100) * 10} m</b><div>${this.fourche.map((t, k) => `<span class="${k === ici ? 'ici' : ''}" style="--t:#${COULEUR[t].toString(16)}">${['◀ ', '▼ ', ''][k]}${NOMS[t][0]}${k === 2 ? ' ▶' : ''}<i>${NOMS[t][1].map((r) => `<img src="${urlIcone(r)}" alt="">`).join('')}</i></span>`).join('')}</div>`, 'fourche');
   }
 }

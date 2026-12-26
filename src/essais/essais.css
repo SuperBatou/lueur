@@ -1,7 +1,9 @@
 /* La page d'essai des cinq activités. Elle reprend les couleurs et les boutons de l'interface du jeu. */
 body.essais { background: #25304a; }
 #e-hud { position: absolute; inset: 0; pointer-events: none !important; }
-#e-hud .e-jauges { position: absolute; left: 12px; top: 12px; width: 210px; display: grid; gap: 6px; }
+#e-hud .e-gauche { position: absolute; left: 12px; top: 12px; width: 210px; display: grid; gap: 6px; }
+#e-hud .e-jauges { display: grid; gap: 6px; }
+#e-hud .e-legende { display: flex; flex-wrap: wrap; gap: 4px; }
 #e-hud .e-jauges label { display: grid; grid-template-columns: 1fr; background: rgba(247, 234, 208, 0.92); border: 2px solid var(--brun); border-radius: 8px; padding: 4px 8px 6px; font-size: 14px; }
 #e-hud .barre, #e-hud .barre > i { display: block; font-style: normal; }
 #e-hud .barre > i { height: 100%; background: var(--vert); }
@@ -49,21 +51,55 @@ body.tactile #e-hud .e-sac { top: 62px; }
 .e-chiffres { display: flex; flex-wrap: wrap; gap: 4px 18px; } .e-record { color: #a3560f; font-weight: 700; }
 .e-boutons { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 !important; } .e-boutons button { font-size: 17px; padding: 8px 18px; min-height: 44px; } .e-boutons .fort { background: var(--or); font-weight: 700; }
 
-/* Le carnet des noms (Brumes) et la cale (Rivage) */
-.e-carnet { width: min(860px, 100%); } .e-carnet .noms { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 6px; }
-.e-carnet .noms button { text-align: left; display: grid; gap: 1px; font-size: 15px; } .e-carnet .noms button small { font-size: 13px; opacity: 0.85; } .e-carnet .noms button.exclu { opacity: 0.35; }
-.e-carnet .signes { display: flex; gap: 4px; } .e-carnet .signe { width: 24px; height: 24px; border-radius: 5px; border: 2px solid transparent; background: #fff6; } .e-carnet .signe.vu { border-color: #6f4bc0; background: #e4d6ff; }
-.e-carnet .signe img { width: 20px; height: 20px; image-rendering: pixelated; display: block; } .e-indices { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; } .e-indices span { display: flex; align-items: center; gap: 5px; border: 2px solid var(--brun); border-radius: 6px; padding: 2px 8px; font-size: 14px; opacity: 0.4; } .e-indices .vu { opacity: 1; background: #e4d6ff; border-color: #6f4bc0; } .e-indices img { width: 22px; height: 22px; image-rendering: pixelated; }
+/* La lanterne et le Grand Esprit (Brumes), puis la cale (Rivage) */
+#e-hud .affaire { bottom: 10px; display: grid; gap: 5px; justify-items: center; font-size: 14px; } #e-hud .affaire > div { display: flex; gap: 6px; align-items: center; background: rgba(27, 21, 48, 0.82); border-radius: 8px; padding: 4px 8px; white-space: nowrap; }
+#e-hud .flammes span { padding: 1px 9px; border-radius: 6px; opacity: 0.55; border: 2px solid transparent; } #e-hud .flammes .ici { opacity: 1; font-weight: 700; } #e-hud .flammes .or.ici { background: #ffc94a; color: #2a1f2e; } #e-hud .flammes .vi.ici { background: #8f3dff; border-color: #d9b3ff; }
+#e-hud .esprit span { display: inline-flex; align-items: center; gap: 4px; } #e-hud .esprit img { width: 20px; height: 20px; image-rendering: pixelated; } #e-hud .esprit .perdu { text-decoration: line-through; opacity: 0.5; } #e-hud .esprit em { font-style: normal; font-weight: 700; color: #ffd86b; }
+body:has(#e-hud .affaire) #invite { bottom: 114px; }
+.e-dons { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; } .e-dons button { display: grid; justify-items: center; gap: 4px; padding: 12px 8px; font-size: 17px; text-align: center; } .e-dons img { width: 44px; height: 44px; image-rendering: pixelated; } .e-dons small { font-size: 14px; }
 .e-cale { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 18px; } .e-cale .grille { display: grid; gap: 3px; background: #6b4230; border: 3px solid var(--brun-fonce); border-radius: 8px; padding: 5px; touch-action: none; }
 .e-cale .case { width: clamp(34px, 6.2vh, 50px); aspect-ratio: 1; border: 0; border-radius: 4px; background: #8a5638; padding: 2px; box-shadow: none; position: relative; display: grid; place-items: center; }
 .e-cale .case img { width: 100%; height: 100%; image-rendering: pixelated; } .e-cale .case.vise { outline: 3px solid var(--or); outline-offset: -3px; } .e-cale .case.ok { background: #7fae5c !important; } .e-cale .case.non { background: #c0563f !important; } .e-cale .case span { position: absolute; right: 2px; bottom: 0; font-size: 13px; font-weight: 700; color: #fff6dc; text-shadow: 0 1px 2px #000, 0 0 2px #000; }
 
+.e-bourse img { width: 24px; height: 24px; image-rendering: pixelated; vertical-align: middle; } .e-ventes { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px; margin-bottom: 12px; } .e-ventes button { display: grid; grid-template-columns: 34px 1fr auto; gap: 8px; align-items: center; text-align: left; font-size: 16px; } .e-ventes img { width: 32px; height: 32px; image-rendering: pixelated; } .e-ventes small { display: block; font-size: 14px; } .e-ventes em { font-style: normal; font-weight: 700; font-size: 19px; } .e-ventes .aime { background: #ffe9a6; border-color: #b9791a; }
+
+/* Le code des couleurs : or pour ce qui se prend, rouge pour ce qui fait perdre */
+.e-legende span, .e-regles span { display: inline-flex; align-items: center; gap: 6px; border-radius: 6px; padding: 1px 8px 1px 6px; font-size: 14px; background: rgba(59, 42, 36, 0.8); color: #fff6dc; }
+.e-legende span::before, .e-regles span::before { content: ''; width: 11px; height: 11px; flex: none; border-radius: 50%; border: 3px solid #ffc21f; background: #ffd24a55; }
+.e-legende .mal::before, .e-regles .mal::before { border-color: #ff3b30; background: #e02a2a66; } .e-legende .lien::before, .e-regles .lien::before { border-color: #8ff5d2; background: #8ff5d255; } .e-legende .vif::before, .e-regles .vif::before { border-color: #ff9a3c; border-style: dashed; background: none; } .e-legende .etoile::before, .e-regles .etoile::before { content: '✦'; width: auto; height: auto; border: 0; background: none; color: #ffe9a0; line-height: 1; }
+.e-regles { display: grid; gap: 5px; margin-bottom: 14px; justify-items: start; }
+#e-hud .e-bas { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); color: #fff6dc; text-align: center; }
+#e-hud .fourche { bottom: 22px; background: rgba(42, 31, 46, 0.86); border-radius: 12px; padding: 8px 12px 10px; } #e-hud .fourche b { display: block; margin-bottom: 6px; font-size: 17px; }
+#e-hud .fourche div { display: flex; gap: 8px; } #e-hud .fourche span { min-width: 118px; padding: 5px 10px; border-radius: 8px; background: color-mix(in srgb, var(--t) 55%, #2a1f2e); border: 3px solid transparent; white-space: nowrap; opacity: 0.75; } #e-hud .fourche .ici { border-color: #ffd86b; opacity: 1; } #e-hud .fourche i { display: block; } #e-hud .fourche img { width: 26px; height: 26px; image-rendering: pixelated; }
+
+#e-hud .couleurs { bottom: 12px; display: flex; gap: 6px; } #e-hud .couleurs button { position: relative; pointer-events: auto; display: grid; grid-template-columns: 34px auto; column-gap: 6px; text-align: left; align-items: center; padding: 4px 10px 5px 6px; line-height: 1.1; font-size: 15px; background: color-mix(in srgb, var(--t) 38%, #fff6dc); color: #2a1f2e; border: 3px solid #4a2c22; opacity: 0.85; }
+#e-hud .couleurs .ici { opacity: 1; border-color: #fff; box-shadow: 0 0 0 3px var(--t), 0 4px 10px #0006; transform: translateY(-5px); } #e-hud .couleurs img { width: 34px; height: 34px; image-rendering: pixelated; grid-row: 1 / 4; } #e-hud .couleurs b { font-size: 20px; } #e-hud .couleurs small { font-size: 14px; } #e-hud .couleurs em { font-style: normal; font-size: 13px; font-weight: 700; color: color-mix(in srgb, var(--t) 45%, #2a1f2e); }
+#e-hud .couleurs kbd { position: absolute; right: 4px; top: 3px; font: inherit; font-size: 13px; background: #fff9; border-radius: 4px; padding: 0 5px; }
+body:has(#e-hud .couleurs) #invite { bottom: 104px; }
+
+/* Les ateliers */
+.e-atelier { width: min(900px, 100%); padding-bottom: 0; } .e-atelier h3 { margin: 12px 0 2px; font-size: 19px; } .e-atelier section > p { font-size: 14px; margin: 0 0 6px; }
+.e-atelier .colore { border-left: 8px solid var(--g); padding-left: 12px; margin-top: 10px; } .e-atelier .colore h3 { margin-top: 0; }
+.e-amelios { display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr)); gap: 8px; }
+.e-amelio { display: grid; grid-template-columns: 34px 1fr; gap: 10px; text-align: left; align-items: start; font-size: 16px; line-height: 1.25; opacity: 0.8; } .e-amelio.ok { opacity: 1; background: #fff3c4; border-color: #b9791a; } .e-amelio.max { background: #dcebc8; opacity: 1; }
+.e-amelio > img { width: 32px; height: 32px; image-rendering: pixelated; } .e-amelio small { display: block; font-size: 14px; margin: 2px 0; } .e-amelio b { margin-right: 8px; }
+.points i { display: inline-block; width: 9px; height: 9px; margin-right: 3px; border-radius: 50%; border: 2px solid var(--brun); } .points .plein { background: var(--or); }
+.prix { display: flex; gap: 10px; font-size: 14px; } .prix > span { display: inline-flex; align-items: center; gap: 3px; } .prix img { width: 20px; height: 20px; image-rendering: pixelated; } .prix .manque { color: #a8321f; }
+.collant { position: sticky; bottom: 0; background: var(--creme); padding: 12px 0 14px; }
+.e-images { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-bottom: 12px; } .e-images figure { margin: 0; text-align: center; font-size: 14px; line-height: 1.2; border: 3px solid #ffc21f; background: #fff6d2; border-radius: 8px; padding: 6px; } .e-images .mal { border-color: #e02a2a; background: #ffdcd3; }
+.e-images img { height: 46px; max-width: 100%; object-fit: contain; image-rendering: pixelated; display: block; margin: 0 auto 4px; }
+.e-triche { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .e-triche button { font-size: 14px; color: var(--encre); } .e-triche small { font-size: 13px; opacity: 0.85; }
+
 @media (max-width: 900px) { .e-cartes { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); } }
 @media (max-height: 480px) {
   .e-accueil { padding: 12px; gap: 10px; } .e-cartes { grid-template-columns: repeat(5, minmax(150px, 1fr)); overflow-x: auto; } .e-carte { font-size: 13px; } .e-carte .vignette { aspect-ratio: 2 / 1; } .e-carte b { font-size: 16px; }
-  #e-hud .e-jauges { width: 140px; top: 6px; left: 6px; } #e-hud .e-jauges label { font-size: 12px; padding: 2px 6px 4px; } #e-hud .e-sac .lot { font-size: 13px; } #e-hud .e-sac img { width: 18px; height: 18px; } #e-annonce { font-size: 18px; } #e-hud .e-but { font-size: 14px; }
+  #e-hud .e-gauche { width: 140px; top: 6px; left: 6px; } #e-hud .e-jauges label { font-size: 12px; padding: 2px 6px 4px; } #e-hud .e-sac .lot { font-size: 13px; } #e-hud .e-sac img { width: 18px; height: 18px; } #e-annonce { font-size: 18px; } #e-hud .e-but { font-size: 14px; }
+  #e-hud .couleurs { bottom: 6px; gap: 3px; } #e-hud .couleurs button { grid-template-columns: 22px auto; padding: 2px 5px; border-width: 2px; } #e-hud .couleurs img { width: 22px; height: 22px; grid-row: 1; } #e-hud .couleurs b { font-size: 15px; } #e-hud .couleurs span, #e-hud .couleurs em { display: none; } body:has(#e-hud .couleurs) #invite { bottom: 52px; }
+  #e-hud .affaire { font-size: 12px; bottom: 4px; } #e-hud .flammes, #e-hud .esprit span { display: none !important; } #e-hud .esprit { padding: 2px 6px !important; } body:has(#e-hud .affaire) #invite { bottom: 36px; }
+  .e-atelier { padding-bottom: 0 !important; } .e-images img { height: 30px; } .e-images figure { font-size: 12px; } #e-hud .fourche { bottom: 8px; padding: 4px 8px; } #e-hud .fourche b { font-size: 14px; margin: 0; } #e-hud .fourche span { min-width: 84px; font-size: 13px; padding: 2px 6px; } #e-hud .fourche img { width: 18px; height: 18px; } #e-hud .e-legende span { font-size: 12px; }
   .e-boite { padding: 8px 14px 12px; } .e-boite h2 { font-size: 20px; } .e-boite p, .e-touches { font-size: 13px; }
 }
 @media (max-width: 560px) { .e-touches li { grid-template-columns: 90px 1fr; } .e-cale { grid-template-columns: 1fr; } }
 #e-hud .e-mini { position: absolute; left: 12px; bottom: 12px; width: 225px; image-rendering: pixelated; border: 3px solid var(--brun-fonce); border-radius: 6px; opacity: 0.92; }
 body.tactile #e-hud .e-mini { bottom: auto; top: 118px; left: 6px; width: 105px; }
+body.tactile #e-hud:has(.e-mini) .e-legende { display: none; } /* au doigt, la carte prend sa place ; la légende reste sur la page de départ */

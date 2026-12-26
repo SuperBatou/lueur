@@ -33,9 +33,12 @@ class Depart extends Phaser.Scene {
     pl('has_glace', 'has/elementaire_glace', 16);
     im('astral', ['objets'], 'astral_'); pl('astral_feu_follet', 'astral/feu_follet', 16);
     im('etendu', ['objets'], 'etendu_');
-    im('solaria', ['sable', 'eau_sable', 'sable_mouille', 'plage_obj1', 'plage_obj2', 'ext_obj1', 'ext_obj2'], 'solaria_'); pl('solaria_eau_large', 'solaria/eau_large', 16);
+    im('solaria', ['sable', 'eau_sable', 'sable_mouille', 'plage_obj1', 'plage_obj2', 'plage1', 'plage3', 'ext_obj1', 'ext_obj2'], 'solaria_'); pl('solaria_eau_large', 'solaria/eau_large', 16);
     pl('ocean_poissons', 'ocean/poissons', 16); pl('ocean_petits', 'ocean/petits', 16);
-    im('ville', ['objets'], 'ville_');
+    im('ville', ['objets'], 'ville_'); im('secrets', ['decor'], 'secrets_'); l.image('coffre', `${A}sprout/coffre_chene.png`);
+    pl('limace', 'songes/grande_limace', 16, 23); pl('has_eau', 'has/elementaire_eau', 16); pl('ocean_moyens', 'ocean/moyens', 16);
+    for (const b of ['lapin_blanc', 'lapin_brun', 'poule_blanche', 'poule_rousse']) pl(`bete_${b}`, `solaria/animaux/${b}`, 48);
+    for (const h of ['barnabe', 'pipette', 'margot', 'anselme', 'ysolde', 'elise', 'hortense', 'leo']) pl(`pnj_${h}`, `habitants/${h}`, 48);
     chargerFx(l, A);
     for (const s of ['bing_1', 'bip_1', 'blup_1', 'blup_2', 'flute_1', 'flute_2', 'flute_3', 'flute_4', 'squick_1', 'boo_1']) l.audio(s, `${A}audio/${s}.wav`);
     for (const s of ['chop', 'handleCoins', 'bookOpen', 'bookFlip1', 'cloth1', 'metalClick', 'creak1', 'metalLatch', 'dropLeather']) l.audio(s, `${A}audio/${s}.ogg`);
@@ -49,7 +52,9 @@ class Depart extends Phaser.Scene {
     const suite = (key: string, cle: string, start: number, end: number, frameRate: number, repeat = -1) => a.create({ key, frames: a.generateFrameNumbers(cle, { start, end }), frameRate, repeat });
     suite('feu', 'feu', 0, 15, 12); suite('grenouille_repos', 'grenouille', 28, 41, 8); suite('grenouille_saut', 'grenouille', 42, 50, 18);
     suite('abeille', 'abeille', 0, 7, 12); suite('fantome', 'fantome', 0, 9, 6); suite('feu_follet', 'astral_feu_follet', 0, 3, 7);
-    suite('esprit_givre_marche', 'has_glace', 4, 7, 8); suite('ocean_petits_nage', 'ocean_petits', 0, 14, 8);
+    suite('esprit_givre_marche', 'has_glace', 4, 7, 8); suite('limace', 'limace', 0, 3, 5); suite('has_eau', 'has_eau', 0, 3, 5); suite('ocean_moyens_nage', 'ocean_moyens', 0, 14, 8);
+    for (const h of ['barnabe', 'pipette', 'margot', 'anselme', 'ysolde', 'elise', 'hortense', 'leo']) suite(`pnj_${h}`, `pnj_${h}`, 0, 5, 6);
+    suite('ocean_petits_nage', 'ocean_petits', 0, 14, 8);
     page.accueil();
   }
 }
@@ -62,7 +67,7 @@ async function demarrer() {
   document.querySelector('#e-ecran')!.innerHTML = '<div class="e-charge"><h1>Lueur</h1><p>Les îles se préparent</p><b><i></i></b></div>';
   await document.fonts.load('16px "Pixelify Sans"');
   const A = 'assets/';
-  await preparerIcones(`${A}icones/objets.png`, `${A}icones/retro.png`, `${A}icones/meubles.png`, `${A}ocean/poissons.png`, `${A}etendu/meubles_icones.png`, `${A}icones/ville.png`, `${A}succes/trophees_icones.png`, `${A}secrets/icones.png`);
+  await preparerIcones(`${A}icones/objets.png`, `${A}icones/retro.png`, `${A}icones/meubles.png`, `${A}ocean/poissons.png`, `${A}etendu/meubles_icones.png`, `${A}icones/ville.png`, `${A}succes/trophees_icones.png`, `${A}secrets/icones.png`, `${A}portes/icones.png`, `${A}portes/eveils.png`);
   new Tactile(() => page.ouvert, () => {});
   const game = new Phaser.Game({
     type: Phaser.AUTO, parent: 'jeu', pixelArt: true, backgroundColor: '#25304a',
