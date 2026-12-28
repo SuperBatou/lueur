@@ -174,9 +174,8 @@ export class Enquete extends Essai {
     const d = this.dir(), m = Math.hypot(d.x, d.y), v0 = 84 * (this.dons.has('pas') ? 1.2 : 1);
     if (m > 0.1) { this.face = { x: d.x / m, y: d.y / m }; const p = { x: this.x, y: this.y }; this.ile.glisser(p, d.x * v0 * dt, d.y * v0 * dt, (x, y) => this.passe(x, y)); this.x = p.x; this.y = p.y; }
     // La lanterne suit la souris si on s'en sert, sinon la marche.
-    const p = this.input.activePointer, souris = entrees.mode === 'clavier' && p.moveTime > 0 && this.time.now - p.moveTime < 4000;
-    const v = souris ? Math.atan2(p.worldY - this.y, p.worldX - this.x) : entrees.mode === 'manette' && Math.hypot(entrees.axeDroit.x, entrees.axeDroit.y) > 0.3 ? Math.atan2(entrees.axeDroit.y, entrees.axeDroit.x) : Math.atan2(this.face.y, this.face.x);
-    this.angle = Phaser.Math.Angle.RotateTo(this.angle, v, 9 * dt);
+    const p = this.souris(), v = p ? Math.atan2(p.y - (this.y - 4), p.x - this.x) : entrees.mode === 'manette' && Math.hypot(entrees.axeDroit.x, entrees.axeDroit.y) > 0.3 ? Math.atan2(entrees.axeDroit.y, entrees.axeDroit.x) : Math.atan2(this.face.y, this.face.x);
+    this.angle = Phaser.Math.Angle.RotateTo(this.angle, v, (p ? 16 : 9) * dt);
     const sens = Math.abs(Math.cos(this.angle)) > 0.7 ? (Math.cos(this.angle) < 0 ? 'gauche' : 'droite') : Math.sin(this.angle) < 0 ? 'haut' : 'bas';
     this.heros.setPosition(this.x, this.y + 16).setDepth(this.y).play(`${m > 0.1 ? 'marche' : 'repos'}_${sens}`, true);
     if (this.vient('b')) { this.violet = !this.violet; ctx.son('metalClick', 0.4); }

@@ -35,21 +35,48 @@ export abstract class Essai extends Phaser.Scene {
 
   preload() { chargerActivites(this); }
 
-  /** Le zoom : environ `hauteur` pixels du monde à l'écran, en pixels entiers. */
+  /**
+   * Le zoom : environ `hauteur` pixels du monde à l'écran, puis la « Distance de la caméra » choisie dans les options.
+   * Suit les redimensionnements et les changements d'option. Peut être rappelé en route (`fin` : la longue-vue de la luge).
+   */
   protected zoomer(hauteur = 340, fin = false) {
-    if (fin) {
-      // Par quarts : la longue-vue élargit la vue petit à petit.
-      const g = () => this.cameras.main.setZoom(Math.max(0.75, Math.round((this.scale.height * (this.scale.height < 600 ? 1.2 : 1)) / hauteur * 4) / 4));
-      g();
-      this.scale.on(Phaser.Scale.Events.RESIZE, g);
-      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.scale.off(Phaser.Scale.Events.RESIZE, g));
-      return;
-    }
-    // Sur un petit écran, on voit un peu moins large mais plus gros, par demi-pixels.
-    const f = () => { const h = this.scale.height; this.cameras.main.setZoom(h < 600 ? Phaser.Math.Clamp(Math.round(h / (hauteur * 0.8) * 2) / 2, 1, 2) : Phaser.Math.Clamp(Math.round(h / hauteur), 1, 5)); };
-    f();
-    this.scale.on(Phaser.Scale.Events.RESIZE, f);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.scale.off(Phaser.Scale.Events.RESIZE, f));
+    this.reglerZoom = () => {
+      const h = this.scale.height, m = ctx.jeu.etat.options.zoom ?? 1;
+      // `fin` : par quarts, la longue-vue élargit la vue petit à petit. Sinon en pixels entiers, ou par demis sur un petit
+      // écran, où l'on voit un peu moins large mais plus gros. L'option s'applique ensuite, au demi près comme ailleurs ;
+      // la luge ne montre jamais plus de 720 pixels de haut : plus loin, la pente n'existe pas encore.
+      const base = fin ? Math.max(0.75, Math.round((h * (h < 600 ? 1.2 : 1)) / hauteur * 4) / 4)
+        : h < 600 ? Phaser.Math.Clamp(Math.round(h / (hauteur * 0.8) * 2) / 2, 1, 2) : Phaser.Math.Clamp(Math.round(h / hauteur), 1, 5);
+      this.cameras.main.setZoom(m === 1 ? base : fin ? Math.max(0.75, Math.ceil(h / 720 * 4) / 4, Math.round(base * m * 4) / 4) : Math.max(1, Math.round(base * m * 2) / 2));
+    };
+    this.reglerZoom();
+  }
+  private reglerZoom: () => void = () => {};
+
+  // ─── La souris ──────────────────────────────────────────────────────
+  /** Vrai dès que le joueur se sert de la souris dans cette sortie : elle garde alors la visée, même immobile. */
+  private sourisPrise = false;
+  /**
+   * Le point du monde sous la souris, ou null si on joue sans elle. Il est recalculé à chaque appel, car la vue bouge avec
+   * le lapin. Ne pas lire `pointer.worldX` ici : sans objet cliquable dans la scène, Phaser y laisse la position à l'écran,
+   * sans la caméra ni le zoom.
+   */
+  protected souris(): { x: number; y: number } | null {
+    if (entrees.mode !== 'clavier') this.sourisPrise = false;
+    return this.sourisPrise ? this.sousPointeur(this.input.mousePointer ?? this.input.activePointer) : null;
+  }
+  protected sousPointeur(p: Phaser.Input.Pointer) { return p.positionToCamera(this.cameras.main) as Phaser.Math.Vector2; }
+  /** Un frôlement ne suffit pas : qui joue tout au clavier garde la visée dans le sens de la marche. */
+  private ecouterSouris() {
+    this.sourisPrise = false;
+    let x = NaN, y = NaN, chemin = 0;
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      if (p.wasTouch || this.sourisPrise) return;
+      if (!Number.isNaN(x)) chemin += Math.hypot(p.x - x, p.y - y);
+      x = p.x; y = p.y;
+      if (chemin > 24) { this.sourisPrise = true; chemin = 0; }
+    });
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => { if (!p.wasTouch) this.sourisPrise = true; });
   }
 
   protected preparer() {
@@ -72,10 +99,16 @@ export abstract class Essai extends Phaser.Scene {
       ...(Object.keys(this.gestes) as Geste[]).map((g) => entrees.sur(g, () => this.appuyer(g))),
       entrees.sur('pause', () => this.pause()),
     ];
+    this.ecouterSouris();
+    const zoom = () => this.reglerZoom();
+    this.scale.on(Phaser.Scale.Events.RESIZE, zoom);
+    ctx.jeu.bus.on('options', zoom);
     const cachee = () => { if (document.hidden && !this.enPause) this.pause(); };
     document.addEventListener('visibilitychange', cachee);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       retirer.forEach((f) => f());
+      this.scale.off(Phaser.Scale.Events.RESIZE, zoom);
+      ctx.jeu.bus.off('options', zoom);
       clavier.off('keydown', touche);
       document.removeEventListener('visibilitychange', cachee);
       ctx.ui.invite(null);
