@@ -26,6 +26,7 @@ import { NIVEAUX_MAISON } from '../data/maison.ts';
 import { TRAVERSEE } from '../data/ville.ts';
 import { orchestre } from '../son/musique.ts';
 import { cadreVille, creerVille, dessinerSolVille, poserEnseignePx, type VilleVivante } from './ville.ts';
+import { agirObjet, basculerLampe, decorUtile, guetterCourrier, libelleCourrier, libelleObjet, majLampe, ouvrirCourrier, parerBanniere, seReposer } from './decors.ts';
 import { agirMeubleSecret, animerMontage, caresser, celebrerSecrets, creerCachettes, creerCompagnes, fremir, parerMeuble, puiser } from './secrets.ts';
 import { MOT_ANNONCE } from '../data/secrets.ts';
 import { creerAteliers, type AteliersVivants } from './ateliers.ts';
@@ -188,10 +189,13 @@ export class Monde extends Phaser.Scene {
       const x = d.tx * TUILE + TUILE / 2, y = (d.ty + 1) * TUILE;
       const img = this.add.image(x, y, d.decor.sprite.cle, nomCadre(d.decor.sprite)).setOrigin(0.5, 1).setDepth(y);
       if (deplacable) this.mobiles.push({ cle: `d${k}`, image: img, pos: d, largeur: d.decor.sprite.largeur >= 2 ? 3 : 1 });
-      if (deplacable) this.interactifs.push({
-        x, y: y - 4, rayon: 10, libelle: () => 'R : déplacer', agir: () => {},
-        ranger: () => this.commencerDeplacement(`d${k}`, d.decor.sprite, img, d.tx, d.ty),
-      });
+      const ranger = () => this.commencerDeplacement(`d${k}`, d.decor.sprite, img, d.tx, d.ty);
+      // Certains décors font quelque chose (src/data/decors.ts) : stèles, bougies, bonshommes de neige, barques…
+      const utile = d.decor.fonction && !this.interieur
+        ? decorUtile(this, d.decor.fonction, img, `${this.royaume}:${k}`, (it) => { this.interactifs = this.interactifs.filter((i) => i !== it); if (deplacable) deplacer(); }) : null;
+      const deplacer = () => this.interactifs.push({ x, y: y - 4, rayon: 10, libelle: () => 'R : déplacer', agir: () => {}, ranger });
+      if (utile) this.interactifs.push(deplacable ? { ...utile, libelle: () => `${utile.libelle()} · R : déplacer`, ranger } : utile);
+      else if (deplacable) deplacer();
     });
 
     // Chantiers du Bourg.
@@ -391,6 +395,9 @@ export class Monde extends Phaser.Scene {
     jeu.bus.on('songe:entrer', surSonge);
     const surMines = (p: number) => this.entrerMines(p);
     jeu.bus.on('mines:descendre', surMines);
+    // Le poteau indicateur : la route choisie mène droit au royaume (le Lumen pour Port-Fanal).
+    const surRoute = (vers: RoyaumeId) => { if (this.occupe) return; if (vers === 'ville') this.prendreLeLumen('ville'); else void this.voyager(vers); };
+    jeu.bus.on('route', surRoute);
     const surConstruire = (outil?: string) => {
       if (this.ateliers) this.ateliers.construire(outil);
       else ctx.ui.message('Va au quartier des Ateliers de Port-Fanal pour poser tes pièces.');
@@ -398,6 +405,7 @@ export class Monde extends Phaser.Scene {
     jeu.bus.on('ateliers:construire', surConstruire);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       jeu.bus.off('placer', surPlacer); jeu.bus.off('songe:entrer', surSonge); jeu.bus.off('mines:descendre', surMines);
+      jeu.bus.off('route', surRoute);
       jeu.bus.off('ateliers:construire', surConstruire);
     });
 
@@ -1418,7 +1426,8 @@ export class Monde extends Phaser.Scene {
     objets.push(img);
     const pierre = m.id === PIERRE_DES_SONGES ? parerPierre(this, img, x, y, () => this.joueur) : null;
     if (pierre) objets.push(...pierre.objets);
-    else if (def.lueur) objets.push(lueurDouce(this, x, y - 8, Phaser.Display.Color.HexStringToColor(def.lueur).color, 18));
+    const halo = !pierre && def.lueur ? lueurDouce(this, x, y - 8, Phaser.Display.Color.HexStringToColor(def.lueur).color, 18) : null;
+    if (halo) objets.push(halo);
     if (!def.traversable) {
       const z = this.add.zone(x, y - def.pieds.h * 6, pierre?.pied ?? def.pieds.l * TUILE - 4, def.pieds.h * TUILE - 6);
       this.meublesCorps.add(z);
@@ -1429,11 +1438,16 @@ export class Monde extends Phaser.Scene {
     const nom = RESSOURCE[m.id]?.nom ?? m.id;
     const index = () => jeu.etat.meubles.indexOf(m);
     const u = def.usage;
+    if (u?.type === 'lampe') majLampe(m, img, halo);
+    if (u?.type === 'objet' && u.genre === 'courrier') objets.push(guetterCourrier(this, img));
+    if (u?.type === 'objet' && u.genre === 'banniere') objets.push(...parerBanniere(this, m, img));
     const interactif: Interactif = {
       x, y: y - 4, rayon: 12 + def.pieds.l * 4 + (pierre ? pierre.pied / 4 : 0),
       libelle: () => {
         const r = `R : ranger`;
-        if (!u) return `E : admirer · ${r}`;
+        if (!u) return `${nom} · ${r}`;
+        if (u.type === 'lampe') return `E : ${m.eteint ? 'allumer' : 'éteindre'} · ${r}`;
+        if (u.type === 'objet') return `${libelleObjet(m, u.genre, u.verbe)} · ${r}`;
         if (u.type === 'repos') return u.lit ? `E : faire une sieste · ${r}` : `E : t’asseoir · ${r}`;
         if (u.type === 'avis') return `E : lire le panneau des avis · ${r}`;
         if (u.type === 'songes') {
@@ -1448,12 +1462,11 @@ export class Monde extends Phaser.Scene {
         return `${nom} : ${produit} dans ${Math.ceil(jeu.prochaineProduction(index()) / 60000)} min · ${r}`;
       },
       agir: () => {
-        if (!u) { bulleFugace(this, img, BULLE.coeur, -img.height - 2); ctx.son('blup_1', 0.5); return; }
-        if (u.type === 'repos') {
-          const res = u.lit ? jeu.dormir() : jeu.seReposer();
-          ctx.ui.message(res.message);
-          if (res.ok) bulleFugace(this, this.joueur, BULLE.sommeil, -22);
-        } else if (u.type === 'avis') {
+        if (!u) return; // un tapis : on marche dessus, c'est déjà beaucoup
+        if (u.type === 'repos') seReposer(this, this.joueur, u.lit);
+        else if (u.type === 'lampe') basculerLampe(this, m, img, halo);
+        else if (u.type === 'objet') agirObjet(this, m, u.genre, img);
+        else if (u.type === 'avis') {
           ctx.ui.message(jeu.changerQueteDuJour().message);
         } else if (u.type === 'songes') {
           if (jeu.pierresAOffrir().length) { this.offrirPierre(img); return; }
@@ -1808,7 +1821,7 @@ export class Monde extends Phaser.Scene {
     const cx = Math.round((pl.x0 + pl.x1) / 2);
     const puits = poser(PROPS_SOLARIA.puits, pl.x0 + 1, pl.y1 - 2);
     this.interactifs.push({
-      x: puits.x, y: puits.y + 2, rayon: 22, libelle: () => 'E : Puits du Bourg',
+      x: puits.x, y: puits.y + 2, rayon: 22, libelle: () => 'E : boire au puits du Bourg',
       agir: () => puiser(this, puits),
     });
     const avis = poser(PROPS_SOLARIA.panneau, pl.x1 - 2, pl.y1 - 1);
@@ -1824,7 +1837,7 @@ export class Monde extends Phaser.Scene {
       const banc = poser(PROPS_SOLARIA.banc, cx + dx, pl.y0 + 1);
       this.interactifs.push({
         x: banc.x, y: banc.y + 2, rayon: 16, libelle: () => 'E : t’asseoir sur le banc',
-        agir: () => { const r = jeu.seReposer(); ctx.ui.message(r.message); if (r.ok) bulleFugace(this, this.joueur, BULLE.sommeil, -22); },
+        agir: () => seReposer(this, this.joueur),
       });
     }
   }
@@ -1914,7 +1927,9 @@ export class Monde extends Phaser.Scene {
     } else {
       // Une boîte aux lettres : la maison est habitée.
       const b = PROPS_SOLARIA.boite;
-      this.add.image(x - vue.px[2] / 2 - 6, y + 2, b.cle, nomCadre(b)).setOrigin(0.5, 1).setDepth(y + 2);
+      const boite = this.add.image(x - vue.px[2] / 2 - 6, y + 2, b.cle, nomCadre(b)).setOrigin(0.5, 1).setDepth(y + 2);
+      guetterCourrier(this, boite);
+      this.interactifs.push({ x: boite.x, y: boite.y, rayon: 16, libelle: libelleCourrier, agir: () => ouvrirCourrier(this, boite) });
     }
     const hm = Math.min(40, Math.round(vue.px[3] * 0.38));
     const z = this.add.zone(x, y - hm / 2 - 2, vue.px[2] - 12, hm);

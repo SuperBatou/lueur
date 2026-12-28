@@ -1,0 +1,26 @@
+/* Les fenêtres des décors qui servent (src/ui/decors-ui.ts). */
+.dc-cartes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0; }
+.dc-carte { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 6px; border-left: 5px solid var(--c); }
+.dc-carte .ic { width: 34px; height: 34px; }
+.dc-carte span { font-size: 13px; }
+.dc-carte small { font-size: 12px; font-weight: 700; }
+.dc-carte:disabled { opacity: 0.55; }
+.dc-carte.choisie { opacity: 1; outline: 2px solid #f2c14e; }
+.dc-prix { margin: 6px 0 0; }
+.dc-cout { display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; font-weight: 700; }
+.dc-cout.manque { color: #b5402f; }
+.dc-cout .ic { width: 22px; height: 22px; }
+.dc-liste { margin: 4px 0; padding-left: 18px; }
+.dc-rang { display: flex; flex-wrap: wrap; gap: 6px; }
+.dc-rang .case { width: 58px; }
+.dc-ligne { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; }
+.dc-ligne:nth-child(even) { background: rgba(122, 85, 65, 0.08); }
+.dc-ligne > .ic { width: 28px; height: 28px; flex: none; }
+.dc-ligne > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.dc-ligne small { font-size: 13px; opacity: 0.8; }
+.dc-ligne i { font-style: normal; font-variant-numeric: tabular-nums; }
+.dc-ligne i.pret { color: #3f7a3a; font-weight: 700; }
+.dc-route { display: flex; align-items: center; gap: 10px; width: 100%; margin: 6px 0; padding: 8px 12px; text-align: left; border-left: 6px solid var(--c); }
+.dc-route .ic { width: 28px; height: 28px; }
+.dc-route b { flex: 1; }
+.dc-route small { opacity: 0.8; }

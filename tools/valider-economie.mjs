@@ -41,6 +41,7 @@ import { etatInitial } from '../src/jeu/etat.ts';
 import { SAUT, arriveeBreche, echosDescente } from '../src/data/abysse.ts';
 import { TALENTS } from '../src/data/talents.ts';
 
+import { BANNIERES, BANQUET, BOUGIES, DECORS_UTILES, LETTRES, OBJETS_DU_JOUR, OFFRANDES_AUTEL, REPAS } from '../src/data/decors.ts';
 import { SECRETS, PRIX_FINAL, HABITS_BONHOMME } from '../src/data/secrets.ts';
 import { trouverMontage } from '../src/jeu/secrets.ts';
 import { cachettes, murCreux } from '../src/monde/cachettes.ts';
@@ -229,6 +230,20 @@ for (const m of MEUBLES) {
   if (r.meuble !== m.cadre) err(`meuble ${m.id} : case ${r.meuble} dans ressources.ts, ${m.cadre} dans meubles.ts`);
   if (m.usage?.type === 'production') existe(m.usage.ressource, `meuble ${m.id}`);
   if (!(m.pieds.l >= 1 && m.pieds.h >= 1)) err(`meuble ${m.id} : emprise invalide`);
+}
+// Les décors qui servent (src/data/decors.ts) : chaque tableau correspond aux meubles de ce genre, et ce qu'ils donnent existe.
+const duGenre = (g) => MEUBLES.filter((m) => m.usage?.type === 'objet' && m.usage.genre === g).map((m) => m.id).sort().join();
+for (const [genre, table] of [['jour', OBJETS_DU_JOUR], ['banniere', BANNIERES]]) if (duGenre(genre) !== Object.keys(table).sort().join()) err(`décors : les meubles « ${genre} » ne correspondent pas à leur tableau`);
+for (const id of Object.keys(BANQUET.minutes)) if (!duGenre('table').split(',').includes(id)) err(`banquet : ${id} n'est pas une table`);
+for (const [id, o] of Object.entries(OBJETS_DU_JOUR)) for (const [r] of o.dons) existe(r, `décor ${id}`);
+for (const [id, d] of Object.entries(DECORS_UTILES)) {
+  if (d.dons) existe(d.dons[0], `décor ${id}`);
+  if (!DECORS.some((x) => x.fonction === id)) err(`décor utile « ${id} » : posé dans aucun royaume`);
+}
+for (const id of [...Object.keys(REPAS), BOUGIES.don[0], ...Object.values(OFFRANDES_AUTEL).flatMap((o) => Object.keys(o.cout))]) existe(id, 'décors');
+for (const l of LETTRES) {
+  if (l.de !== 'mira' && !PNJ[l.de]?.actif) err(`lettre de ${l.de} : habitant inconnu ou absent`);
+  for (const [r] of l.don) existe(r, `lettre de ${l.de}`);
 }
 for (const r of RESSOURCES) if (r.categorie === 'meuble' && !MEUBLE[r.id]) err(`${r.id} : ressource « meuble » sans entrée dans meubles.ts`);
 for (const f of ['public/assets/secrets/meubles.png', 'public/assets/secrets/icones.png', 'public/assets/secrets/decor.png', 'public/assets/sprout/meubles.png', 'public/assets/icones/meubles.png', 'public/assets/songes/sol.png']) if (!existsSync(f)) err(`planche absente : ${f}`);

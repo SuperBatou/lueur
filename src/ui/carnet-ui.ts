@@ -112,6 +112,11 @@ export class CarnetUI {
     this.hote.ouvrir();
     requestAnimationFrame(() => document.querySelector('.tuile-r.choisie')?.scrollIntoView({ block: 'center' }));
   }
+  /** Ouvre le carnet à une page (l'établi d'outilleur : les outils). */
+  allerPage(onglet: Onglet) {
+    this.onglet = onglet; this.filtre = 'tous'; this.recherche = ''; this.choix = null; this.retours = [];
+    this.hote.ouvrir();
+  }
   private montrer(id: string) { this.choix = id; this.fois = 1; }
 
   // ─── Fabriquer ──────────────────────────────────────────────────────

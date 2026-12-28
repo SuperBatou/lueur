@@ -41,12 +41,13 @@ import { SuccesUI } from './succes-ui.ts';
 import { CarnetUI, sansAccents } from './carnet-ui.ts';
 import { indexObjets } from './provenance.ts';
 import { combienDeFois, planBesoins, recettesDe } from '../jeu/fabrication.ts';
+import { DecorsUI, estPanneauDecor, type PanneauDecor } from './decors-ui.ts';
 import { VilleUI, estPanneauVille, type OngletBoutique, type PanneauVille } from './ville-ui.ts';
 import { OBJETS_VILLE } from '../data/ville-planche.ts';
 import { asset } from '../assets.ts';
 import { page } from '../activites/page.ts';
 
-type Panneau = 'sac' | 'carnet' | 'quetes' | 'succes' | 'codex' | 'profil' | 'songes' | 'atelier' | 'runier' | 'abysse' | 'offrandes' | 'options' | 'echoppe' | 'maison' | 'pecheur' | 'mines' | 'moulin' | `chantier:${string}`
+type Panneau = 'sac' | 'carnet' | 'quetes' | 'succes' | 'codex' | 'profil' | 'songes' | 'atelier' | 'runier' | 'abysse' | 'offrandes' | 'options' | 'echoppe' | 'maison' | 'pecheur' | 'mines' | 'moulin' | `chantier:${string}` | PanneauDecor
   | PanneauVille;
 type FiltreSac = 'tout' | 'matieres' | 'fabrique' | 'outils' | 'meubles' | 'arcanes' | 'collections';
 
@@ -129,6 +130,8 @@ export class UI implements Interface {
   private villeUI: VilleUI;
   /** v1.9 : le carnet d'artisan et « Ma liste ». */
   private carnetUI: CarnetUI;
+  /** Les fenêtres des décors qui servent (autel, chaudron, horloge, poteau…). */
+  private decorsUI: DecorsUI;
   /** v1.7 : les succès et les défis. */
   private succesUI: SuccesUI;
   /** Les notifications une par une (au tactile, ou selon les Options). */
@@ -157,6 +160,7 @@ export class UI implements Interface {
       toast: (t, i) => this.toast(t, i, 'info'),
       ouvrir: () => { if (this.panneau !== 'carnet') this.ouvrir('carnet'); else this.rendrePanneau(); },
     });
+    this.decorsUI = new DecorsUI(jeu, son, { redessiner: () => { this.rendreHud(); this.rendrePanneau(); }, toast: (t, i) => this.toast(t, i, 'info'), fermer: () => this.fermer() });
     this.succesUI = new SuccesUI(jeu, son, () => this.rendrePanneau(), (t, i) => this.toast(t, i, 'rare'));
     window.addEventListener('keydown', (e) => this.surTouche(e));
     for (const id of ['#hud-gauche', '#hud-droite']) $(id).addEventListener('click', (e) => this.surClicHud(e));
@@ -265,7 +269,8 @@ export class UI implements Interface {
     if (el.textContent !== (texte ?? '')) el.textContent = texte ?? '';
     el.classList.toggle('visible', !!texte);
   }
-  ouvrirPanneau(p: string) { this.ouvrir(p as Panneau); }
+  /** « outils » : le carnet d'artisan, à la page des outils. */
+  ouvrirPanneau(p: string) { if (p === 'outils') this.carnetUI.allerPage('outils'); else this.ouvrir(p as Panneau); }
   /** Panneau des Songes ; `songe` : la pierre que le lapin vient de toucher (on peut partir d'ici). */
   ouvrirSonges(songe: SongeId | null) {
     if (songe) this.jeu.etat.songes.choisi = songe;
@@ -549,6 +554,7 @@ export class UI implements Interface {
     else if (p === 'mines') html = this.panneauMines();
     else if (p === 'moulin') html = this.panneauMoulin();
     else if (p.startsWith('chantier:')) html = this.panneauChantier(p.slice(9));
+    else if (estPanneauDecor(p)) html = this.decorsUI.rendre(p);
     else if (estPanneauVille(p)) html = this.villeUI.rendrePanneau(p);
     const el = $('#panneau');
     el.classList.toggle('large', p === 'atelier' || p === 'runier' || p === 'boutique' || p === 'succes' || p === 'carnet' || p === 'sac');
@@ -624,7 +630,9 @@ export class UI implements Interface {
         : m.usage?.type === 'avis' ? 'Utile : change une quête du jour, une fois par jour.'
         : m.usage?.type === 'songes' ? 'Utile : la porte des Songes.'
         : m.usage?.type === 'production' ? `Utile : produit ${RESSOURCE[m.usage.ressource].nom.toLowerCase()} toutes les ${m.usage.heures} h.`
-        : m.usage?.type === 'secret' ? 'Trouvaille secrète.' : 'Décoration.';
+        : m.usage?.type === 'secret' ? 'Trouvaille secrète.'
+        : m.usage?.type === 'lampe' ? `Utile : ${m.usage.utile ? m.usage.utile.charAt(0).toLowerCase() + m.usage.utile.slice(1) : 's’allume et s’éteint quand tu veux.'}`
+        : m.usage?.type === 'objet' ? `Utile : ${m.usage.utile}` : 'Décoration.';
       extra = aOffrir ? `<p class="petit">Charme +${m.charme} pour ta Pierre des songes.</p>`
         : `<p class="petit">${echapper(usage)} Charme +${m.charme} (${CHARME_MAX_EXEMPLAIRES} exemplaires comptent au plus). Déjà posés : ${poses}.</p>`;
       action = aOffrir ? `<p class="petit"><b>Garde-la dans ton sac et touche ta Pierre des songes</b>${j.pierreDesSonges() ? ', dans le Bourg' : ' (il faut d’abord la poser dans le Bourg)'} : elle la boit, grandit et change de forme.</p>`
@@ -1237,6 +1245,7 @@ export class UI implements Interface {
         ? `<button class="grand" data-action="entrer-songe">Entrer dans ${echapper(art(choisi.nom))}</button>`
         : `<p class="petit">Pour entrer dans ${echapper(art(choisi.nom))}, offre d’abord sa ${echapper(RESSOURCE[choisi.pierre].nom)} à ta Pierre des songes.</p>`)
       : `<p class="petit">${ouverts.length ? 'Touche ta Pierre des songes, dans le Bourg, pour partir.' : 'Pose ta Pierre des songes dans le Bourg (Sac → Meubles).'}</p>`;
+    const veille = j.decors.motsNuit();
     const allumees = e.songes.constellation.length, voies = j.voiesSuivies();
     const ciel = j.lunettePosee()
       ? `<div class="resume-ciel"><span><b>${allumees}</b> étoiles allumées${voies.length ? ` · ${voies.map((v) => echapper(v.nom)).join(', ')}` : ` sur ${NB_ETOILES_LIBRES}`}</span><span>${ic('poussiere_songe')} ${j.a('poussiere_songe')}</span><button data-action="ouvrir-ciel">Regarder le ciel</button></div>`
@@ -1246,7 +1255,7 @@ export class UI implements Interface {
     return `<h2>${ic('songes')} Les Songes</h2><div class="contenu songes">
       ${intro}${pierre}
       <h3>Les songes</h3><div class="songes-liste">${cartes}</div>${choisi.id === ABYSSE.SONGE_SANS_FOND ? this.blocSansFond() : this.blocVeille(choisi.id)}${partir}
-      <h3>Équipement des arcanes</h3><div class="emplacements">${emplacements}</div>${resume}
+      <h3>Équipement des arcanes</h3><div class="emplacements">${emplacements}</div>${resume}${veille.length ? `<p class="petit">Pour ta prochaine nuit : ${veille.map(echapper).join(' · ')}</p>` : ''}
       <h3>La Constellation</h3>${ciel}
       <h3>Tes nuits</h3><div class="stats"><div><b>${st.songes}</b>songes</div><div><b>${st.victoires}</b>boss vaincus</div>
         <div><b>${mmss(st.meilleurTemps)}</b>plus longue nuit</div><div><b>${st.meilleurNiveau}</b>meilleur niveau</div><div><b>${st.ombres}</b>Ombres dissipées</div>
@@ -1627,6 +1636,7 @@ export class UI implements Interface {
     if (this.villeUI.clic(b.dataset.action ?? '', id, b)) return;
     if (this.carnetUI.clic(b.dataset.action ?? '', id, b)) return;
     if (this.succesUI.clic(b.dataset.action ?? '', id)) return;
+    if (this.decorsUI.clic(b.dataset.action ?? '', id, b, (p) => this.ouvrir(p as Panneau))) return;
     switch (b.dataset.action) {
       case 'fermer': this.fermer(); break;
       case 'onglet-echoppe': this.ongletEchoppe = id as typeof this.ongletEchoppe; this.rendrePanneau(); this.son('bip_1', 0.3); break;

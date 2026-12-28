@@ -60,6 +60,7 @@ export class Tactile {
 
     this.brancherJoystick();
     this.brancherAppuiLong();
+    this.brancherClicFantome();
     entrees.quandChange((quoi) => {
       if (quoi === 'schema') this.construireBoutons();
       if (quoi === 'mode' && entrees.mode === 'tactile' && this.preference === 'auto' && !document.body.classList.contains('tactile')) this.appliquer(true);
@@ -153,6 +154,7 @@ export class Tactile {
         e.preventDefault();
         el.setPointerCapture(e.pointerId);
         el.classList.add('appui');
+        this.boutonAppuye = el;
         navigator.vibrate?.(8);
         if (action === 'menu') this.surMenu(); else entrees.appuiTactile(action);
       });
@@ -197,6 +199,25 @@ export class Tactile {
     const span = el.querySelector('span')!;
     if (span.textContent !== texte) span.textContent = texte;
     el.classList.toggle('long', texte.length > 8);
+  }
+
+  // ─── Le clic qui traverse ───────────────────────────────────────────
+  /** Le bouton du jeu touché en dernier, tant qu'aucun autre appui n'a eu lieu. */
+  private boutonAppuye: HTMLElement | null = null;
+
+  /**
+   * Un bouton du jeu agit dès l'appui. S'il ouvre une fenêtre, le navigateur envoie ensuite le clic du même doigt
+   * à ce qui vient d'apparaître dessous : on l'avale, sinon on achèterait sans le vouloir.
+   */
+  private brancherClicFantome() {
+    document.addEventListener('pointerdown', () => { this.boutonAppuye = null; }, true);
+    document.addEventListener('click', (e) => {
+      const bouton = this.boutonAppuye;
+      this.boutonAppuye = null;
+      if (!bouton || !e.isTrusted || bouton.contains(e.target as Node)) return;
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
   }
 
   // ─── L'appui long fait le clic droit (Carnet, atelier du bâton) ─────
