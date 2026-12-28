@@ -32,6 +32,9 @@ const vite = (c: Couleur) => 1 + niveau(`gr_${c}_vite`) * 0.2;
 const portage = (g: Grenouille) => (g.c === 'v' ? 3 + niveau('gr_v_spec') : 1);
 const BESOIN: Record<string, number> = { cerisier: 3, grand_cerisier: 5, jeune_cerisier: 2, ruche: 3, ruche_royale: 4, cerisier_eternel: 6, souche_runique: 2 };
 
+/** Jusqu'où la souris vise, en pixels du monde. */
+const PORTEE_SOURIS = 190;
+
 /** Combien de grenouilles une cible accepte : une seule fleur n'occupe pas toute la troupe. */
 const places = (c: Cible) => (c.besoin === 1 ? 1 : c.genre === 'bete' ? 14 : c.genre === 'lot' ? c.besoin * 2 : c.besoin + 3);
 
@@ -313,7 +316,9 @@ export class Troupe extends Essai {
     const d = this.dir(), m = Math.hypot(d.x, d.y);
     const v = TROUPE.vitesse * (this.temps < this.ralenti ? 0.45 : 1);
     if (m > 0.1) { this.face = { x: d.x / m, y: d.y / m }; const p = { x: this.x, y: this.y }; this.ile.glisser(p, d.x * v * dt, d.y * v * dt); this.x = p.x; this.y = p.y; }
-    const sens = Math.abs(this.face.x) > Math.abs(this.face.y) ? (this.face.x < 0 ? 'gauche' : 'droite') : this.face.y < 0 ? 'haut' : 'bas';
+    // À l'arrêt, il regarde là où la souris vise.
+    const f = m > 0.1 || !this.souris() ? this.face : { x: this.pointe.x - this.x, y: this.pointe.y - this.y };
+    const sens = Math.abs(f.x) > Math.abs(f.y) ? (f.x < 0 ? 'gauche' : 'droite') : f.y < 0 ? 'haut' : 'bas';
     this.heros.setPosition(this.x, this.y + 16).setDepth(this.y).play(`${m > 0.1 ? 'marche' : 'repos'}_${sens}`, true);
     if (this.temps > this.prochainChamp) { this.prochainChamp = this.temps + 0.35; this.champMoi = this.ile.champ(this.x, this.y); this.champMoiNage = this.ile.champ(this.x, this.y, true); }
     if (this.vient('c')) this.changerCouleur();
@@ -349,21 +354,22 @@ export class Troupe extends Essai {
 
   private convient(c: Cible, coul: Couleur) { return !(c.eau && coul !== 'b') && !(c.rune && coul !== 'd') && !(c.feu && coul !== 'f'); }
   private viser() {
-    const p = this.input.activePointer, souris = entrees.mode === 'clavier' && this.time.now - p.moveTime < 2500 && p.moveTime > 0;
+    const p = this.souris();
+    // Souris : l'anneau se pose sous elle, ou au bout de la portée dans sa direction quand elle est plus loin.
+    let but = { x: this.x + this.face.x * 80, y: this.y + this.face.y * 80 };
+    if (p) { const dx = p.x - this.x, dy = p.y - this.y, l = Math.hypot(dx, dy) || 1, r = Math.min(PORTEE_SOURIS, l); but = { x: this.x + dx / l * r, y: this.y + dy / l * r }; }
     let mieux: Cible | null = null, score = 1e9;
     for (const c of this.cibles) {
       if (c.fini || c.equipe.size >= places(c)) continue;
       const dx = c.x - this.x, dy = c.y - 6 - this.y, dist = Math.hypot(dx, dy);
       let s: number;
-      if (souris) { if (dist > 190) continue; s = Math.hypot(c.x - p.worldX, c.y - 10 - p.worldY); if (s > 30) continue; }
+      if (p) { if (dist > PORTEE_SOURIS) continue; s = Math.hypot(c.x - but.x, c.y - 10 - but.y); if (s > 30) continue; }
       else { if (dist > 125) continue; const cos = (dx * this.face.x + dy * this.face.y) / (dist || 1); if (cos < 0.5) continue; s = dist * (2.2 - cos * 1.2); }
       if (!this.convient(c, this.couleur)) s += 60;
       if (s < score) { score = s; mieux = c; }
     }
     this.vise = mieux;
-    if (mieux) this.pointe = { x: mieux.x, y: mieux.y };
-    else if (souris) { const dx = p.worldX - this.x, dy = p.worldY - this.y, l = Math.hypot(dx, dy) || 1, r = Math.min(150, l); this.pointe = { x: this.x + dx / l * r, y: this.y + dy / l * r }; }
-    else this.pointe = { x: this.x + this.face.x * 80, y: this.y + this.face.y * 80 };
+    this.pointe = mieux ? { x: mieux.x, y: mieux.y } : but;
   }
 
   private lancer() {
