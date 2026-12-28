@@ -34,7 +34,7 @@ export const ACTIVITES: Activite[] = [
     pitch: 'Agrandis ta troupe, fais éclore de nouvelles couleurs et laisse-la tout rapporter.',
     but: 'Recrute les grenouilles sauvages dans leurs nids de fleurs, puis envoie chaque couleur là où elle est douée. La mare, près du panier, débloque des couleurs et les améliore. Quand la tempête de pétales arrive, ramène tout le monde.',
     legende: [['lien', 'Cercle clair : des grenouilles à recruter'], ['mal', 'Cerclé de rouge : une limace qui gobe tes grenouilles']],
-    commandes: [['dir', 'Marcher et viser'], ['a', 'Lancer une grenouille (garde appuyé pour en lancer plusieurs), recruter, ou ouvrir la mare', 'Lancer'], ['b', 'Siffler pour rappeler', 'Siffler'], ['c', 'Changer de couleur : les cartes en bas disent ce que chacune sait faire', 'Couleur']],
+    commandes: [['dir', 'Marcher et viser (à la souris aussi : clic pour lancer)'], ['a', 'Lancer une grenouille (garde appuyé pour en lancer plusieurs), recruter, ou ouvrir la mare', 'Lancer'], ['b', 'Siffler pour rappeler', 'Siffler'], ['c', 'Changer de couleur : les cartes en bas disent ce que chacune sait faire', 'Couleur']],
     ressources: ['bois_cerisier', 'petale', 'champignon_rose', 'fibre', 'miel', 'cire', 'gelee_royale', 'petale_eternel', 'fragment_runique', 'essence_florale'],
   },
   {

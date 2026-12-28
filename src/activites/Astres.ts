@@ -52,7 +52,7 @@ export class Astres extends Essai {
     this.haut = 60; this.lancers = ASTRES.lancers; this.double = 1; this.altitude = 0; this.palier = 1; this.constellations = this.plusBelle = this.debutVol = this.immunite = 0;
     this.angle = -Math.PI / 2; this.force = 0.7; this.vx = this.vy = 0;
     this.cameras.main.setBackgroundColor('#15122e');
-    this.fond = [0, 1].map((n) => this.add.tileSprite(0, 0, 1400, 1400, this.toile(`ciel_${n}`, 256, 256, (c) => {
+    this.fond = [0, 1].map((n) => this.add.tileSprite(0, 0, 3600, 3600, this.toile(`ciel_${n}`, 256, 256, (c) => {
       for (let k = 0; k < (n ? 26 : 70); k++) { c.fillStyle = auChoix(n ? ['#cfc4ff', '#fff3cf'] : ['#4a4380', '#6a5fa8', '#3a3568']); const t = n && Math.random() < 0.3 ? 2 : 1; c.fillRect(Math.floor(Math.random() * 255), Math.floor(Math.random() * 255), t, t); }
     })).setScrollFactor(0).setDepth(-1000 + n));
     this.liens = this.add.graphics().setDepth(-10); this.vif = this.add.graphics().setDepth(500); this.reperes = this.add.graphics().setDepth(-25); this.pointilles = this.add.graphics().setDepth(499);
@@ -65,7 +65,7 @@ export class Astres extends Essai {
     this.poserSur(base, -Math.PI / 2);
     this.regard = { x: 0, y: this.y - 60 };
     // La fronde : on tire en arrière, on lâche. N'importe où sur l'écran.
-    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => { if (this.sur) this.tire = { x: p.x, y: p.y }; else this.souffler(p.worldX, p.worldY); });
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => { if (this.sur) this.tire = { x: p.x, y: p.y }; else { const m = this.sousPointeur(p); this.souffler(m.x, m.y); } });
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
       if (!this.tire || !this.sur) { this.tire = null; return; }
       const d = Math.hypot(p.x - this.tire.x, p.y - this.tire.y);
