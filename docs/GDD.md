@@ -402,6 +402,15 @@ Cinq îles ont un habitant dédié qui propose une activité et demande des réc
 - **Rien n’est dévoilé** : une matière qu’on ne sait pas encore récolter à pied est remplacée par sa cousine simple (`COUSINES`), un habitant de la mer pas encore rencontré n’a que son métier, et les sous gagnés avant Port-Fanal attendent dans une bourse.
 - **Essayer** : `npm run essais` ouvre le jeu sur une partie à part, avec une barre pour aller d’une île à l’autre.
 
+### Les décors utiles (v1.11)
+Un objet qui a l’air de servir sert. Tout meuble, sauf les tapis, a une fonction (`src/data/decors.ts` pour les chiffres, `src/jeu/decors.ts` pour les règles, `src/monde/decors.ts` pour les gestes). Le Sac l’annonce sur la ligne « Utile : … ».
+- **Autel de cristal** : une offrande de poussières (ou une grande, avec des larmes, à l’effet doublé) donne une faveur parmi six pour la prochaine nuit de Songes. Une seule à la fois, effacée au réveil.
+- **Table d’alchimie** : trois essences d’une sorte en deviennent une autre. **Chaudron** : une tisane chaude agit moitié plus fort ou plus longtemps.
+- **Tables** : un repas ou un banquet. **Horloge** : ce qui se prépare et dans combien de temps. **Poteau indicateur** : voyage vers une île déjà ouverte. **Boîte aux lettres** : une lettre par jour.
+- **Cristaux** qui chantent et se répondent, **bannières** (une seule hissée, +10 % d’XP dans ses métiers), **lampes** à allumer ou éteindre, **corde à linge** et **lanternes** pour la prochaine nuit, plantes à arroser, étagères à fouiller, livres à lire.
+- **Sur les îles** : stèles, bougies, toiles, cocons, bonshommes et chats de neige, sapins de fête, casiers, tonneaux, barques, arbre étoilé. **À Port-Fanal** : distributeurs, puits aux vœux, affiches, plan de la ville, poubelles.
+- **Règle** : les cadeaux reviennent une fois par jour, et l’invite dit « (à demain) » quand c’est déjà fait. Un nouveau décor qui ressemble à un outil doit recevoir une fonction.
+
 ### Ressources et recettes
 336 ressources en 18 catégories : outils, équipement, bois, minéraux, végétaux, produits animaux, essences, collections (poissons du Rivage, gemmes des Mines), objets raffinés, composants, tisanes, clés, monnaie (Éclats de Lueur), reliques, meubles, arcanes (équipement des Songes), matières des Songes et runes. 181 recettes réparties sur 8 stations : Établi, Autel des portails, Scierie, Herboristerie, Bibliothèque, Forge, Métier à tisser, Observatoire. 42 types de gisements. Règles et validateur : skill `lueur-economie`.
 
@@ -474,6 +483,7 @@ Phaser 4.3 + TypeScript + Vite. Moteur de règles indépendant de Phaser (`src/j
 - **v1.9 (en test)** : Carnet d’artisan refait, fabrication en chaîne, « Ma liste », sac rangé par étagères avec une recherche.
 - **v1.9, les mines sinueuses (en test)** : une mine neuve à chaque descente, bien plus profonde, avec plateformes, boyaux, éboulis, coffres et monte-charge.
 - **v1.10, les activités des îles (en test)** : une activité par île, son habitant et ses quêtes de récolte.
+- **v1.11, les décors utiles (en test)** : une fonction pour chaque meuble, pour une quinzaine de décors des îles et pour ceux de Port-Fanal.
 - **v1.7 (en test)** : succès (156 séries, 673 paliers), rangs de Gloire à bonus permanents, cinq trophées, défis de la semaine et défis sans fin.
 - **v1.7, les secrets (en test)** : 21 secrets cachés dans tous les royaumes, dont 10 montages de meubles, avec leurs énigmes dans le Codex.
 - **Suite possible de la v1.6** : des meubles de ville pour la Boutique et la maison, d’autres mini-jeux en ville (livraisons à vélo, concours de vitrines), des commandes spéciales de clients, une deuxième ligne du Lumen vers d’autres îles.

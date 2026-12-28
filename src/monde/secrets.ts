@@ -67,7 +67,9 @@ export function puiser(scene: Phaser.Scene, puits: Phaser.GameObjects.Image) {
   const connu = ctx.jeu.secrets.trouve('echo');
   if (!connu && seaux >= 7) { gerbe(scene, puits.x, puits.y - 16, [0x9ff0ff, 0xffffff]); ctx.jeu.secrets.trouver('echo'); return; }
   bulleFugace(scene, puits, connu || seaux < 2 ? BULLE.coeur : BULLE.points, -puits.height - 2);
-  ctx.ui.message(REPONSES_PUITS[connu ? 0 : seaux - 1]);
+  // Le puits de la place désaltère, comme ceux qu'on pose.
+  const gorgee = ctx.jeu.decors.boirePuits();
+  ctx.ui.message(gorgee.ok ? gorgee.message : REPONSES_PUITS[connu ? 0 : seaux - 1]);
 }
 
 export function caresser(scene: Phaser.Scene, bete: Phaser.GameObjects.Sprite, espece: string) {

@@ -4,11 +4,13 @@ import type { HerosId } from '../data/heros.ts';
 import type { MetierId, ModeleQuete, RoyaumeId, StationId } from '../data/types.ts';
 import { EQUIPEMENTS, type Emplacement, type SongeId } from '../data/songes.ts';
 import { ANCIENNES_ETOILES } from '../data/constellation.ts';
+import { MEUBLE } from '../data/meubles.ts';
 import { QUETES_PRINCIPALES } from '../data/quetes.ts';
 import { usineVide, type EtatUsine } from './usine.ts';
 import { boutiqueVide, type EtatBoutique } from './boutique.ts';
 import { succesVide, type EtatSucces } from './succes.ts';
 import { activitesVides, type MemoireActivites } from '../data/activites.ts';
+import type { FaveurAutelId, TailleOffrande } from '../data/decors.ts';
 import { reunirLesPierres } from './pierre.ts';
 
 export const VERSION_SAUVEGARDE = 7;
@@ -34,7 +36,11 @@ export interface Offrande {
 }
 
 /** Un meuble posé : case du coin haut-gauche de son emprise. `depuis` : début de la production en cours. */
-export interface MeublePose { id: string; tx: number; ty: number; depuis?: number; lieu?: 'maison' } // sans lieu : dehors, dans le Bourg
+export interface MeublePose {
+  id: string; tx: number; ty: number; depuis?: number; lieu?: 'maison';
+  eteint?: boolean;  // lampe ou cheminée éteinte
+  servi?: string;    // dernier jour où il a servi (plante arrosée, tiroir fouillé)
+} // sans lieu : dehors, dans le Bourg
 
 /** Niveaux du réglage « Distance de la caméra » (Options) : multiplicateur du zoom automatique. */
 export const NIVEAUX_ZOOM = [
@@ -119,6 +125,18 @@ export interface EtatSecrets {
   musique?: string;                  // air choisi sur la Boîte à musique
 }
 export const secretsVides = (): EtatSecrets => ({ trouves: {}, indices: [], marques: {}, jours: {}, repos: [], annonce: false, maree: 0 });
+
+/** Les décors qui servent (src/data/decors.ts, src/jeu/decors.ts). */
+export interface EtatDecors {
+  jour: string;                        // le jour des compteurs ci-dessous
+  faits: Record<string, number>;       // ce qui a déjà servi aujourd'hui (meuble, `royaume:n° du décor`…) et combien de fois
+  puits: number;                       // prochaine gorgée d'eau fraîche (ms)
+  banniere: string | null;             // la bannière hissée
+  lettre: number;                      // rang de la dernière lettre reçue
+  /** Ce qui attend la prochaine nuit : faveur de l'autel, linge propre. */
+  nuit: { faveur?: { id: FaveurAutelId; taille: TailleOffrande }; linge?: boolean };
+}
+export const decorsVides = (): EtatDecors => ({ jour: '', faits: {}, puits: 0, banniere: null, lettre: -1, nuit: {} });
 
 /** Ce qui s'affiche par-dessus le jeu. « auto » : discret et réduit au tactile, complet à l'ordinateur (src/ui/affichage.ts). */
 export interface OptionsAffichage {
@@ -216,6 +234,8 @@ export interface Etat {
   succes: EtatSucces;
   /** Les activités des îles : records, améliorations, troupe (src/data/activites.ts). */
   activites: MemoireActivites;
+  /** Les décors qui servent : usages du jour, bannière hissée, faveurs de la prochaine nuit. */
+  decors: EtatDecors;
 }
 
 export function etatInitial(): Etat {
@@ -292,6 +312,7 @@ export function etatInitial(): Etat {
     ville: villeVide(),
     succes: succesVide(),
     activites: activitesVides(),
+    decors: decorsVides(),
   };
 }
 
@@ -368,6 +389,9 @@ export function chargerEtat(): Etat | null {
     etat.boutique = { ...boutiqueVide(), ...etat.boutique, stats: { ...boutiqueVide().stats, ...etat.boutique?.stats } };
     etat.succes = { ...succesVide(), ...etat.succes };
     etat.activites = { ...activitesVides(), ...etat.activites };
+    etat.decors = { ...decorsVides(), ...etat.decors };
+    // Un meuble posé avant de savoir produire (les étagères à fioles) commence maintenant.
+    for (const m of etat.meubles) if (!m.depuis && MEUBLE[m.id]?.usage?.type === 'production') m.depuis = Date.now();
     const v = villeVide();
     etat.ville = { ...v, ...etat.ville, bazar: { ...v.bazar, ...etat.ville?.bazar }, courrier: { ...v.courrier, ...etat.ville?.courrier } };
     return etat;

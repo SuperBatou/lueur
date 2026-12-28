@@ -9,6 +9,7 @@ import { RESSOURCE } from '../data/ressources.ts';
 import { AUTOTILE_PLEIN, cleAutotile } from './autotile.ts';
 import { BULLE, TUILE, bulleFugace, lueurDouce, type Interactif } from './commun.ts';
 import type { Carte } from './carte.ts';
+import { decorVille } from './decors.ts';
 import type { Hote } from './royaumes.ts';
 import { SOL, type AdresseVille, type CarteVille } from './ville-carte.ts';
 
@@ -161,7 +162,7 @@ export function creerVille(hote: Hote, rappels: RappelsVille): VilleVivante {
   for (const m of carte.maisons) if (m.vue.cle === 'ville_objets') poserEnseignePx(scene, m.vue.px, m.x0 * TUILE + m.l * TUILE / 2, (m.y0 + m.h) * TUILE, allumee);
 
   // Les décors : réverbères (allumés avec la Centrale), bancs, fontaine, caisses, bateaux qui tanguent…
-  for (const d of v.decors) {
+  v.decors.forEach((d, k) => {
     const nom: NomVille = d.lampe && allumee ? 'lampadaire_allume' : d.nom;
     const [, , l] = OBJETS_VILLE[nom];
     const x = d.tx * TUILE + TUILE / 2, y = (d.ty + 1) * TUILE;
@@ -172,7 +173,10 @@ export function creerVille(hote: Hote, rappels: RappelsVille): VilleVivante {
       scene.tweens.add({ targets: img, y: y + 1.5, angle: { from: -1.5, to: 1.5 }, duration: 1500 + Math.random() * 600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     }
     if (d.lampe && allumee) lueurDouce(scene, x, y - 26, 0xffe08a, 22, y + 1);
-  }
+    // Distributeurs, bancs, fontaine, pompe… : ce qu'on s'attend à pouvoir utiliser (src/monde/decors.ts).
+    const it = d.flotte ? null : decorVille(scene, d.nom, img, `ville:${k}`, k, hote.joueur);
+    if (it) hote.ajouter(it);
+  });
 
   // Le Lumen à quai, au bout du ponton : il ramène au Bourg, aussi souvent qu'on veut.
   const lx = v.lumen.cx * TUILE, ly = v.lumen.bas * TUILE;

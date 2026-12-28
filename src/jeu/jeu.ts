@@ -11,6 +11,7 @@ import { CREATURES, GISEMENTS, RELIQUES, ROYAUME, ROYAUMES } from '../data/monde
 import { OUTIL_DU_METIER, OUTILS, outilDe } from '../data/outils.ts';
 import { PASSAGE, obscuriteDe } from '../data/passages.ts';
 import { ETAGES_PAR_PALIER, PALIERS_MINES, etagesDuPalier, palierDeLEtage, palierRiche } from '../data/mines.ts';
+import type { EffetNuit } from '../data/decors.ts';
 import { CHARME_MAX_EXEMPLAIRES, MEUBLE, PALIERS_CHARME, PIERRE_DES_SONGES, songeDeLaPierre } from '../data/meubles.ts';
 import { charmeDesEveils, eveilDe } from './pierre.ts';
 import { EPINGLES_MAX, PNJ, QUETES_SECONDAIRES, type ObjectifSecondaire, type QueteSecondaire } from '../data/pnj.ts';
@@ -36,6 +37,7 @@ import { AUTOMATE, AUTOMATES, CADENCE, COUT_AMELIORATION, FETE, HEURES_DE_STOCK,
 import { EFFET_RELIQUE, ENSEMBLE, ENSEMBLES, type EffetRelique, type PouvoirEnsemble } from '../data/reliques.ts';
 import { aleatoire, Bus, hacher, jourLocal, joursEntre } from './outils.ts';
 import { PortFanal } from './ville.ts';
+import { Decors } from './decors.ts';
 import { Secrets } from './secrets.ts';
 import { Succes } from './succes.ts';
 
@@ -107,6 +109,8 @@ export class Jeu {
   readonly ville = new PortFanal(this);
   /** Les secrets (v1.7) : montages de meubles, gestes et recoins. */
   readonly secrets = new Secrets(this);
+  /** Les décors qui servent : autel, puits, tables, bannières, plantes… */
+  readonly decors = new Decors(this);
   /** Succès, défis et Gloire (v1.7). */
   readonly succes = new Succes(this);
 
@@ -180,7 +184,7 @@ export class Jeu {
     const maintenant = Date.now();
     const dt = (maintenant - this.dernierTick) / 1000;
     this.dernierTick = maintenant;
-    const periode = (this.etat.bonus.includes('souffle_regen') ? 4 : 6) / (this.palierConfort() >= 0 ? 1.25 : 1) / (1 + this.bonusRelique('regen'));
+    const periode = (this.etat.bonus.includes('souffle_regen') ? 4 : 6) / (this.palierConfort() >= 0 ? 1.25 : 1) / (1 + this.bonusRelique('regen')) / this.decors.chaleur();
     this.accumulSouffle += dt;
     if (this.accumulSouffle >= periode) {
       const gain = Math.floor(this.accumulSouffle / periode);
@@ -204,13 +208,14 @@ export class Jeu {
     if (this.sale) this.sauvegarder();
   }
 
-  boire(id: string) {
+  /** `force` : 1,5 pour une tisane réchauffée au chaudron. */
+  boire(id: string, force = 1) {
     const r = RESSOURCE[id];
     if (!r || r.categorie !== 'tisane' || this.a(id) < 1) return;
     this.retirer(id, 1);
-    const duree = (this.etat.bonus.includes('tisanes_longues') ? 10 : 5) * MINUTE;
+    const duree = (this.etat.bonus.includes('tisanes_longues') ? 10 : 5) * MINUTE * force;
     if (id === 'tisane_florale') {
-      this.etat.souffle = Math.min(this.souffleMax(), this.etat.souffle + 30);
+      this.etat.souffle = Math.min(this.souffleMax(), this.etat.souffle + Math.round(30 * force));
     } else if (id === 'tisane_royale') {
       this.etat.souffle = this.souffleMax();
     } else {
@@ -238,7 +243,7 @@ export class Jeu {
     if (this.palierCharme() >= 1) m += 0.1;
     if (metier === 'artisanat') m += 0.06 * this.talent('a_xp');
     if (this.bienRepose()) m += 0.1;
-    m += this.bonusRelique('xp', metier);
+    m += this.bonusRelique('xp', metier) + this.decors.bonusBanniere(metier);
     return m;
   }
 
@@ -1891,6 +1896,8 @@ export class Jeu {
       for (const [k, v] of Object.entries(f.pouvoirs ?? {}) as [PouvoirId, number][]) p.pouvoirs[k] = (p.pouvoirs[k] ?? 0) + v;
     };
     for (const id of this.etat.songes.constellation) if (ETOILE[id]) ajouter(effetAuRang(ETOILE[id], this.rangEtoile(id)));
+    // L'autel de cristal, le linge propre et la Lanterne onirique (src/jeu/decors.ts).
+    for (const [k, v] of Object.entries(this.decors.effetsNuit()) as [keyof EffetNuit, number][]) p[k] += v;
     // Les rangs donnent des demi-points : on garde deux décimales.
     for (const k of EFFETS_CHIFFRES) p[k] = Math.round(p[k] * 100) / 100;
     // La Voie du vent apprend l'Élan à qui ne l'a pas encore.
@@ -1932,6 +1939,7 @@ export class Jeu {
     rec.meilleurNiveau = Math.max(rec.meilleurNiveau, r.niveau);
     if (r.victoire) rec.veilleMax = Math.max(rec.veilleMax ?? 0, r.veille ?? 0);
     if (r.victoire) this.secrets.songeGagne();
+    this.decors.nuitFinie();
     const xp = Math.floor(r.ombres / OMBRES_PAR_XP_ARCANES);
     if (xp) this.gagnerXp('arcanes', xp);
     this.progresser('songe', '', r.ombres);

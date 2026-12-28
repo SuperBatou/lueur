@@ -2,6 +2,8 @@
 // ajouter une ressource, une recette ou un royaume ne demande pas de toucher au moteur.
 // Règles de cohérence : voir .agents/skills/lueur-economie/SKILL.md, vérifiées par `npm run check:eco`.
 
+import type { FonctionDecor } from './decors.ts';
+
 export type MetierId = 'cueillette' | 'bucheronnage' | 'minage' | 'peche' | 'artisanat' | 'arcanes';
 
 export type RoyaumeId = 'bourg' | 'cerisiers' | 'brumes' | 'mines' | 'givre' | 'rivage' | 'astral' | 'ville';
@@ -133,6 +135,8 @@ export interface Decor {
   groupe?: number;
   /** N'apparaît que dans la version étendue du royaume. */
   etendu?: boolean;
+  /** Ce qu'il fait quand on le touche (src/data/decors.ts) ; sans fonction, il ne fait que décorer. */
+  fonction?: FonctionDecor;
 }
 
 export type Condition =
