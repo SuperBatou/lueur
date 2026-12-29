@@ -26,6 +26,7 @@ import { NIVEAUX_MAISON } from '../data/maison.ts';
 import { TRAVERSEE } from '../data/ville.ts';
 import { orchestre } from '../son/musique.ts';
 import { cadreVille, creerVille, dessinerSolVille, poserEnseignePx, type VilleVivante } from './ville.ts';
+import { bloquerBatiment, nomVille, poserBatiment } from './planchers.ts';
 import { agirObjet, basculerLampe, decorUtile, guetterCourrier, libelleCourrier, libelleObjet, majLampe, ouvrirCourrier, parerBanniere, seReposer } from './decors.ts';
 import { agirMeubleSecret, animerMontage, caresser, celebrerSecrets, creerCachettes, creerCompagnes, fremir, parerMeuble, puiser } from './secrets.ts';
 import { MOT_ANNONCE } from '../data/secrets.ts';
@@ -708,17 +709,18 @@ export class Monde extends Phaser.Scene {
     }
 
     // Le bâtiment se relève étape par étape : on ne montre que le bas des murs, puis de plus en plus haut.
-    const bat = c.sprite.px
+    // À Port-Fanal, un bâtiment à terrasse est fait de plusieurs images : on marche sur son plancher (src/monde/planchers.ts).
+    const ville = c.sprite.px && c.sprite.cle === 'ville_objets' ? nomVille(c.sprite.px) : undefined;
+    const coupe = fini ? 0 : Math.round(c.sprite.h * (1 - (0.42 + 0.58 * (etape / (c.acheve ?? total)))));
+    const bat = ville ? poserBatiment(this, ville, nomCadre(cadreBatiment(c.sprite)), x, y, coupe) : [c.sprite.px
       ? this.add.image(x, y, c.sprite.cle, nomCadre(cadreBatiment(c.sprite))).setOrigin(0.5, 1 - (c.sprite.pied ?? 0) / c.sprite.h).setDepth(y)
-      : this.add.image(x, y, c.sprite.cle, c.sprite.frame).setOrigin(0.5, 1).setDepth(y);
+      : this.add.image(x, y, c.sprite.cle, c.sprite.frame).setOrigin(0.5, 1).setDepth(y)];
     if (!fini) {
       const acheve = c.acheve ?? total;
-      const visible = 0.42 + 0.58 * (etape / acheve);
-      const coupe = Math.round(c.sprite.h * (1 - visible));
-      bat.setCrop(0, coupe, c.sprite.l, c.sprite.h - coupe);
+      if (!ville) bat[0].setCrop(0, coupe, c.sprite.l, c.sprite.h - coupe);
       const gris = Phaser.Display.Color.Interpolate.ColorWithColor(
         Phaser.Display.Color.ValueToColor(accessible ? 0x9a96a8 : 0x6f6b7c), Phaser.Display.Color.ValueToColor(0xffffff), acheve, etape);
-      bat.setTint(Phaser.Display.Color.GetColor(gris.r, gris.g, gris.b));
+      for (const b of bat) b.setTint(Phaser.Display.Color.GetColor(gris.r, gris.g, gris.b));
       // Gravats devant la ruine, puis matériaux du chantier pendant les travaux.
       const gravats = etape === 0 ? [-26, -8, 10, 28] : [-30, 26];
       const debris = [PROPS_SOLARIA.debris1, PROPS_SOLARIA.debris2, PROPS_SOLARIA.debris3];
@@ -756,9 +758,12 @@ export class Monde extends Phaser.Scene {
 
     // Les murs bloquent ; le toit, au-dessus, passe devant le joueur grâce à la profondeur.
     const hm = c.sprite.px ? Math.min(44, Math.round(hb * 0.38)) : 18;
-    const z = this.add.zone(x, y - hm / 2 - 2, c.sprite.l - 14, hm);
-    this.physics.add.existing(z, true);
-    bloquants.push(z);
+    if (ville) bloquerBatiment(this, ville, x, y, hm, bloquants);
+    else {
+      const z = this.add.zone(x, y - hm / 2 - 2, c.sprite.l - 14, hm);
+      this.physics.add.existing(z, true);
+      bloquants.push(z);
+    }
     this.interactifs.push({
       x, y: y + 4, rayon: Math.min(40, c.sprite.l / 2 + 4),
       libelle: () => {
@@ -1172,9 +1177,13 @@ export class Monde extends Phaser.Scene {
     const bas = hy + m.h * TUILE, milieu = hx + m.l * TUILE / 2;
     this.add.image(milieu, bas, m.vue.cle, nomCadre(cadreVue(m.vue))).setOrigin(0.5, 1 - (m.vue.pied ?? 0) / m.vue.px[3]).setDepth(bas);
     const hm = Math.min(40, Math.round(m.vue.px[3] * 0.38));
-    const z = this.add.zone(milieu, bas - hm / 2 - 2, m.vue.px[2] - 12, hm);
-    this.physics.add.existing(z, true);
-    bloquants.push(z);
+    const ville = m.vue.cle === 'ville_objets' ? nomVille(m.vue.px) : undefined;
+    if (ville) bloquerBatiment(this, ville, milieu, bas, hm, bloquants);
+    else {
+      const z = this.add.zone(milieu, bas - hm / 2 - 2, m.vue.px[2] - 12, hm);
+      this.physics.add.existing(z, true);
+      bloquants.push(z);
+    }
     if (!p.visuel) return;
     if (jeu.pnjPresent(p.id)) { this.creerHabitant(m, bloquants); return; }
     // Pas encore là : il arrive dès que sa condition est remplie, sans recharger la carte.

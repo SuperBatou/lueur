@@ -10,6 +10,7 @@ import { AUTOTILE_PLEIN, cleAutotile } from './autotile.ts';
 import { BULLE, TUILE, bulleFugace, lueurDouce, type Interactif } from './commun.ts';
 import type { Carte } from './carte.ts';
 import { decorVille } from './decors.ts';
+import { bloquerBatiment, nomVille } from './planchers.ts';
 import type { Hote } from './royaumes.ts';
 import { SOL, type AdresseVille, type CarteVille } from './ville-carte.ts';
 
@@ -121,7 +122,7 @@ export function poserEnseigne(scene: Phaser.Scene, nom: NomVille, x: number, bas
 
 /** L'enseigne d'un sprite de la planche reconnu à son rectangle (chantiers et maisons de la ville). */
 export function poserEnseignePx(scene: Phaser.Scene, px: readonly number[], x: number, bas: number, allume = false) {
-  const nom = (Object.keys(OBJETS_VILLE) as NomVille[]).find((n) => OBJETS_VILLE[n].every((c, k) => c === px[k]));
+  const nom = nomVille(px);
   return nom ? poserEnseigne(scene, nom, x, bas, allume) : undefined;
 }
 
@@ -150,13 +151,12 @@ export function creerVille(hote: Hote, rappels: RappelsVille): VilleVivante {
 
   // Les bâtiments (ni chantiers, ni maisons d'habitants), avec leur enseigne en français.
   for (const b of v.batiments) {
-    const [, , l, h] = OBJETS_VILLE[b.nom];
+    const h = OBJETS_VILLE[b.nom][3];
     const x = b.cx * TUILE, y = b.bas * TUILE;
     scene.add.image(x, y, 'ville_objets', cadreVille(scene, b.nom)).setOrigin(0.5, 1).setDepth(y);
     poserEnseigne(scene, b.nom, x, y, allumee);
-    const large = b.nom === 'phare' ? 52 : l - 12;
-    const hm = b.nom === 'phare' ? 30 : Math.min(40, Math.round(h * 0.38));
-    bloquer(x, y - hm / 2 - 2, large, hm);
+    if (b.nom === 'phare') bloquer(x, y - 17, 52, 30);
+    else bloquerBatiment(scene, b.nom, x, y, Math.min(40, Math.round(h * 0.38)), hote.bloquants);
     if (b.nom === 'phare' && allumee) lueurDouce(scene, x, y - h + 40, 0xfff0b0, 40, y + 1);
   }
   // Les enseignes des maisons d'habitants (la Poste de Cocotte, le Café de Léo).
