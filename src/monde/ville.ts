@@ -84,7 +84,8 @@ export function dessinerSolVille(scene: Phaser.Scene, carte: Carte): Phaser.Tile
     if (s !== SOL.mer && s !== SOL.etang && !ponton(x, y)) base.putTileAt(hasard % 7 === 0 ? 1 : 0, x, y);
     if (s === SOL.place) place.putTileAt(hasard % 5 === 0 ? 7 : 6, x, y);
     if (s === SOL.terre) terre.putTileAt(cleAutotile(est(SOL.terre), x, y), x, y);
-    if (s === SOL.herbe || s === SOL.etang) herbe.putTileAt(cleAutotile((a, b) => sol(a, b) === SOL.herbe || sol(a, b) === SOL.etang, x, y), x, y);
+    // L'étang n'a pas d'herbe par-dessus (ses tuiles portent déjà la rive) : sinon il est invisible, et il bloque quand même.
+    if (s === SOL.herbe) herbe.putTileAt(cleAutotile((a, b) => sol(a, b) === SOL.herbe || sol(a, b) === SOL.etang, x, y), x, y);
     if (s === SOL.trottoir) trottoir.putTileAt(cleAutotile(est(SOL.trottoir), x, y), x, y);
     if (s === SOL.atelier) atelier.putTileAt(cleAutotile(est(SOL.atelier), x, y), x, y);
     if (s === SOL.planches) dessus.putTileAt(8, x, y);
