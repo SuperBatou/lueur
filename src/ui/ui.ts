@@ -31,7 +31,7 @@ import { CHIFFRE_RANG, COULEUR_ELEMENT, COULEUR_TYPE, RANG_MAX, NOM_ELEMENT, NOM
 import { GestesAtelier, etatAtelierNeuf, ficheRune, htmlAtelier, type ModeleAtelier } from './atelier.ts';
 import { AMELIORATIONS_BATON, niveauxTravailles, runeEcrite, type AmeliorationBaton } from '../data/batons.ts';
 import { PNJ_RUNIER, REMISE_ETAL, RUNES_PAR_FUSION, coutFusion, produitFusion, rachatRune } from '../data/runier.ts';
-import { APTITUDES, PRIX_OUBLI, SEUILS_PALIER, TALENTS, pratiquePourNiveau } from '../data/talents.ts';
+import { APTITUDES, PRIX_OUBLI, TALENTS, pratiquePourNiveau, seuilPalier } from '../data/talents.ts';
 import { entrees } from '../entrees.ts';
 import { NavigationManette } from './navigation.ts';
 import { Tactile, pleinEcran, pleinEcranPossible, type PreferenceTactile } from './tactile.ts';
@@ -937,7 +937,8 @@ export class UI implements Interface {
     const j = this.jeu;
     const depenses = j.pointsDepenses(m);
     const paliers = [0, 1, 2, 3].map((p) => {
-      const ouvert = depenses >= SEUILS_PALIER[p];
+      const seuil = seuilPalier(m, p);
+      const ouvert = depenses >= seuil;
       const talents = TALENTS.filter((x) => x.metier === m && x.palier === p).map((x) => {
         const rang = j.talent(x.id);
         const peut = j.peutApprendre(x.id);
@@ -945,7 +946,7 @@ export class UI implements Interface {
           <div><b>${echapper(x.nom)}</b> <small>${rang} / ${x.rangs}</small><br><small>${echapper(x.desc)}${x.rangs > 1 ? ' (par rang)' : ''}</small></div>
           <button data-action="talent" data-id="${x.id}" ${peut ? '' : 'disabled'} title="Dépenser un point">+</button></div>`;
       }).join('');
-      return `<section class="palier-talents ${ouvert ? '' : 'verrou'}"><h4>Palier ${p + 1} ${ouvert ? '' : `<small>— dépense ${SEUILS_PALIER[p]} points dans cet arbre pour l’ouvrir (${depenses} / ${SEUILS_PALIER[p]})</small>`}</h4><div class="talents">${talents}</div></section>`;
+      return `<section class="palier-talents ${ouvert ? '' : 'verrou'}"><h4>Palier ${p + 1} ${ouvert ? '' : `<small>— dépense ${seuil} points dans cet arbre pour l’ouvrir (${depenses} / ${seuil})</small>`}</h4><div class="talents">${talents}</div></section>`;
     }).join('');
     const niveau = j.etat.metiers[m].niveau;
     return `<p class="desc">Chaque niveau de ${METIERS[m].nom.toLowerCase()} donne un point de talent. Points libres : <b>${j.pointsLibres(m)}</b> · dépensés : ${depenses} · niveau ${niveau}.</p>

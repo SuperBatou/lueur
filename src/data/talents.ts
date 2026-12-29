@@ -15,7 +15,11 @@ export interface Talent {
 }
 
 /** Points dépensés dans un arbre pour ouvrir chaque palier. */
-export const SEUILS_PALIER = [0, 6, 16, 30];
+const SEUILS_PALIER = [0, 6, 16, 30];
+/** Dernier palier des arbres plus petits, qui n'ont pas 30 points à offrir avant lui (check:eco le vérifie). */
+const SEUIL_DERNIER_PALIER: Partial<Record<MetierId, number>> = { artisanat: 24, peche: 19 };
+export const seuilPalier = (metier: MetierId, palier: number) =>
+  (palier === 3 ? SEUIL_DERNIER_PALIER[metier] : undefined) ?? SEUILS_PALIER[palier];
 /** Éclats demandés pour oublier les talents d'un métier. */
 export const PRIX_OUBLI = 15;
 

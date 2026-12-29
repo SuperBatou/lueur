@@ -39,7 +39,7 @@ import { Jeu } from '../src/jeu/jeu.ts';
 import { executer, planRecette } from '../src/jeu/fabrication.ts';
 import { etatInitial } from '../src/jeu/etat.ts';
 import { SAUT, arriveeBreche, echosDescente } from '../src/data/abysse.ts';
-import { TALENTS } from '../src/data/talents.ts';
+import { TALENTS, seuilPalier } from '../src/data/talents.ts';
 
 import { BANNIERES, BANQUET, BOUGIES, DECORS_UTILES, LETTRES, OBJETS_DU_JOUR, OFFRANDES_AUTEL, REPAS } from '../src/data/decors.ts';
 import { SECRETS, PRIX_FINAL, HABITS_BONHOMME } from '../src/data/secrets.ts';
@@ -813,6 +813,13 @@ console.log(`Succès : ${SERIES.length} séries, ${NB_PALIERS_SUCCES} paliers, $
 console.log(`Constellation : ${ETOILES.length} étoiles (${ETOILES.filter((e) => e.type === 'notable').length} notables, ${ETOILES.filter((e) => e.type === 'cle').length} clés), ${LIENS.length} liens, ${ANNEAUX.map((a, i) => `${a.nom} ${ETOILES.filter((e) => e.anneau === i).length}`).join(' · ')} ; tout allumer hors Voies = ${prixCiel[0]} poussières, tout renforcer = ${prixCiel[1]} de plus`);
 if (infoSavoirs) console.log(infoSavoirs);
 for (const a of avertissements) console.log('⚠', a);
+// Talents : chaque palier doit pouvoir s'ouvrir avec les seuls points des paliers d'avant.
+for (const t of TALENTS) {
+  const avant = TALENTS.filter((x) => x.metier === t.metier && x.palier < t.palier).reduce((n, x) => n + x.rangs, 0);
+  const seuil = seuilPalier(t.metier, t.palier);
+  if (avant < seuil) err(`talent ${t.id} : palier ${t.palier + 1} ouvert à ${seuil} points, mais ${avant} possibles avant lui`);
+}
+
 if (erreurs.length) {
   for (const e of erreurs) console.log('✗', e);
   console.log(`\n${erreurs.length} erreur(s).`);
