@@ -217,7 +217,6 @@ BATIMENTS: dict[str, tuple[str, tuple[int, int, int, int], Enseigne | None]] = {
     'maison_rouge': (OW + 'OW_Building_04.png', (16, 2, 80, 126), None),
     'maison_bleue': (OW + 'OW_Building_04.png', (16, 146, 64, 110), None),
     'immeuble_orange': (OW + 'OW_Building_04.png', (144, 0, 96, 128), None),
-    'immeuble_bleu': (OW + 'OW_Building_04.png', (144, 144, 96, 112), None),
     'cabines': (BCH + 'Bch_Bldg_01.png', (16, 160, 96, 64), None),
 }
 # La Centrale : le saloon repeint en briques sombres et ardoise.
@@ -237,6 +236,12 @@ def batiments(images: dict[str, Image.Image], enseignes: dict[str, tuple[int, in
         if nom in REPEINTS:
             im = recolorer(im, REPEINTS[nom])
         images[nom] = im
+    # L'immeuble Bleu : la planche ne donne que ses étages (y 176 à 255), sans le haut ni la terrasse, avec des morceaux
+    # d'autres dessins juste au-dessus. Le reste est celui de l'immeuble des Orangers, 144 px plus haut et identique.
+    orange = images['immeuble_orange']
+    images['immeuble_bleu'] = poser(96, 128, [(orange.crop((0, 0, 96, 32)), 0, 0),
+                                              (lire(OW + 'OW_Building_04.png').crop((144, 176, 240, 256)), 0, 32),
+                                              (orange.crop((0, 112, 96, 128)), 0, 112)])
 
 
 # ─── Décors de rue et du port ────────────────────────────────────────────────────────────────
