@@ -26,7 +26,7 @@ import { NIVEAUX_MAISON } from '../data/maison.ts';
 import { TRAVERSEE } from '../data/ville.ts';
 import { orchestre } from '../son/musique.ts';
 import { cadreVille, creerVille, dessinerSolVille, poserEnseignePx, type VilleVivante } from './ville.ts';
-import { bloquerBatiment, nomVille, poserBatiment } from './planchers.ts';
+import { bloquerBatiment, bloquerFacade, nomVille, poserBatiment } from './planchers.ts';
 import { agirObjet, basculerLampe, decorUtile, guetterCourrier, libelleCourrier, libelleObjet, majLampe, ouvrirCourrier, parerBanniere, seReposer } from './decors.ts';
 import { agirMeubleSecret, animerMontage, caresser, celebrerSecrets, creerCachettes, creerCompagnes, fremir, parerMeuble, puiser } from './secrets.ts';
 import { MOT_ANNONCE } from '../data/secrets.ts';
@@ -759,11 +759,7 @@ export class Monde extends Phaser.Scene {
     // Les murs bloquent ; le toit, au-dessus, passe devant le joueur grâce à la profondeur.
     const hm = c.sprite.px ? Math.min(44, Math.round(hb * 0.38)) : 18;
     if (ville) bloquerBatiment(this, ville, x, y, hm, bloquants);
-    else {
-      const z = this.add.zone(x, y - hm / 2 - 2, c.sprite.l - 14, hm);
-      this.physics.add.existing(z, true);
-      bloquants.push(z);
-    }
+    else bloquerFacade(this, bat[0], x, y, hm, bloquants, c.sprite.pied);
     this.interactifs.push({
       x, y: y + 4, rayon: Math.min(40, c.sprite.l / 2 + 4),
       libelle: () => {
@@ -1175,15 +1171,11 @@ export class Monde extends Phaser.Scene {
     const p = PNJ[m.pnj];
     const hx = m.x0 * TUILE, hy = m.y0 * TUILE;
     const bas = hy + m.h * TUILE, milieu = hx + m.l * TUILE / 2;
-    this.add.image(milieu, bas, m.vue.cle, nomCadre(cadreVue(m.vue))).setOrigin(0.5, 1 - (m.vue.pied ?? 0) / m.vue.px[3]).setDepth(bas);
+    const img = this.add.image(milieu, bas, m.vue.cle, nomCadre(cadreVue(m.vue))).setOrigin(0.5, 1 - (m.vue.pied ?? 0) / m.vue.px[3]).setDepth(bas);
     const hm = Math.min(40, Math.round(m.vue.px[3] * 0.38));
     const ville = m.vue.cle === 'ville_objets' ? nomVille(m.vue.px) : undefined;
     if (ville) bloquerBatiment(this, ville, milieu, bas, hm, bloquants);
-    else {
-      const z = this.add.zone(milieu, bas - hm / 2 - 2, m.vue.px[2] - 12, hm);
-      this.physics.add.existing(z, true);
-      bloquants.push(z);
-    }
+    else bloquerFacade(this, img, milieu, bas, hm, bloquants, m.vue.pied);
     if (!p.visuel) return;
     if (jeu.pnjPresent(p.id)) { this.creerHabitant(m, bloquants); return; }
     // Pas encore là : il arrive dès que sa condition est remplie, sans recharger la carte.
@@ -1941,9 +1933,7 @@ export class Monde extends Phaser.Scene {
       this.interactifs.push({ x: boite.x, y: boite.y, rayon: 16, libelle: libelleCourrier, agir: () => ouvrirCourrier(this, boite) });
     }
     const hm = Math.min(40, Math.round(vue.px[3] * 0.38));
-    const z = this.add.zone(x, y - hm / 2 - 2, vue.px[2] - 12, hm);
-    this.physics.add.existing(z, true);
-    bloquants.push(z);
+    bloquerFacade(this, img, x, y, hm, bloquants, vue.pied);
     // Un « ! » quand on peut agrandir.
     const haut = y - (niveau === 0 ? vue.px[3] * 0.45 : vue.px[3]) - 2;
     const marque = this.add.image(x, haut, 'bulles', BULLE.exclamationRouge).setOrigin(0.5, 1).setDepth(90000).setVisible(false);

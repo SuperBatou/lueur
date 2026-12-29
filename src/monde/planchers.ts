@@ -1,4 +1,4 @@
-// Port-Fanal : les planchers des bâtiments. Leurs sprites montrent, à plat, des terrasses de planches vues du dessus :
+// Ce qui bloque autour des bâtiments, et à Port-Fanal leurs planchers. Leurs sprites montrent, à plat, des terrasses de planches vues du dessus :
 // dessinées comme un mur, elles recouvraient le joueur qui passait à côté (il avait l'air de marcher sous le sol).
 // - L'Entrepôt a une vraie terrasse : on marche dessus. Son sprite est découpé en trois : le plancher (sous tout le monde),
 //   les murs, puis l'auvent et ses poteaux (devant qui se tient sous le porche).
@@ -70,4 +70,31 @@ export function bloquerBatiment(scene: Phaser.Scene, nom: NomVille, x: number, b
     scene.physics.add.existing(z, true);
     bloquants.push(z);
   }
+}
+
+/** Hors de la ville : les murs d'une façade, de leur premier à leur dernier pixel plein près du sol, là où les ombres et le
+ * débord du toit ne comptent pas. Un bloc plus étroit que les murs laissait marcher sous leurs bords. */
+export function bloquerFacade(scene: Phaser.Scene, img: Phaser.GameObjects.Image, x: number, bas: number, hm: number, bloquants: Phaser.GameObjects.Zone[], pied = 0) {
+  const [g, d] = largeurMurs(img.frame, pied);
+  const z = scene.add.zone(x - img.frame.cutWidth / 2 + (g + d) / 2, bas - hm / 2 - 2, d - g, hm);
+  scene.physics.add.existing(z, true);
+  bloquants.push(z);
+}
+
+const murs = new Map<string, [number, number]>();
+function largeurMurs(f: Phaser.Textures.Frame, pied: number): [number, number] {
+  const cle = `${f.texture.key}:${f.name}`;
+  const connu = murs.get(cle);
+  if (connu) return connu;
+  const l = f.cutWidth, h = 16; // assez haut pour les ailes en retrait (la Scierie)
+  const toile = document.createElement('canvas');
+  toile.width = l; toile.height = h;
+  const c = toile.getContext('2d', { willReadFrequently: true })!;
+  c.drawImage(f.source.image as CanvasImageSource, f.cutX, f.cutY + f.cutHeight - pied - 22, l, h, 0, 0, l, h);
+  const px = c.getImageData(0, 0, l, h).data;
+  let g = l, d = 0;
+  for (let k = 3; k < px.length; k += 4) if (px[k] > 250) { const x = (k >> 2) % l; g = Math.min(g, x); d = Math.max(d, x + 1); }
+  const r: [number, number] = d > g ? [g, d] : [0, l];
+  murs.set(cle, r);
+  return r;
 }

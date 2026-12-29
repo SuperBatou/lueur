@@ -269,7 +269,7 @@ export function genererVille(graine: number): Carte {
     { perso: 3, chemin: [[42, 40], [81, 40]] },
     { perso: 4, chemin: [[20, 3], [20, 47]] },
     { perso: 5, chemin: [[53, 3], [53, 47]] },
-    { perso: 6, chemin: [[27, 25], [46, 25], [46, 30], [27, 30]], boucle: true },
+    { perso: 6, chemin: [[27, 25], [41, 25], [41, 29], [27, 29]], boucle: true },
     { perso: 7, chemin: [[3, 49], [35, 49]] },
     { perso: 8, chemin: [[41, 49], [75, 49]] },
     { perso: 9, chemin: [[24, 3], [24, 47]] },

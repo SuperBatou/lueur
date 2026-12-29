@@ -193,11 +193,21 @@ def boucher_portes(im, nom, modele):
     return im
 
 
+def poser_balustrade(im):
+    """Ext_House_04 : la balustrade de la terrasse est dessinée à part, à droite de la maison (elle flottait dans le vide).
+    On la pose sur la terrasse et on efface l'original ; le rectangle découpé par le jeu ne change pas."""
+    rampe = im.crop((96, 30, 128, 80))
+    im.paste((0, 0, 0, 0), (96, 30, 128, 80))
+    im.alpha_composite(rampe, (64, 30))
+    return im
+
+
 def composer_solaria(packs, sortie):
     dest = lambda n: f"solaria/{n}"
     porte = embrasure(_lire(packs, *COPIES["maisons1.png"]))
     for nom, (pack, chemin) in COPIES.items():
-        _ecrire(sortie, dest(nom), boucher_portes(_lire(packs, pack, chemin), nom, porte))
+        im = boucher_portes(_lire(packs, pack, chemin), nom, porte)
+        _ecrire(sortie, dest(nom), poser_balustrade(im) if nom == "maisons4.png" else im)
     # Bibliothèque : on efface les lettres anglaises du panneau (la planche reste celle de Solaria).
     lib = _lire(packs, EXT, "Library/Lib_Building_01.png")
     px = lib.load()
