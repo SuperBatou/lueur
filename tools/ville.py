@@ -208,14 +208,12 @@ BATIMENTS: dict[str, tuple[str, tuple[int, int, int, int], Enseigne | None]] = {
     'marche': (OW + 'OW_Building_06.png', (0, 16, 160, 80), None),
     'centrale': (OW + 'OW_Building_02.png', (16, 16, 112, 128), ((49, 49, 95, 59), 'plaque', 'CENTRALE', False)),
     'portail_ateliers': (OW + 'OW_Building_02.png', (144, 10, 80, 102), ((158, 48, 211, 56), 'plaque', 'ATELIERS', True)),
-    'poste': (OW + 'OW_Building_01.png', (0, 176, 80, 80), ((21, 184, 58, 197), 'plaque', 'POSTE', False)),
     'capitainerie': (BCH + 'Bch_Bldg_01.png', (16, 16, 80, 128), ((34, 49, 77, 58), 'trous', 'PORT', True)),
     'phare': (BCH + 'Bch_Bldg_03.png', (0, 5, 112, 241), None),
     'cafe': (BCH + 'Bch_Bldg_03.png', (144, 6, 96, 138), ((178, 55, 222, 71), 'trous', 'CAFÉ', False)),
     'hotel': (OW + 'OW_Building_03.png', (16, 7, 96, 121), ((55, 36, 89, 46), 'plaque', 'HÔTEL', False)),
     'banque': (OW + 'OW_Building_01.png', (0, 16, 80, 128), ((22, 55, 58, 67), 'plaque', 'BANQUE', False)),
     'maison_rouge': (OW + 'OW_Building_04.png', (16, 2, 80, 126), None),
-    'maison_bleue': (OW + 'OW_Building_04.png', (16, 146, 64, 110), None),
     'immeuble_orange': (OW + 'OW_Building_04.png', (144, 0, 96, 128), None),
     'cabines': (BCH + 'Bch_Bldg_01.png', (16, 160, 96, 64), None),
 }
@@ -236,12 +234,26 @@ def batiments(images: dict[str, Image.Image], enseignes: dict[str, tuple[int, in
         if nom in REPEINTS:
             im = recolorer(im, REPEINTS[nom])
         images[nom] = im
-    # L'immeuble Bleu : la planche ne donne que ses étages (y 176 à 255), sans le haut ni la terrasse, avec des morceaux
-    # d'autres dessins juste au-dessus. Le reste est celui de l'immeuble des Orangers, 144 px plus haut et identique.
-    orange = images['immeuble_orange']
-    images['immeuble_bleu'] = poser(96, 128, [(orange.crop((0, 0, 96, 32)), 0, 0),
-                                              (lire(OW + 'OW_Building_04.png').crop((144, 176, 240, 256)), 0, 32),
+    # Les variantes bleues : les planches n'en donnent que les étages, sans la terrasse (ni le haut, pour deux d'entre elles).
+    # Le reste est celui du bâtiment d'origine, juste au-dessus dans la planche et de la même forme.
+    b4 = lire(OW + 'OW_Building_04.png')
+    orange, rouge, banque = images['immeuble_orange'], images['maison_rouge'], images['banque']
+    images['immeuble_bleu'] = poser(96, 128, [(orange.crop((0, 0, 96, 32)), 0, 0), (b4.crop((144, 176, 240, 256)), 0, 32),
                                               (orange.crop((0, 112, 96, 128)), 0, 112)])
+    # La maison bleue n'a pas l'escalier de la rouge : sa terrasse s'arrête plus tôt, avec le même bord droit.
+    images['maison_bleue'] = poser(64, 126, [(b4.crop((16, 146, 80, 256)), 0, 0), (rouge.crop((0, 110, 63, 126)), 0, 110),
+                                             (rouge.crop((79, 110, 80, 126)), 63, 110)])
+    # La Poste : la banque bleue, son enseigne effacée et les « $ » de ses sacs aussi (ce sont des sacs de courrier).
+    b1 = lire(OW + 'OW_Building_01.png').copy()
+    effacer_plaque(b1, 21, 184, 58, 197)
+    poste = poser(80, 128, [(banque.crop((0, 0, 80, 32)), 0, 0), (b1.crop((0, 176, 80, 256)), 0, 32), (banque.crop((0, 112, 80, 128)), 0, 112)])
+    px = poste.load()
+    for y in range(115, 122):
+        for x in range(14, 19):
+            if px[x, y][:3] == (135, 68, 90):
+                px[x, y] = (226, 159, 113, 255)
+    images['poste'] = poste
+    enseignes['poste'] = (40, 47, 38, 'POSTE', False)
 
 
 # ─── Décors de rue et du port ────────────────────────────────────────────────────────────────

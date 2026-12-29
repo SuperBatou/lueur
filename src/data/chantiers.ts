@@ -69,7 +69,7 @@ export const CHANTIERS: Chantier[] = [
     ],
   },
   {
-    id: 'forge', nom: 'La Forge', sprite: SOL('forge', 0, 18, 128, 110), position: { x: 15, y: 6 }, prerequis: { type: 'chantier', chantier: 'scierie', etape: 1 },
+    id: 'forge', nom: 'La Forge', sprite: SOL('forge', 0, 18, 128, 100), position: { x: 15, y: 6 }, prerequis: { type: 'chantier', chantier: 'scierie', etape: 1 },
     decors: [{ etape: 1, sprite: TONNEAU, dx: -72, dy: 2 }, { etape: 2, sprite: FEU, dx: 52, dy: 8, anim: 'feu' }, { etape: 3, sprite: TONNEAU, dx: 72, dy: 2 }],
     desc: 'Froide depuis l’extinction. Il lui faut du charbon et du fer des Mines Profondes.',
     etapes: [
@@ -168,7 +168,7 @@ export const CHANTIERS: Chantier[] = [
     ],
   },
   {
-    id: 'chapiteau', nom: 'Le Chapiteau des fêtes', sprite: SOL('ext_obj1', 176, 104, 46, 56), position: { x: 34, y: 16 }, etendu: true,
+    id: 'chapiteau', nom: 'Le Chapiteau des fêtes', sprite: SOL('ext_obj1', 176, 104, 48, 56), position: { x: 34, y: 16 }, etendu: true,
     prerequis: { type: 'chantier', chantier: 'moulin', etape: 1 },
     decors: [{ etape: 1, sprite: LAMPADAIRE, dx: -36, dy: 2 }, { etape: 2, sprite: LAMPADAIRE, dx: 36, dy: 2 }, { etape: 3, sprite: BANNIERE_OR, dx: -30, dy: 10 }],
     desc: 'Tout le Bourg rêve d’une fête pour célébrer la Lueur. Il faut des kilomètres de tissu, de corde et de guirlandes.',

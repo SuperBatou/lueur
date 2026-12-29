@@ -84,7 +84,7 @@ const scenesDe = (v: Vue): Record<Pays, Scene> => ({
   bourg: {
     fixes: [
       gis('chene', 16, 24), gis('pommier', 150, 22), gis('chene', 184, 18), gis('chene', 306, 20), gis('pommier', 336, 24), gis('chene', 432, 20),
-      batiment('forge', 'solaria_forge', [0, 18, 128, 110], 86, 40), batiment('foyer', 'solaria_maisons1', [16, 21, 80, 97], 236, 40), batiment('echoppe', 'solaria_maisons4', [144, 5, 96, 113], 382, 40),
+      batiment('forge', 'solaria_forge', [0, 18, 128, 100], 86, 40), batiment('foyer', 'solaria_maisons1', [16, 21, 80, 97], 236, 40), batiment('echoppe', 'solaria_maisons4', [144, 5, 96, 113], 382, 40),
       fixe('solaria_ext_obj1', LAMPADAIRE, 180, 48), fixe('solaria_ext_obj1', LAMPADAIRE, 298, 48),
       fixe('solaria_ext_obj1', O1(6, 11), 158, 46), fixe('solaria_ext_obj1', O1(6, 7), 322, 46),
       ...semer('solaria_ext_obj2', FLEURS, [[30, 100], [44, 104], [130, 98], [212, 102], [226, 98], [300, 104], [352, 98], [366, 102], [430, 100]]),
