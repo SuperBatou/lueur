@@ -1,7 +1,7 @@
 // Le cœur du jeu, sans Phaser : inventaire, métiers, chantiers, quêtes, série, offrandes.
 // Le monde (Phaser) et l'interface (DOM) appellent ces méthodes et écoutent le bus.
 import { RESSOURCE, RESSOURCES } from '../data/ressources.ts';
-import { APTITUDE, NIVEAU_ELAN, PRIX_OUBLI, SEUILS_PALIER, TALENT, TALENTS, pratiquePourNiveau, type AptitudeId } from '../data/talents.ts';
+import { APTITUDE, NIVEAU_ELAN, PRIX_OUBLI, TALENT, TALENTS, pratiquePourNiveau, seuilPalier, type AptitudeId } from '../data/talents.ts';
 import { BATONS, BATON_DE_BASE, RANG_MAX, RUNE, RUNES, baseRune, idRang, rangRune, runeDe, tousLesIdsRunes, type Element, type StatsBaton } from '../data/runes.ts';
 import { AMELIORATION_BATON, COUT_PAGE, NIVEAUX_POUR_EVEIL, PAGES_MAX, batonAmeliore, niveauxTravailles, runeEcrite, type AmeliorationBaton } from '../data/batons.ts';
 import { PNJ_RUNIER, RARETES, REMISE_ETAL, RUNES_PAR_FUSION, coutFusion, etalDuJour, prixRune, produitFusion, rachatRune } from '../data/runier.ts';
@@ -790,7 +790,7 @@ export class Jeu {
   pointsLibres(metier: MetierId) { return Math.max(0, this.etat.metiers[metier].niveau - 1 - this.pointsDepenses(metier)); }
   peutApprendre(id: string) {
     const x = TALENT[id];
-    return !!x && this.talent(id) < x.rangs && this.pointsLibres(x.metier) > 0 && this.pointsDepenses(x.metier) >= SEUILS_PALIER[x.palier];
+    return !!x && this.talent(id) < x.rangs && this.pointsLibres(x.metier) > 0 && this.pointsDepenses(x.metier) >= seuilPalier(x.metier, x.palier);
   }
   apprendreTalent(id: string) {
     if (!this.peutApprendre(id)) return false;

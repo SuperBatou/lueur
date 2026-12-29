@@ -262,7 +262,7 @@ Chaque niveau de métier compte, et le panneau Métiers dit ce qu’il apporte e
 - **Arcanes** : un point de souffle de moins pour apaiser une créature tous les 10 niveaux, et +1 % de poussière de songe par niveau (50 % au plus).
 
 ### Talents et aptitudes (v1.0)
-Dans le profil (P), chaque métier a son onglet et son **arbre de talents** (`src/data/talents.ts`) : 6 talents par métier (4 pour la pêche) sur **4 paliers**, ouverts à 0, 6, 16 et 30 points dépensés dans ce métier. Chaque niveau de métier donne un point (niveau − 1). Les talents jouent sur l’efficacité (récolte double, lots en plus), la vitesse (couper, miner, cueillir), la repousse, les trouvailles rares, et un talent ultime par métier (« Tempête de bûches », « Cœur de filon », « Main d’or », « Résonance »…). Les Arcanes ont des talents pour le bâton runique (mana, rythme, PV dans les Songes). **Oublier** un arbre rend ses points contre 15 éclats.
+Dans le profil (P), chaque métier a son onglet et son **arbre de talents** (`src/data/talents.ts`) : 6 talents par métier (4 pour la pêche) sur **4 paliers**, ouverts à 0, 6, 16 et 30 points dépensés dans ce métier (le dernier à 24 en Artisanat et 19 en Pêche, dont les arbres sont plus petits). Chaque niveau de métier donne un point (niveau − 1). Les talents jouent sur l’efficacité (récolte double, lots en plus), la vitesse (couper, miner, cueillir), la repousse, les trouvailles rares, et un talent ultime par métier (« Tempête de bûches », « Cœur de filon », « Main d’or », « Résonance »…). Les Arcanes ont des talents pour le bâton runique (mana, rythme, PV dans les Songes). **Oublier** un arbre rend ses points contre 15 éclats.
 
 Quatre **aptitudes** montent toutes seules avec la pratique (20 niveaux chacune) :
 | Aptitude | Pratique | Effets |
